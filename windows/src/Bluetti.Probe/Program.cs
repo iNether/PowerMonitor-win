@@ -2,7 +2,7 @@
 // bluetti-probe: reads a Bluetti power station once, over Bluetooth LE or over
 // Wi-Fi (Modbus TCP), and prints everything it saw. Read-only, except that the
 // packs command selects each battery pack in turn (register 3006), as tapping a
-// pack in the BLUETTI app does, and selects the first one again afterwards.
+// pack in the BLUETTI app does, and selects the earlier pack again afterwards.
 
 using System.Globalization;
 using System.Reflection;

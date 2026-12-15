@@ -37,7 +37,7 @@ dotnet run --project src/Bluetti.Probe -- scan
 Run it from a terminal (Windows Terminal or PowerShell) in the folder with the exe.
 It only reads; it never switches anything on the station. The one exception is
 `packs`, which selects each battery pack in turn, as tapping a pack in the
-BLUETTI app does, and then selects the first one again.
+BLUETTI app does, and then selects the pack that was selected before.
 
 Close the BLUETTI phone app (or turn off Bluetooth on the phone) first: the
 station accepts one Bluetooth connection at a time. Do not pair the station in
