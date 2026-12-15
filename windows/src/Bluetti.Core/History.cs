@@ -34,11 +34,13 @@ public sealed class History
         public HistoryPoint Point => new(Minute + 30, Input / N, Output / N, Soc);
     }
 
-    /// <summary>A different station starts a fresh history.</summary>
-    public void SetDevice(string id)
+    /// <summary>A different station starts a fresh history. True if it cleared one.</summary>
+    public bool SetDevice(string id)
     {
+        var cleared = id.Length > 0 && Device.Length > 0 && id != Device && (_raw.Count > 0 || _minutes.Count > 0);
         if (id.Length > 0 && Device.Length > 0 && id != Device) Clear();
         if (id.Length > 0) Device = id;
+        return cleared;
     }
 
     public void Clear()
