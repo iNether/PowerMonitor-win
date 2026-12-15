@@ -8,14 +8,20 @@
     <Authors>bluetti-win contributors</Authors>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
     <Version>0.1.0</Version>
-    <!-- The app's languages: upstream's minus Russian, which the Windows app doesn't ship.
-         Limits the satellite resource folders that NuGet packages bring along. -->
-    <SatelliteResourceLanguages>en;uk;de;es;fr;it;ja;pl;pt-BR;zh-Hans</SatelliteResourceLanguages>
+    <!-- The app's languages. Resource folders for other languages are left out of the build. -->
+    <AppLanguages>en;uk;de;fr;es;it;pl;pt-BR;ja;zh-Hans</AppLanguages>
+    <SatelliteResourceLanguages>$(AppLanguages)</SatelliteResourceLanguages>
   </PropertyGroup>
 
-  <!-- WinUI 3 ships its own control strings (.mui files) for about 90 languages, Russian among
-       them. The Windows app has no Russian localization, so no Russian folder ships. -->
-  <Target Name="RemoveRussianResources" AfterTargets="Publish">
-    <RemoveDir Directories="$(PublishDir)ru-RU;$(PublishDir)ru" />
+  <!-- WinUI 3 copies its control strings (.mui files) for about 90 languages into a
+       self-contained build. Keep the folders for the app's languages (any region of them;
+       Chinese as zh-CN or zh-Hans) and remove the other language folders. -->
+  <Target Name="KeepAppLanguages" AfterTargets="Publish">
+    <ItemGroup>
+      <_PublishedFolder Include="$([System.IO.Directory]::GetDirectories('$(PublishDir)'))" />
+      <_OtherLanguageFolder Include="@(_PublishedFolder)"
+        Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^[a-z]{2,3}(-[A-Za-z0-9]+)*$')) And !$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '^((en|uk|de|fr|es|it|pl|ja)(-[A-Za-z0-9]+)*|pt-BR|zh-CN|zh-Hans)$', RegexOptions.IgnoreCase))" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_OtherLanguageFolder)" />
   </Target>
 </Project>

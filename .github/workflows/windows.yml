@@ -35,11 +35,13 @@ jobs:
             dotnet publish windows/src/ChargingStationMonitor -c Release -r $rid -o "out/monitor-$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: Check that no Russian resources ship
+      - name: Check the resource languages
         shell: pwsh
         run: |
-          $found = Get-ChildItem out -Recurse -Directory | Where-Object { $_.Name -in 'ru', 'ru-RU' }
-          if ($found) { $found.FullName; Write-Error 'Russian resource folders in the build output'; exit 1 }
+          $keep = '^((en|uk|de|fr|es|it|pl|ja)(-[A-Za-z0-9]+)*|pt-BR|zh-CN|zh-Hans)$'
+          $other = Get-ChildItem out -Recurse -Directory |
+            Where-Object { $_.Name -cmatch '^[a-z]{2,3}(-[A-Za-z0-9]+)*$' -and $_.Name -notmatch $keep }
+          if ($other) { $other.FullName; Write-Error 'Resource folders for languages the app does not have'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ChargingStationMonitor-win-x64
