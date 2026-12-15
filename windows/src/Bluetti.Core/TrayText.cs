@@ -42,9 +42,15 @@ public static class TrayText
         };
     }
 
-    /// <summary>The strip's second line: power in and out, "+1.4 kW  −317 W".</summary>
-    public static string StripPower(Reading? r) =>
-        r is null ? "" : $"+{Format.Power(r.TotalIn)}  −{Format.Power(r.TotalOut)}";
+    /// <summary>
+    /// The strip's second line: power in and out, "+1.4 kW  −317 W". With
+    /// <paramref name="grid"/> (while charging from the grid) the grid voltage takes
+    /// the place of power out: "+1.4 kW  229 V", the voltage last.
+    /// </summary>
+    public static string StripPower(Reading? r, string? grid = null) =>
+        r is null ? grid ?? ""
+        : grid is null ? $"+{Format.Power(r.TotalIn)}  −{Format.Power(r.TotalOut)}"
+        : $"+{Format.Power(r.TotalIn)}  {grid}";
 
     /// <summary>
     /// The grid voltage for the strip, "229 V", while the station charges from the grid

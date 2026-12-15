@@ -48,7 +48,7 @@ sealed class SettingsWindow : Window
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
     readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
-    readonly ToggleSwitch _gridOnStrip = new() { Header = "Grid voltage in the taskbar text while charging" };
+    readonly ToggleSwitch _gridOnStrip = new() { Header = "While charging, show grid voltage in the taskbar text instead of power out" };
     readonly NumberBox _redLow = VoltBox("Red below (V)");
     readonly NumberBox _yellowLow = VoltBox("Yellow below (V)");
     readonly NumberBox _yellowHigh = VoltBox("Yellow above (V)");

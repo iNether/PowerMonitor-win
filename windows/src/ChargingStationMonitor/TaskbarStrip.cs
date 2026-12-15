@@ -69,7 +69,7 @@ sealed class TaskbarStrip : IDisposable
     }
 
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
-    /// <param name="grid">The grid voltage, added to the second line in its level's colour; null for none.</param>
+    /// <param name="grid">The grid voltage at the end of <paramref name="bottom"/>, drawn in its level's colour; null for none.</param>
     public void Update(TaskbarText place, string top, string bottom, string? grid, VoltageLevel gridLevel, bool lightTaskbar)
     {
         grid ??= "";
@@ -154,11 +154,10 @@ sealed class TaskbarStrip : IDisposable
         return DWriteFactory.CreateTextLayout(Text(), format, width, height);
     }
 
-    /// <summary>Both lines; the grid voltage, if any, ends the second.</summary>
+    /// <summary>Both lines. The grid voltage, if any, ends the second (TrayText.StripPower puts it there).</summary>
     string Text()
     {
-        var bottom = _grid.Length == 0 ? _bottom : _bottom.Length == 0 ? _grid : _bottom + "  " + _grid;
-        return bottom.Length > 0 ? _top + "\n" + bottom : _top;
+        return _bottom.Length > 0 ? _top + "\n" + _bottom : _top;
     }
 
     int Measure(double scale)
@@ -197,7 +196,7 @@ sealed class TaskbarStrip : IDisposable
             // TextFillColorPrimary: white on a dark taskbar, black at 89.6% on a light one.
             using var brush = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.896f) : new Color4(1, 1, 1, 1));
             ID2D1SolidColorBrush? gridBrush = null;
-            if (_grid.Length > 0 && _gridLevel != VoltageLevel.Normal)
+            if (_grid.Length > 0 && _gridLevel != VoltageLevel.Normal && Text().EndsWith(_grid, StringComparison.Ordinal))
             {
                 // The Fluent caution and critical colours for the taskbar's theme.
                 var color = (_gridLevel, _light) switch

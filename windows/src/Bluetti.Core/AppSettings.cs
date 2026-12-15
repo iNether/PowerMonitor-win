@@ -32,7 +32,7 @@ public sealed record AppSettings
     /// <summary>The taskbar text strip: off, on the left (where the weather goes), or next to the tray icons.</summary>
     public TaskbarText TaskbarText { get; set; } = TaskbarText.Off;
 
-    /// <summary>Add the grid voltage to the taskbar text while the station charges from the grid.</summary>
+    /// <summary>While the station charges from the grid, the taskbar text shows the grid voltage instead of power out.</summary>
     public bool TaskbarGridVoltage { get; set; } = true;
 
     /// <summary>Grid voltage outside this range shows yellow or red.</summary>

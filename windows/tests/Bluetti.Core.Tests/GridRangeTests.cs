@@ -59,5 +59,9 @@ public class GridRangeTests
         Assert.Null(TrayText.StripGrid(charging with { AcIn = 0 }));
         Assert.Null(TrayText.StripGrid(charging with { GridVoltage = null }));
         Assert.Null(TrayText.StripGrid(null));
+
+        var r = charging with { AcOut = 317, DcIn = 0, DcOut = 0 };
+        Assert.Equal("+1.4 kW  229 V", TrayText.StripPower(r, TrayText.StripGrid(r)));
+        Assert.Equal("+1.4 kW  −317 W", TrayText.StripPower(r));
     }
 }

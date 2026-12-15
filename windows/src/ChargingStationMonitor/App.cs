@@ -92,7 +92,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
         var level = _host.Latest?.GridVoltage is { } v ? settings.GridRange.Level(v) : VoltageLevel.Normal;
         _strip?.Update(settings.TaskbarText, TrayText.Strip(_host.Latest, _host.Estimate),
-            TrayText.StripPower(_host.Latest), grid, level, IconArt.LightTaskbar());
+            TrayText.StripPower(_host.Latest, grid), grid, level, IconArt.LightTaskbar());
     }
 
     void ShowMenu(Native.POINT at)
