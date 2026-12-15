@@ -199,7 +199,7 @@ static class Commands
     }
 
     /// <summary>Reads the profile's fields once and prints them.</summary>
-    static async Task PrintReading(BleLink link, DeviceProfile profile, string title, int? packs)
+    static async Task PrintReading(BleLink link, DeviceProfile profile, string title, int? packs, string packsFrom = "set with --packs")
     {
         var values = new Dictionary<string, FieldValue?>();
         var rows = new List<Row>();
@@ -221,7 +221,7 @@ static class Commands
                 Log($"read {group.Addr} x{group.Count}: {e.Message}{(group.IsOptional ? " (optional, skipped)" : "")}");
             }
         }
-        Report.Print(title, Reading.From(profile, values, packs: packs), rows);
+        Report.Print(title, Reading.From(profile, values, packs: packs), rows, packsFrom);
     }
 
     public static async Task<int> ReadBle(Options o)
@@ -292,7 +292,7 @@ static class Commands
             Log($"Attached packs: {packs} ({packs * Reading.PackWh:0} Wh).");
         }
         Log("");
-        await PrintReading(link, profile, "Reading", packs);
+        await PrintReading(link, profile, "Reading", packs, result.Attached > 0 ? "found over Bluetooth" : "assumed");
         return 0;
     }
 

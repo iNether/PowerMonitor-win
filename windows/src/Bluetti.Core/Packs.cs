@@ -25,7 +25,8 @@ public sealed record PackSlot(int Slot, int? ReportedSlot, int? Status, double? 
 
     public bool Attached => Answered && Voltage >= MinVoltage;
 
-    public string StatusText => Status switch
+    /// <summary>The station reports an empty slot as standby; the BLUETTI app shows "--".</summary>
+    public string StatusText => Answered && !Attached ? "--" : Status switch
     {
         null => "?",
         0 => "standby",

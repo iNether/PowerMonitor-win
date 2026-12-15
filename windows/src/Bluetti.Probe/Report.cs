@@ -17,7 +17,7 @@ sealed record Row(FieldSpec Field, string Raw, FieldValue? Value)
 
 static class Report
 {
-    public static void Print(string title, Reading r, IEnumerable<Row> rows)
+    public static void Print(string title, Reading r, IEnumerable<Row> rows, string packsFrom = "set with --packs")
     {
         Console.WriteLine();
         Console.WriteLine($"--- {title}: {r.Model} at {r.Updated:HH:mm:ss} ---");
@@ -30,7 +30,7 @@ static class Report
         Console.WriteLine($"  AC output      {Flag(r.AcOn)}");
         Console.WriteLine($"  DC output      {Flag(r.DcOn)}");
         Console.WriteLine($"  Mode/status    {r.AcMode ?? "unknown"}");
-        Console.WriteLine($"  Battery size   {Num(r.CapacityWhNow, "Wh")}{(Reading.PackModels.Contains(r.Model) ? $" ({r.Packs ?? 1} pack{(r.Packs is > 1 ? "s" : "")}, set with --packs)" : "")}");
+        Console.WriteLine($"  Battery size   {Num(r.CapacityWhNow, "Wh")}{(Reading.PackModels.Contains(r.Model) ? $" ({r.Packs ?? 1} pack{(r.Packs is > 1 ? "s" : "")}, {packsFrom})" : "")}");
         Console.WriteLine($"  Total          +{r.TotalIn:0} W in, -{r.TotalOut:0} W out");
         Console.WriteLine($"  Estimate       {r.Eta switch
         {

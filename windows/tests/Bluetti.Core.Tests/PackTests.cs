@@ -59,7 +59,7 @@ public class PackDetection
         var one = r.Slots[0];
         Assert.True(one.Attached);
         Assert.Equal(("discharge", 51.8, 35), (one.StatusText, one.Voltage, one.Percent));
-        Assert.All(r.Slots.Skip(1), s => Assert.False(s.Attached));
+        Assert.All(r.Slots.Skip(1), s => Assert.Equal((false, "--"), (s.Attached, s.StatusText)));
         Assert.Equal([(3006, 1), (3006, 2), (3006, 3), (3006, 4), (3006, 5), (3006, 6), (3006, 1)], station.Writes);
         Assert.Equal((1, true), (r.OriginalSelection, r.Restored));
     }
