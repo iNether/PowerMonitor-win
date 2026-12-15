@@ -87,7 +87,8 @@ public static class BluettiCrypto
                 using var peer = ECDiffieHellman.Create(Public(peerPublicKey));
                 return _key.DeriveRawSecretAgreement(peer.PublicKey);
             }
-            catch (CryptographicException)
+            // Windows reports a point that is not on the curve as PlatformNotSupportedException.
+            catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException)
             {
                 throw new EncryptionException("station sent an invalid public key");
             }
@@ -110,7 +111,7 @@ public static class BluettiCrypto
             using var key = ECDsa.Create(Public(publicKey));
             return key.VerifyData(data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         }
-        catch (Exception e) when (e is CryptographicException or EncryptionException)
+        catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException or EncryptionException)
         {
             return false;
         }

@@ -67,6 +67,7 @@ public class EncryptionTests
         var tampered = data.ToArray();
         tampered[0] ^= 1;
         Assert.False(BluettiCrypto.Verify(signature, tampered, publicKey));
+        Assert.False(BluettiCrypto.Verify(signature, data, new byte[64])); // not a point on the curve
         Assert.Throws<EncryptionException>(() => a.SharedSecret(new byte[64]));
     }
 
