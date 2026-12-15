@@ -47,9 +47,9 @@ jobs:
         run: |
           # WinUI loads its control styles from the .pri file; without it the app crashes at startup.
           foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
-            $pri = Get-ChildItem $dir.FullName -Filter '*.pri' -File
-            if (-not $pri) { Write-Error "No .pri resource file in $($dir.Name)"; exit 1 }
-            $pri | ForEach-Object { "$($dir.Name): $($_.Name) $($_.Length) bytes" }
+            $pri = Join-Path $dir.FullName 'ChargingStationMonitor.pri'
+            if (-not (Test-Path $pri)) { Write-Error "No ChargingStationMonitor.pri in $($dir.Name)"; exit 1 }
+            "$($dir.Name): ChargingStationMonitor.pri $((Get-Item $pri).Length) bytes"
           }
       - uses: actions/upload-artifact@v4
         with:
