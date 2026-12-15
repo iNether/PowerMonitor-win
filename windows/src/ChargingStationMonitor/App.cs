@@ -21,7 +21,26 @@ sealed class App : Application
     FlyoutWindow? _flyout;
     bool _quitting;
 
+    public App()
+    {
+        // Errors thrown in UI callbacks land here, not in Program's try block.
+        UnhandledException += (_, e) =>
+        {
+            CrashLog.Report("UI error", e.Exception);
+        };
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        try { Launch(); }
+        catch (Exception e)
+        {
+            CrashLog.Report("Startup error", e);
+            Exit();
+        }
+    }
+
+    void Launch()
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         var ui = DispatcherQueue.GetForCurrentThread();
