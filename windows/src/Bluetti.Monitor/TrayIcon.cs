@@ -98,7 +98,7 @@ sealed class TrayIcon : IDisposable
     };
 
     /// <summary>Shows a popup menu at the point and returns the chosen item's id, or 0.</summary>
-    public int ShowMenu(POINT at, IReadOnlyList<(int Id, string? Text, bool Enabled, bool Checked)> items)
+    public int ShowMenu(POINT at, (int Id, string? Text, bool Enabled, bool Checked)[] items)
     {
         var menu = CreatePopupMenu();
         try
