@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    bluetti-probe: a console tool that finds a Bluetti station over Bluetooth LE
+    and reads it once, or reads it over Wi-Fi (Modbus TCP). Milestone 1 of the
+    Windows port; the Bluetooth code becomes the tray app's link later.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <AssemblyName>bluetti-probe</AssemblyName>
+    <RootNamespace>Bluetti.Probe</RootNamespace>
+    <!-- Lets the project build on Linux and macOS too (CI and development); it only runs on Windows 11. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Bluetti.Core\Bluetti.Core.csproj" />
+  </ItemGroup>
+</Project>

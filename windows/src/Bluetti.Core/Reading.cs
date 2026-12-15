@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Power station state built from parsed register values.
+// Translated from Sources/BluettiCore/Station.swift (formatting and
+// translations come with the UI in a later milestone).
+
+namespace Bluetti.Core;
+
+public abstract record Eta
+{
+    public sealed record ToFull(int Minutes) : Eta;
+    public sealed record ToEmpty(int Minutes) : Eta;
+    public sealed record Charged : Eta;
+}
+
+public sealed record Reading
+{
+    /// <summary>Usable battery capacity in Wh, for the rough time-to-full/empty estimate.</summary>
+    public static readonly IReadOnlyDictionary<string, double> CapacityWh = new Dictionary<string, double>
+    {
+        ["AC2A"] = 204, ["AC60"] = 403, ["AC60P"] = 504, ["AC70"] = 768, ["AC70P"] = 864, ["AC180"] = 1152,
+        ["AC180P"] = 1440, ["AC200L"] = 2048, ["AC200M"] = 2048, ["AC200PL"] = 2048, ["AC300"] = 3072,
+        ["AC500"] = 5120, ["EB3A"] = 268, ["EP500"] = 5100, ["EP500P"] = 5100, ["PR200V2"] = 2073.6,
+        ["E200V2"] = 2073.6, ["Elite 200 V2"] = 2073.6,
+    };
+
+    /// <summary>
+    /// The AC300 and AC500 hold no battery of their own; each B300 or B300S pack adds
+    /// 3072 Wh. The stations do not report how many are attached (the AC500's
+    /// d_num_battery_packs always reads 6, in every app), so the count comes from the user
+    /// and defaults to one. The table above keeps the Mac app's values for the rest.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PackModels = new HashSet<string> { "AC300", "AC500" };
+    public const double PackWh = 3072;
+
+    /// <summary>Usable capacity in Wh.</summary>
+    public double? CapacityWhNow =>
+        PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
+        : CapacityWh.TryGetValue(Model, out var cap) ? cap : null;
+
+    public required string Model { get; init; }
+    public DateTimeOffset Updated { get; init; } = DateTimeOffset.Now;
+    public double? Soc { get; init; }
+    public double? AcIn { get; init; }
+    /// <summary>Grid (AC input) voltage; 0 while the grid is off, null if the source does not report it.</summary>
+    public double? GridVoltage { get; init; }
+    public double? DcIn { get; init; }
+    public double? AcOut { get; init; }
+    /// <summary>DC and USB output; null over Modbus TCP, which does not report it.</summary>
+    public double? DcOut { get; init; }
+    /// <summary>Battery packs attached to an AC300/AC500, as the user set it; null means one.</summary>
+    public int? Packs { get; init; }
+    public bool? AcOn { get; init; }
+    public bool? DcOn { get; init; }
+    /// <summary>AC output mode (Bluetooth) or inverter status (Modbus TCP).</summary>
+    public string? AcMode { get; init; }
+    public IReadOnlySet<Output> CanSwitch { get; init; } = new HashSet<Output>();
+
+    public double TotalIn => (AcIn ?? 0) + (DcIn ?? 0);
+    public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);
+
+    /// <summary>Builds a reading from parsed register values (bluetti-registers field name to value).</summary>
+    public static Reading From(DeviceProfile profile, IReadOnlyDictionary<string, FieldValue?> values, DateTimeOffset? updated = null, int? packs = null)
+    {
+        double? Num(string n) => values.GetValueOrDefault(n)?.AsNumber;
+        bool? Flag(string n) => values.GetValueOrDefault(n)?.AsFlag;
+        string? Text(string n) => values.GetValueOrDefault(n)?.AsText;
+
+        var tcp = profile.Transport == Transport.ModbusTcp;
+        return new Reading
+        {
+            Model = profile.Model,
+            Updated = updated ?? DateTimeOffset.Now,
+            Soc = Num(AppFields.Soc),
+            // Over Modbus TCP grid power is signed; the Mac app shows input only.
+            AcIn = tcp ? Num(AppFields.GridPower) is { } g ? Math.Max(0, g) : null : Num(AppFields.AcIn),
+            DcIn = tcp ? Num(AppFields.SolarIn) : Num(AppFields.DcIn),
+            AcOut = Num(AppFields.AcOut),
+            DcOut = tcp ? null : Num(AppFields.DcOut),
+            Packs = packs,
+            AcOn = Flag(AppFields.AcSwitch),
+            DcOn = Flag(AppFields.DcSwitch),
+            AcMode = tcp ? Text(AppFields.InverterStatus) : Text(AppFields.AcMode),
+            GridVoltage = PlausibleVoltage(Num(AppFields.GridVoltage)),
+            CanSwitch = profile.Switches.Keys.ToHashSet(),
+        };
+    }
+
+    public bool? IsOn(Output output) => output == Output.Ac ? AcOn : DcOn;
+
+    /// <summary>Rough time to full or empty. Ignores inverter losses and charge tapering.</summary>
+    public Eta? Eta
+    {
+        get
+        {
+            if (Soc is not { } soc || CapacityWhNow is not { } cap || AcIn is null || AcOut is null) return null;
+            var net = TotalIn - TotalOut;
+            if (soc >= 100 && TotalIn > 0) return new Eta.Charged();
+            // Small differences are measurement noise or grid passthrough, where the
+            // grid feeds the load and the battery is idle.
+            if (net > 30 && soc < 100)
+            {
+                var minutes = (100 - soc) / 100 * cap / net * 60;
+                return minutes > 99 * 60 ? null : new Eta.ToFull((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
+            }
+            if (net < -30 && soc > 0)
+            {
+                var minutes = soc / 100 * cap / -net * 60;
+                return minutes > 99 * 60 ? null : new Eta.ToEmpty((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Drops values that cannot be a mains voltage (a misread register or a wrong scale).</summary>
+    public static double? PlausibleVoltage(double? v) => v is { } x && x >= 0 && x <= 300 ? x : null;
+}

@@ -1,0 +1,12 @@
+<Project>
+  <!-- Shared settings for the Windows port. GPL-2.0-or-later, like the Mac app. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Authors>bluetti-win contributors</Authors>
+    <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>
