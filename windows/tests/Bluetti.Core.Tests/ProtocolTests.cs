@@ -206,3 +206,38 @@ public class ProtocolTests
         Assert.Null(Reading.From(DeviceProfile.For("AC2A")!, new Dictionary<string, FieldValue?>()).GridVoltage);
     }
 }
+
+public class CapacityAndPrinting
+{
+    [Fact]
+    public void Ac500CapacityFollowsPackCount()
+    {
+        var profile = DeviceProfile.For("AC500", Transport.ModbusTcp)!;
+        Assert.Contains(profile.Reads, g => g.Fields.Any(f => f.Name == AppFields.PackCount) && g.IsOptional);
+        var values = new Dictionary<string, FieldValue?>
+        {
+            [AppFields.Soc] = new FieldValue.Number(42),
+            [AppFields.GridPower] = new FieldValue.Number(0),
+            [AppFields.SolarIn] = new FieldValue.Number(0),
+            [AppFields.AcOut] = new FieldValue.Number(315),
+            [AppFields.PackCount] = new FieldValue.Number(6),
+        };
+        var r = Reading.From(profile, values);
+        Assert.Equal(6, r.Packs);
+        Assert.Equal(18432, r.CapacityWhNow);
+        // 42 % of 18432 Wh at 315 W.
+        Assert.Equal(new Eta.ToEmpty(1475), r.Eta);
+
+        values.Remove(AppFields.PackCount);
+        Assert.Equal(5120, Reading.From(profile, values).CapacityWhNow);
+    }
+
+    [Fact]
+    public void ValuesPrintPlainly()
+    {
+        Assert.Equal("315", new FieldValue.Number(315).ToString());
+        Assert.Equal("51.8", new FieldValue.Number(51.8).ToString());
+        Assert.Equal("on", new FieldValue.Flag(true).ToString());
+        Assert.Equal("OffGrid", new FieldValue.Text("OffGrid").ToString());
+    }
+}

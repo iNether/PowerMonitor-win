@@ -44,7 +44,7 @@ Windows Settings; the probe needs no pairing.
 ```
 .\bluetti-probe.exe scan
 .\bluetti-probe.exe read --all --count 3
-.\bluetti-probe.exe tcp 192.168.0.150 --all
+.\bluetti-probe.exe tcp <station IP> --all
 ```
 
 - `scan` lists the stations in range for 10 seconds.
@@ -55,6 +55,13 @@ Windows Settings; the probe needs no pairing.
 - `tcp` reads over Wi-Fi with Modbus TCP (turn it on first on the station's
   web page: Settings, Modbus TCP, Enable, port 502). Unit id 1, one connection,
   one register per request, about 3 requests a second.
+
+`read` handles unencrypted stations only for now (the AC300, the AC200 family
+and older models). Stations that encrypt their Bluetooth traffic, such as the
+AC500, are listed by `scan` and readable over Wi-Fi with `tcp`.
+
+The AC300 and AC500 have no battery of their own, so the time estimate uses the
+pack count the station reports over Wi-Fi (3072 Wh per B300 or B300S pack).
 
 To save the output to a file: `.\bluetti-probe.exe read --all > probe-ble.txt`.
 

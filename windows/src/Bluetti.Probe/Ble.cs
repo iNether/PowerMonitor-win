@@ -42,7 +42,7 @@ static class Ble
         return null;
     }
 
-    /// <summary>Scans for Bluetti stations for <paramref name="duration"/>, reporting each one once.</summary>
+    /// <summary>Scans for Bluetti stations for <paramref name="duration"/>, reporting each one when first seen and again when its name arrives.</summary>
     public static async Task<List<Found>> ScanAsync(TimeSpan duration, Action<Found> onFound, CancellationToken ct = default)
     {
         var seen = new Dictionary<ulong, Found>();
@@ -70,7 +70,8 @@ static class Ble
                 var found = new Found(a.BluetoothAddress, name, a.RawSignalStrengthInDBm, Names.ModelFromName(name),
                     encrypted ?? old?.Encrypted, hasService || old?.HasService == true);
                 seen[a.BluetoothAddress] = found;
-                if (IsBluetti(found) && reported.Add(found.Address)) onFound(found);
+                // The name often comes in a later scan response, so report again once it does.
+                if (IsBluetti(found) && (reported.Add(found.Address) || old?.Name is null && name is not null)) onFound(found);
             }
         };
         watcher.Stopped += (_, e) => stopped = e;

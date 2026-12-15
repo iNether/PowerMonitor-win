@@ -23,6 +23,18 @@ public sealed record Reading
         ["E200V2"] = 2073.6, ["Elite 200 V2"] = 2073.6,
     };
 
+    /// <summary>
+    /// The AC300 and AC500 hold no battery of their own; each B300 or B300S pack adds 3072 Wh.
+    /// The table above counts one pack for the AC300 and the Mac app's 5120 Wh for the AC500.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PackModels = new HashSet<string> { "AC300", "AC500" };
+    public const double PackWh = 3072;
+
+    /// <summary>Usable capacity in Wh, from the pack count where the station reports it.</summary>
+    public double? CapacityWhNow =>
+        PackModels.Contains(Model) && Packs is > 0 and <= 6 ? Packs.Value * PackWh
+        : CapacityWh.TryGetValue(Model, out var cap) ? cap : null;
+
     public required string Model { get; init; }
     public DateTimeOffset Updated { get; init; } = DateTimeOffset.Now;
     public double? Soc { get; init; }
@@ -33,6 +45,8 @@ public sealed record Reading
     public double? AcOut { get; init; }
     /// <summary>DC and USB output; null over Modbus TCP, which does not report it.</summary>
     public double? DcOut { get; init; }
+    /// <summary>Battery packs attached (AC300/AC500 over Modbus TCP); null if not reported.</summary>
+    public int? Packs { get; init; }
     public bool? AcOn { get; init; }
     public bool? DcOn { get; init; }
     /// <summary>AC output mode (Bluetooth) or inverter status (Modbus TCP).</summary>
@@ -60,6 +74,7 @@ public sealed record Reading
             DcIn = tcp ? Num(AppFields.SolarIn) : Num(AppFields.DcIn),
             AcOut = Num(AppFields.AcOut),
             DcOut = tcp ? null : Num(AppFields.DcOut),
+            Packs = Num(AppFields.PackCount) is { } p ? (int)p : null,
             AcOn = Flag(AppFields.AcSwitch),
             DcOn = Flag(AppFields.DcSwitch),
             AcMode = tcp ? Text(AppFields.InverterStatus) : Text(AppFields.AcMode),
@@ -75,7 +90,7 @@ public sealed record Reading
     {
         get
         {
-            if (Soc is not { } soc || !CapacityWh.TryGetValue(Model, out var cap) || AcIn is null || AcOut is null) return null;
+            if (Soc is not { } soc || CapacityWhNow is not { } cap || AcIn is null || AcOut is null) return null;
             var net = TotalIn - TotalOut;
             if (soc >= 100 && TotalIn > 0) return new Eta.Charged();
             // Small differences are measurement noise or grid passthrough, where the

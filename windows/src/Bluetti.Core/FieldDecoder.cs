@@ -20,7 +20,8 @@ public abstract record FieldValue
     public bool? AsFlag => (this as Flag)?.Value;
     public string? AsText => (this as Text)?.Value;
 
-    public override string ToString() => this switch
+    // Sealed, so the derived records print their value and not a record dump.
+    public sealed override string ToString() => this switch
     {
         Number n => n.Value.ToString(CultureInfo.InvariantCulture),
         Flag f => f.Value ? "on" : "off",

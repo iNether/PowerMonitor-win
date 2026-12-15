@@ -49,7 +49,7 @@ public class ModbusTcpTests
         var regs = new Dictionary<int, ushort>
         {
             [50002] = 450, [50004] = 300, [50006] = unchecked((ushort)-5), [50022] = 1,
-            [51004] = 87, [57001] = 1, [57005] = 0,
+            [51001] = 2, [51004] = 87, [57001] = 1, [57005] = 0,
         };
         var type = Swapped("AC300", 6);
         for (var i = 0; i < 6; i++) regs[50200 + i] = BinaryPrimitives.ReadUInt16BigEndian(type.AsSpan(2 * i));
@@ -60,7 +60,7 @@ public class ModbusTcpTests
         var p = DeviceProfile.For("AC300", Transport.ModbusTcp)!;
         // One field per request, never a block across addresses the station may not serve.
         Assert.All(p.Reads, g => Assert.Single(g.Fields));
-        Assert.Equal([50002, 50004, 50006, 50022, 51004, 57001, 57005], p.Reads.Select(g => g.Addr));
+        Assert.Equal([50002, 50004, 50006, 50022, 51001, 51004, 57001, 57005], p.Reads.Select(g => g.Addr));
 
         var values = new Dictionary<string, FieldValue?>();
         foreach (var g in p.Reads)
@@ -79,6 +79,8 @@ public class ModbusTcpTests
         Assert.Equal("OffGrid", r.AcMode);
         Assert.True(r.AcOn);
         Assert.False(r.DcOn);
+        Assert.Equal(2, r.Packs);
+        Assert.Equal(6144, r.CapacityWhNow);
 
         var typeField = p.DeviceType!;
         var typePayload = await client.ReadAsync(typeField.Address, typeField.Size);

@@ -30,6 +30,7 @@ static class Report
         Console.WriteLine($"  AC output      {Flag(r.AcOn)}");
         Console.WriteLine($"  DC output      {Flag(r.DcOn)}");
         Console.WriteLine($"  Mode/status    {r.AcMode ?? "unknown"}");
+        Console.WriteLine($"  Battery size   {Num(r.CapacityWhNow, "Wh")}{(r.Packs is { } p ? $" ({p} pack{(p == 1 ? "" : "s")})" : "")}");
         Console.WriteLine($"  Total          +{r.TotalIn:0} W in, -{r.TotalOut:0} W out");
         Console.WriteLine($"  Estimate       {r.Eta switch
         {
