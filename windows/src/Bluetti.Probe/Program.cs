@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // bluetti-probe: reads a Bluetti power station once, over Bluetooth LE or over
-// Wi-Fi (Modbus TCP), and prints everything it saw. Read-only: it never writes
-// to the station.
+// Wi-Fi (Modbus TCP), and prints everything it saw. Read-only, except that the
+// packs command selects each battery pack in turn (register 3006), as tapping a
+// pack in the BLUETTI app does, and selects the first one again afterwards.
 
 using System.Globalization;
 using System.Reflection;
@@ -28,6 +29,7 @@ try
         "scan" => await Commands.Scan(opts),
         "read" => await Commands.ReadBle(opts),
         "tcp" => await Commands.ReadTcp(opts),
+        "packs" => await Commands.DetectPacks(opts),
         _ => Usage(),
     };
 }
@@ -58,6 +60,13 @@ static int Usage()
               --all also reads every other register in the station's map, one at a time.
               --trace prints every frame sent and received.
               --packs: batteries attached to an AC300 or AC500 (3072 Wh each), for the time estimate.
+
+          bluetti-probe packs [--address AA:BB:CC:DD:EE:FF | --name AC500...] [--trace]
+              AC300/AC500 over Bluetooth: find the attached battery packs by selecting each
+              of the 6 slots in turn (as tapping a pack in the BLUETTI app does), then
+              print one reading with the battery size that follows. Takes about half a minute.
+              This is the only command that writes to the station: just the pack selection,
+              which it puts back as it was.
 
           bluetti-probe tcp <ip address> [--port 502] [--model AC300] [--all] [--packs 1]
               Read over Wi-Fi (Modbus TCP must be enabled on the station's web page).
@@ -129,9 +138,10 @@ static class Commands
         $"{f.Name ?? "(no name)"}  address {f.AddressText}  RSSI {f.Rssi} dBm  model {f.Model ?? "?"}  " +
         $"encryption {(f.Encrypted switch { true => "yes", false => "no", null => "unknown" })}";
 
-    public static async Task<int> ReadBle(Options o)
+    /// <summary>Finds the station (scan, --name or --address), connects and works out its model.</summary>
+    static async Task<(BleLink Link, DeviceProfile Profile)?> ConnectBle(Options o)
     {
-        if (await Ble.CheckAdapterAsync(Log) is { } problem) { Log(problem); return 1; }
+        if (await Ble.CheckAdapterAsync(Log) is { } problem) { Log(problem); return null; }
 
         ulong address;
         string? model = null;
@@ -155,57 +165,134 @@ static class Commands
         Log("");
         Log("Connecting...");
         var started = DateTime.UtcNow;
-        await using var link = await BleLink.OpenAsync(address, encrypted, Log, o.Trace ? Log : _ => { });
-        Log($"Connected in {(DateTime.UtcNow - started).TotalSeconds:0.0} s{(link.IsEncrypted ? ", encrypted" : "")}.");
+        var link = await BleLink.OpenAsync(address, encrypted, Log, o.Trace ? Log : _ => { });
+        try
+        {
+            Log($"Connected in {(DateTime.UtcNow - started).TotalSeconds:0.0} s{(link.IsEncrypted ? ", encrypted" : "")}.");
 
-        // The model comes from the advertised name; with --address, ask the station.
-        var any = DeviceProfile.For(model ?? "AC300")!;
-        if (any.DeviceType is { } typeField)
+            // The model comes from the advertised name; with --address, ask the station.
+            var any = DeviceProfile.For(model ?? "AC300")!;
+            if (any.DeviceType is { } typeField)
+            {
+                try
+                {
+                    var payload = await link.RequestAsync(Command.Read(typeField.Address, typeField.Size));
+                    var type = FieldDecoder.Parse(typeField, payload, typeField.Address, Transport.Bluetooth, any.ProtocolVersion)?.AsText;
+                    Log($"Device type register ({typeField.Address}): \"{type}\" (raw {Convert.ToHexString(payload)})");
+                    if (model is null && type is not null && RegisterMaps.Bluetooth.ContainsKey(type.Trim())) model = type.Trim();
+                }
+                catch (ModbusException e)
+                {
+                    Log($"Device type register ({typeField.Address}): {e.Message}");
+                }
+            }
+            model ??= "AC300";
+            var profile = DeviceProfile.For(model) ?? throw new InvalidOperationException($"No register map for {model}.");
+            Log($"Model: {profile.Model}, protocol V{profile.ProtocolVersion}");
+            return (link, profile);
+        }
+        catch
+        {
+            await link.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Reads the profile's fields once and prints them.</summary>
+    static async Task PrintReading(BleLink link, DeviceProfile profile, string title, int? packs)
+    {
+        var values = new Dictionary<string, FieldValue?>();
+        var rows = new List<Row>();
+        foreach (var group in profile.Reads)
         {
             try
             {
-                var payload = await link.RequestAsync(Command.Read(typeField.Address, typeField.Size));
-                var type = FieldDecoder.Parse(typeField, payload, typeField.Address, Transport.Bluetooth, any.ProtocolVersion)?.AsText;
-                Log($"Device type register ({typeField.Address}): \"{type}\" (raw {Convert.ToHexString(payload)})");
-                if (model is null && type is not null && RegisterMaps.Bluetooth.ContainsKey(type.Trim())) model = type.Trim();
+                var payload = await link.RequestAsync(Command.Read(group.Addr, group.Count));
+                Log($"read {group.Addr} x{group.Count}: {Convert.ToHexString(payload)}");
+                foreach (var f in group.Fields)
+                {
+                    var v = FieldDecoder.Parse(f, payload, group.Addr, Transport.Bluetooth, profile.ProtocolVersion);
+                    values[f.Name] = v;
+                    rows.Add(Row.Of(f, payload, group.Addr, v));
+                }
             }
             catch (ModbusException e)
             {
-                Log($"Device type register ({typeField.Address}): {e.Message}");
+                Log($"read {group.Addr} x{group.Count}: {e.Message}{(group.IsOptional ? " (optional, skipped)" : "")}");
             }
         }
-        model ??= "AC300";
-        var profile = DeviceProfile.For(model) ?? throw new InvalidOperationException($"No register map for {model}.");
-        Log($"Model: {profile.Model}, protocol V{profile.ProtocolVersion}");
+        Report.Print(title, Reading.From(profile, values, packs: packs), rows);
+    }
+
+    public static async Task<int> ReadBle(Options o)
+    {
+        if (await ConnectBle(o) is not var (link, profile)) return 1;
+        await using var _ = link;
 
         for (var n = 0; n < o.Count; n++)
         {
             if (n > 0) await Task.Delay(TimeSpan.FromSeconds(3));
-            var values = new Dictionary<string, FieldValue?>();
-            var rows = new List<Row>();
-            foreach (var group in profile.Reads)
-            {
-                try
-                {
-                    var payload = await link.RequestAsync(Command.Read(group.Addr, group.Count));
-                    Log($"read {group.Addr} x{group.Count}: {Convert.ToHexString(payload)}");
-                    foreach (var f in group.Fields)
-                    {
-                        var v = FieldDecoder.Parse(f, payload, group.Addr, Transport.Bluetooth, profile.ProtocolVersion);
-                        values[f.Name] = v;
-                        rows.Add(Row.Of(f, payload, group.Addr, v));
-                    }
-                }
-                catch (ModbusException e)
-                {
-                    Log($"read {group.Addr} x{group.Count}: {e.Message}{(group.IsOptional ? " (optional, skipped)" : "")}");
-                }
-            }
-            Report.Print($"Reading {n + 1} of {o.Count}", Reading.From(profile, values, packs: o.Packs), rows);
+            await PrintReading(link, profile, $"Reading {n + 1} of {o.Count}", o.Packs);
         }
 
         if (o.All) await ReadAll(RegisterMaps.Bluetooth[profile.Model], profile, async f =>
             await link.RequestAsync(Command.Read(f.Address, f.Size)));
+        return 0;
+    }
+
+    public static async Task<int> DetectPacks(Options o)
+    {
+        if (await ConnectBle(o) is not var (link, profile)) return 1;
+        await using var _ = link;
+        if (!Reading.PackModels.Contains(profile.Model))
+        {
+            Log($"The {profile.Model} has its battery built in; pack detection is for the AC300 and AC500.");
+            return 2;
+        }
+
+        Log("");
+        Log($"Selecting each of the {Packs.Slots} pack slots in turn (register {Packs.SelectRegister})...");
+        link.WritableRegisters = new HashSet<int> { Packs.SelectRegister };
+        PackScanResult result;
+        try
+        {
+            result = await Packs.ScanAsync(
+                (addr, count) => link.RequestAsync(Command.Read(addr, count)),
+                async (addr, value) =>
+                {
+                    var echo = await link.RequestAsync(Command.Write(addr, value));
+                    if (o.Trace) Log($"  wrote {addr} = {value}, station answered {Convert.ToHexString(echo)}");
+                },
+                Log, settle: TimeSpan.FromSeconds(10), poll: TimeSpan.FromSeconds(1));
+        }
+        finally
+        {
+            link.WritableRegisters = new HashSet<int>();
+        }
+
+        Log("");
+        Log("--- Battery packs ---");
+        Log("  slot  answered  status      voltage   charge  attached");
+        foreach (var s in result.Slots)
+        {
+            Log($"  {s.Slot,4}  {(s.Answered ? "yes" : $"no ({s.ReportedSlot?.ToString() ?? "?"})"),-8}  {s.StatusText,-10}  " +
+                $"{(s.Voltage is { } v ? $"{v:0.00} V" : "?"),8}  {(s.Percent is { } p ? $"{p} %" : "?"),6}  {(s.Attached ? "yes" : "no")}");
+        }
+        Log("");
+        if (!result.AllAnswered)
+            Log("Some slots never answered for themselves, so the count below may be low. Please send this output.");
+        var packs = result.Attached;
+        if (packs == 0)
+        {
+            Log("No pack showed a voltage, so the reading below assumes one pack. Please send this output.");
+            packs = 1;
+        }
+        else
+        {
+            Log($"Attached packs: {packs} ({packs * Reading.PackWh:0} Wh).");
+        }
+        Log("");
+        await PrintReading(link, profile, "Reading", packs);
         return 0;
     }
 

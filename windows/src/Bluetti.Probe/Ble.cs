@@ -130,6 +130,8 @@ sealed class BleLink : IAsyncDisposable
     TaskCompletionSource<byte[]>? _pending;
 
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
+    /// <summary>Registers this link may write; empty, so read-only, unless the caller opts in.</summary>
+    public IReadOnlySet<int> WritableRegisters { get; set; } = new HashSet<int>();
     public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>True once the station has started the key exchange (or its advertisement says it encrypts).</summary>
@@ -309,8 +311,10 @@ sealed class BleLink : IAsyncDisposable
     /// <summary>Sends <paramref name="command"/> and returns the validated payload of its response.</summary>
     public async Task<byte[]> RequestAsync(Command command)
     {
-        // The probe only reads; encrypted stations are read-only in the Mac app too.
-        if (command.Function != Command.ReadFunction) throw new InvalidOperationException("bluetti-probe only reads");
+        // The probe only reads, except for the registers the caller allowed (the pack selector).
+        if (command.Function != Command.ReadFunction &&
+            !(command.Function == Command.WriteFunction && WritableRegisters.Contains((command.Bytes[2] << 8) | command.Bytes[3])))
+            throw new InvalidOperationException("bluetti-probe only reads");
         if (IsEncrypted) await WaitForHandshakeAsync();
         try
         {
