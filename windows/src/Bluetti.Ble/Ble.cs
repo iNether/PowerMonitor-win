@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Bluetooth LE access through the Windows Runtime API (Windows.Devices.Bluetooth).
-// The Windows counterpart of BLELink in Sources/BluettiMonitor/Bluetooth.swift,
-// reduced to what the probe needs: scan, open, one request at a time, close.
+// The Windows counterpart of BLELink in Sources/BluettiMonitor/Bluetooth.swift:
+// scan, open, one request at a time, close. Used by bluetti-probe and BleSource.
 
 using Bluetti.Core;
 using Windows.Devices.Bluetooth;
@@ -10,10 +10,10 @@ using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Radios;
 using Windows.Storage.Streams;
 
-namespace Bluetti.Probe;
+namespace Bluetti.Ble;
 
 /// <summary>A station seen while scanning.</summary>
-sealed record Found(ulong Address, string? Name, short Rssi, string? Model, bool? Encrypted, bool HasService)
+public sealed record Found(ulong Address, string? Name, short Rssi, string? Model, bool? Encrypted, bool HasService)
 {
     public string AddressText => FormatAddress(Address);
 
@@ -27,7 +27,7 @@ sealed record Found(ulong Address, string? Name, short Rssi, string? Model, bool
     }
 }
 
-static class Ble
+public static class Ble
 {
     /// <summary>Null when Bluetooth LE is usable, else a short reason for the user.</summary>
     public static async Task<string?> CheckAdapterAsync(Action<string> log)
@@ -43,8 +43,11 @@ static class Ble
     }
 
     /// <summary>Scans for Bluetti stations for <paramref name="duration"/>, reporting each one when first seen and again when its name arrives.</summary>
-    public static async Task<List<Found>> ScanAsync(TimeSpan duration, Action<Found> onFound, CancellationToken ct = default)
+    /// <param name="stopWhen">Ends the scan early once a station it accepts has been seen with its name.</param>
+    public static async Task<List<Found>> ScanAsync(TimeSpan duration, Action<Found> onFound, CancellationToken ct = default,
+        Func<Found, bool>? stopWhen = null)
     {
+        using var early = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var seen = new Dictionary<ulong, Found>();
         var reported = new HashSet<ulong>();
         var gate = new object();
@@ -71,14 +74,22 @@ static class Ble
                     encrypted ?? old?.Encrypted, hasService || old?.HasService == true);
                 seen[a.BluetoothAddress] = found;
                 // The name often comes in a later scan response, so report again once it does.
-                if (IsBluetti(found) && (reported.Add(found.Address) || old?.Name is null && name is not null)) onFound(found);
+                if (IsBluetti(found) && (reported.Add(found.Address) || old?.Name is null && name is not null))
+                {
+                    onFound(found);
+                    if (stopWhen?.Invoke(found) == true) early.Cancel();
+                }
             }
         };
         watcher.Stopped += (_, e) => stopped = e;
         watcher.Start();
         try
         {
-            await Task.Delay(duration, ct);
+            await Task.Delay(duration, early.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // stopWhen found the station
         }
         finally
         {
@@ -108,7 +119,7 @@ static class Ble
 /// One request in flight at a time; dispose to release the station, which accepts
 /// only one connection.
 /// </summary>
-sealed class BleLink : IAsyncDisposable
+public sealed class BleLink : IAsyncDisposable
 {
     /// <summary>The station started the key exchange while a plain request was in flight.</summary>
     sealed class KeyExchangeStarted() : Exception("the station started the key exchange");
@@ -137,6 +148,10 @@ sealed class BleLink : IAsyncDisposable
     /// <summary>True once the station has started the key exchange (or its advertisement says it encrypts).</summary>
     public bool IsEncrypted { get { lock (_gate) return _crypto is not null; } }
 
+    /// <summary>Windows reported the connection gone (the station went out of range or was switched off).</summary>
+    public bool IsLost { get { lock (_gate) return _lost; } }
+    bool _lost;
+
     BleLink(BluetoothLEDevice device, GattSession? session, GattDeviceService service, GattCharacteristic notify,
         GattCharacteristic write, bool? encrypted, Action<string> log, Action<string> trace)
     {
@@ -144,6 +159,20 @@ sealed class BleLink : IAsyncDisposable
             (device, session, service, notify, write, encrypted, log, trace);
         if (encrypted == true) _crypto = new EncryptedSession();
         _notify.ValueChanged += OnValueChanged;
+        // With MaintainConnection on, a closed session means the link is gone for good;
+        // without a session Windows reconnects on the next request by itself.
+        if (_session is not null) _session.SessionStatusChanged += OnSessionStatusChanged;
+    }
+
+    void OnSessionStatusChanged(GattSession sender, GattSessionStatusChangedEventArgs args)
+    {
+        if (args.Status != GattSessionStatus.Closed) return;
+        _log($"Connection lost ({args.Error}).");
+        lock (_gate)
+        {
+            _lost = true;
+            _pending?.TrySetException(new ModbusException("connection lost"));
+        }
     }
 
     /// <param name="encrypted">The scan's encryption marker; null if unknown (then the station's challenge decides).</param>
@@ -311,10 +340,10 @@ sealed class BleLink : IAsyncDisposable
     /// <summary>Sends <paramref name="command"/> and returns the validated payload of its response.</summary>
     public async Task<byte[]> RequestAsync(Command command)
     {
-        // The probe only reads, except for the registers the caller allowed (the pack selector).
+        // Read-only, except for the registers the caller allowed (the pack selector, an output switch).
         if (command.Function != Command.ReadFunction &&
             !(command.Function == Command.WriteFunction && WritableRegisters.Contains((command.Bytes[2] << 8) | command.Bytes[3])))
-            throw new InvalidOperationException("bluetti-probe only reads");
+            throw new InvalidOperationException("this link only reads; the register is not in WritableRegisters");
         if (IsEncrypted) await WaitForHandshakeAsync();
         try
         {
@@ -468,6 +497,7 @@ sealed class BleLink : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _notify.ValueChanged -= OnValueChanged;
+        if (_session is not null) _session.SessionStatusChanged -= OnSessionStatusChanged;
         try
         {
             await _notify.WriteClientCharacteristicConfigurationDescriptorAsync(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// bluetti-probe: reads a Bluetti power station once, over Bluetooth LE or over
-// Wi-Fi (Modbus TCP), and prints everything it saw. Read-only, except that the
+// bluetti-probe: reads a Bluetti power station once, or keeps watching it, over
+// Bluetooth LE or Wi-Fi (Modbus TCP), and prints what it saw. Read-only, except that the
 // packs command selects each battery pack in turn (register 3006), as tapping a
 // pack in the BLUETTI app does, and selects the earlier pack again afterwards.
 
@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Bluetti.Core;
+using Bluetti.Ble;
 using Bluetti.Probe;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -30,6 +31,8 @@ try
         "read" => await Commands.ReadBle(opts),
         "tcp" => await Commands.ReadTcp(opts),
         "packs" => await Commands.DetectPacks(opts),
+        "watch" => await Watch.RunAsync(opts.Host, opts.Port, opts.Address, opts.Name, opts.Model,
+            opts.Interval, opts.PerReading, opts.Minutes, opts.Packs, opts.Trace),
         _ => Usage(),
     };
 }
@@ -66,10 +69,19 @@ static int Usage()
               of the 6 slots in turn (as tapping a pack in the BLUETTI app does), then
               print one reading with the battery size that follows. Takes about half a minute.
               This is the only command that writes to the station: just the pack selection,
-              which it puts back as it was.
+              which it puts back as it was. The pack count is saved for watch (and the app).
 
           bluetti-probe tcp <ip address> [--port 502] [--model AC300] [--all] [--packs 1]
               Read over Wi-Fi (Modbus TCP must be enabled on the station's web page).
+
+          bluetti-probe watch [<ip address>] [--interval 3] [--per-reading] [--minutes N] [--packs 1]
+                              [--address AA:BB:CC:DD:EE:FF | --name AC500...] [--trace]
+              Keep reading, one line per reading, until Ctrl+C (or for --minutes): the tray
+              app's polling loop, with reconnects, the 5-minute power average and the time
+              until empty. Without an IP address it uses Bluetooth: the station saved by the
+              last watch, else the first one a scan finds (then saved). With an IP address it
+              uses Wi-Fi, every 15 s or slower. --per-reading connects for each reading.
+              Only reads. Saves the station and the history in %LOCALAPPDATA%\BluettiMonitor.
 
         Disconnect the BLUETTI phone app first: the station takes one Bluetooth connection at a time.
         """);
@@ -86,14 +98,16 @@ static void Header()
     Console.WriteLine();
 }
 
-sealed record Options(string? Address, string? Name, string? Host, int Port, string? Model, bool All, int Count, int Seconds, bool Trace, int? Packs = null)
+sealed record Options(string? Address, string? Name, string? Host, int Port, string? Model, bool All, int Count, int Seconds, bool Trace,
+    int? Packs = null, double? Interval = null, bool PerReading = false, int? Minutes = null)
 {
     public static Options? Parse(string[] a)
     {
         string? address = null, name = null, host = null, model = null;
         int port = ModbusTcpClient.DefaultPort, count = 1, seconds = 10;
-        bool all = false, trace = false;
-        int? packs = null;
+        bool all = false, trace = false, perReading = false;
+        int? packs = null, minutes = null;
+        double? interval = null;
         for (var i = 0; i < a.Length; i++)
         {
             string? Next() => i + 1 < a.Length ? a[++i] : null;
@@ -108,13 +122,19 @@ sealed record Options(string? Address, string? Name, string? Host, int Port, str
                 case "--all": all = true; break;
                 case "--trace": trace = true; break;
                 case "--packs": if (!int.TryParse(Next(), out var p) || p is < 1 or > 6) return null; packs = p; break;
+                case "--interval":
+                    if (!double.TryParse(Next(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var iv) || iv is < 2 or > 3600) return null;
+                    interval = iv;
+                    break;
+                case "--per-reading": perReading = true; break;
+                case "--minutes": if (!int.TryParse(Next(), out var mn) || mn is < 1 or > 10080) return null; minutes = mn; break;
                 default:
                     if (a[i].StartsWith('-') || host is not null) return null;
                     host = a[i];
                     break;
             }
         }
-        return new Options(address, name, host, port, model, all, count, seconds, trace, packs);
+        return new Options(address, name, host, port, model, all, count, seconds, trace, packs, interval, perReading, minutes);
     }
 }
 
@@ -290,10 +310,38 @@ static class Commands
         else
         {
             Log($"Attached packs: {packs} ({packs * Reading.PackWh:0} Wh).");
+            if (await ReadSerial(link, profile) is { } serial)
+            {
+                try
+                {
+                    AppSettings.Load().WithPacks(serial, packs).Save();
+                    Log($"Saved for serial {serial} in {Files.SettingsPath}, so watch (and the app) use it, over Wi-Fi too.");
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Log($"Could not save the pack count: {e.Message}");
+                }
+            }
         }
         Log("");
         await PrintReading(link, profile, "Reading", packs, result.Attached > 0 ? "found over Bluetooth" : "assumed");
         return 0;
+    }
+
+    static async Task<string?> ReadSerial(BleLink link, DeviceProfile profile)
+    {
+        if (RegisterMaps.Bluetooth[profile.Model].Field(AppFields.Serial) is not { } f) return null;
+        try
+        {
+            var payload = await link.RequestAsync(Command.Read(f.Address, f.Size));
+            var serial = FieldDecoder.Parse(f, payload, f.Address, Transport.Bluetooth, profile.ProtocolVersion)?.ToString().Trim();
+            return string.IsNullOrEmpty(serial) ? null : serial;
+        }
+        catch (ModbusException e)
+        {
+            Log($"Serial number ({f.Address}): {e.Message}");
+            return null;
+        }
     }
 
     public static async Task<int> ReadTcp(Options o)

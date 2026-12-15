@@ -125,6 +125,27 @@ public sealed class ModbusTcpClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Writes one holding register (function 06). Returns the value the station echoed;
+    /// it may echo its internal address instead of <paramref name="addr"/>, which still
+    /// means success.
+    /// </summary>
+    public async Task<int> WriteAsync(int addr, int value, CancellationToken ct = default)
+    {
+        var t = ++_transaction;
+        var resp = await ExchangeAsync(ModbusTcpFrame.WriteRequest(t, addr, value), ct);
+        try
+        {
+            var echo = ModbusTcpFrame.Payload(resp, t, Command.WriteFunction);
+            return (echo[0] << 8) | echo[1];
+        }
+        catch (ModbusException e) when (!e.Message.StartsWith("device refused", StringComparison.Ordinal))
+        {
+            IsBroken = true;
+            throw;
+        }
+    }
+
     async Task<byte[]> ExchangeAsync(byte[] request, CancellationToken ct)
     {
         if (IsBroken) throw new ModbusException("connection needs reopening");
