@@ -80,7 +80,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_tray is null || _host is null) return;
         var state = TrayText.Icon(_host.Latest, _host.Connected);
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
-        var name = _host.Station is { } s ? s.Name ?? s.Model : null;
+        var name = _host.Station is { } s ? s.DisplayName : null;
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
     }
 

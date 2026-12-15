@@ -9,7 +9,14 @@
 namespace Bluetti.Core;
 
 /// <summary>The station a source is talking to, learned while connecting.</summary>
-public sealed record StationInfo(string Model, string? Serial, string? Name = null);
+public sealed record StationInfo(string Model, string? Serial, string? Name = null)
+{
+    /// <summary>
+    /// The name to show: the model ("AC500") when the station still has its factory
+    /// Bluetooth name (model and serial run together), otherwise the name it was given.
+    /// </summary>
+    public string DisplayName => Name is null || Names.ModelFromName(Name) is not null ? Model : Name;
+}
 
 /// <summary>
 /// One way of reading a station: Bluetooth LE or Wi-Fi (Modbus TCP). Both produce

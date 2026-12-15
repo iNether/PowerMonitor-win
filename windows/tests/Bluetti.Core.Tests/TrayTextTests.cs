@@ -51,4 +51,12 @@ public class TrayTextTests
         Assert.Equal(TrayText.TooltipMax, text.Length);
         Assert.EndsWith("…", text);
     }
+
+    [Fact]
+    public void StationShowsItsModelUntilItIsRenamed()
+    {
+        Assert.Equal("AC500", new StationInfo("AC500", "2308001483712", "AC5002308001483712").DisplayName);
+        Assert.Equal("AC500", new StationInfo("AC500", "2308001483712").DisplayName);
+        Assert.Equal("Garage", new StationInfo("AC500", "2308001483712", "Garage").DisplayName);
+    }
 }
