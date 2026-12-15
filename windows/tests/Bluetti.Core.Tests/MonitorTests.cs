@@ -241,6 +241,13 @@ public class StationMonitorTests
     /// <summary>Gives the loop time to run; nothing should happen meanwhile.</summary>
     static Task Settle() => Task.Delay(150);
 
+    /// <summary>Moves the fake clock on once the loop waits for its next poll, so the wait starts from the right time.</summary>
+    static async Task Advance(StationMonitor m, FakeTimeProvider time, double seconds)
+    {
+        await Until(() => m.IsSleeping);
+        time.Advance(TimeSpan.FromSeconds(seconds));
+    }
+
     [Fact]
     public async Task PollsAtAFixedPeriodAndBacksOff()
     {
@@ -256,28 +263,28 @@ public class StationMonitorTests
         Assert.Equal(2, m.Latest!.Packs); // the saved pack count for this serial
         Assert.Equal(new Eta.ToEmpty(614), m.Estimate);
 
-        time.Advance(TimeSpan.FromSeconds(2.9));
+        await Advance(m, time, 2.9);
         await Settle();
         Assert.Equal(1, source.Reads);
-        time.Advance(TimeSpan.FromSeconds(0.1));
+        await Advance(m, time, 0.1);
         await Until(() => source.Reads == 2);
         Assert.Equal(1, source.Connects); // stayed connected
         Assert.Equal(2, m.Average.Count);
 
         // A failure drops the link and doubles the wait.
         source.FailReads = new ModbusException("timed out");
-        time.Advance(TimeSpan.FromSeconds(3));
+        await Advance(m, time, 3);
         await Until(() => source.Reads == 3);
         await Until(() => errors.Count == 1);
         Assert.Equal("timed out", errors[0]);
         Assert.False(source.Open);
         Assert.Equal(TimeSpan.FromSeconds(6), m.CurrentInterval);
-        time.Advance(TimeSpan.FromSeconds(3));
+        await Advance(m, time, 3);
         await Settle();
         Assert.Equal(3, source.Reads);
 
         source.FailReads = null;
-        time.Advance(TimeSpan.FromSeconds(3));
+        await Advance(m, time, 3);
         await Until(() => source.Reads == 4);
         Assert.Equal(2, source.Connects); // reconnected
         Assert.Equal(0, m.Failures);
@@ -288,7 +295,7 @@ public class StationMonitorTests
 
         // A lost link is reopened on the next poll.
         source.Lost = true;
-        time.Advance(TimeSpan.FromSeconds(3));
+        await Advance(m, time, 3);
         await Until(() => source.Reads == 6);
         Assert.Equal(3, source.Connects);
 
@@ -309,7 +316,7 @@ public class StationMonitorTests
         m.Start();
         await Until(() => source.Reads == 1);
         await Until(() => source.Closes == 1);
-        time.Advance(TimeSpan.FromSeconds(3));
+        await Advance(m, time, 3);
         await Until(() => source.Reads == 2);
         await Until(() => source.Closes == 2);
         Assert.Equal(2, source.Connects);
@@ -332,8 +339,12 @@ public class StationMonitorTests
         var switching = m.SetOutputAsync(Output.Ac, false);
         await Until(() => source.Writes.Count == 1);
         Assert.Equal(1, source.Reads); // read first on a fresh link
-        await Settle();
-        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(switching.IsCompleted); // waits a second before reading back
+        for (var i = 0; i < 100 && !switching.IsCompleted; i++)
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20);
+        }
         Assert.True(await switching);
         Assert.Equal(2, source.Reads);
         Assert.False(m.Latest!.AcOn);

@@ -104,6 +104,10 @@ public sealed class StationMonitor : IAsyncDisposable
 
     public bool IsRunning => _loop is { IsCompleted: false };
 
+    /// <summary>Waiting for the next poll (its timer is set). For tests that drive a fake clock.</summary>
+    internal bool IsSleeping { get => _sleeping; private set => _sleeping = value; }
+    volatile bool _sleeping;
+
     /// <summary>The period between polls right now, backoff included.</summary>
     public TimeSpan CurrentInterval =>
         TimeSpan.FromSeconds(Math.Max(Math.Max(2, Options.Interval), _source.MinInterval.TotalSeconds) * Math.Min(1 + Failures, 6));
@@ -160,8 +164,11 @@ public sealed class StationMonitor : IAsyncDisposable
                 using var sleep = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 _sleep = sleep;
                 if (_wake) sleep.Cancel(); // Refresh() came in between
-                try { await Task.Delay(delay, _time, sleep.Token); }
+                var wait = Task.Delay(delay, _time, sleep.Token);
+                IsSleeping = true;
+                try { await wait; }
                 catch (OperationCanceledException) { }
+                IsSleeping = false;
                 _sleep = null;
             }
             _wake = false;
