@@ -45,6 +45,10 @@ sealed class VoltageLimitsSlider : Grid
     public VoltageLimitsSlider()
     {
         Height = 84;
+        // A Canvas asks for no width, so the slider takes the width it's given;
+        // left-aligned it would shrink to nothing.
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        MinWidth = 280;
         _red = ColorOf("SystemFillColorCriticalBrush", Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
         _yellow = ColorOf("SystemFillColorCautionBrush", Color.FromArgb(255, 0x9D, 0x5D, 0x00));
         _green = ColorOf("SystemFillColorSuccessBrush", Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
@@ -116,6 +120,13 @@ sealed class VoltageLimitsSlider : Grid
         Arrange();
         _handles[i].ValueChanged(old, v);
         Changed?.Invoke();
+    }
+
+    protected override Size MeasureOverride(Size available)
+    {
+        base.MeasureOverride(available);
+        var width = double.IsInfinity(available.Width) ? 400 : available.Width;
+        return new Size(Math.Max(MinWidth, width), Height);
     }
 
     double Width0 => Math.Max(1, ActualWidth - 2 * Pad);

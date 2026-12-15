@@ -49,7 +49,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
     readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new() { Header = "While charging, show grid voltage in the taskbar text instead of power out" };
-    readonly VoltageLimitsSlider _limits = new() { MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = "Use the defaults" };
     readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
