@@ -14,7 +14,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed class SettingsWindow : Window
 {
@@ -52,6 +52,7 @@ sealed class SettingsWindow : Window
     readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = "Use the defaults" };
     readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _gridWifiNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
 
@@ -64,11 +65,11 @@ sealed class SettingsWindow : Window
         _host = host;
         _ui = DispatcherQueue.GetForCurrentThread();
         _draft = host.Settings;
-        Title = "Charging Station Monitor settings";
+        Title = "Power Station Monitor settings";
         SystemBackdrop = new MicaBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote }) t.Foreground = secondary;
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote }) t.Foreground = secondary;
         _error.Foreground = Brush("SystemFillColorCriticalBrush");
 
         _connection.Header = "Connect over";
@@ -83,7 +84,9 @@ sealed class SettingsWindow : Window
             "It sits beside the weather, not on it. With the taskbar icons aligned left, the left side is the Start " +
             "button's, so it goes next to the tray icons instead. The tray icon stays either way.";
 
-        _gridNote.Text = "The grid voltage shows yellow or red outside these limits, in the taskbar text and the window. " +
+        _gridWifiNote.Text = "Over Wi-Fi, the AC300 and AC500 don't send the grid voltage (their Wi-Fi register map has no such value), " +
+            "so this works over Bluetooth. Over Wi-Fi the taskbar text keeps showing power out.";
+        _gridNote.Text = "Green is the range between the yellow limits. The grid voltage shows yellow or red outside these limits, in the taskbar text and the window. " +
             "Drag a handle, or select it and use the arrow keys; double-click it or press Enter to type a value. " +
             "The defaults are for 230 V grids: red outside 176-253 V, the AC input range in Bluetti's AC500 manual, " +
             "and yellow below 207 V, the lower limit of the European standard EN 50160 (230 V ± 10 %).";
@@ -160,6 +163,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(_startup);
         root.Children.Add(Section("Grid voltage"));
         root.Children.Add(_gridOnStrip);
+        root.Children.Add(_gridWifiNote);
         root.Children.Add(_limits);
         root.Children.Add(_gridDefaults);
         root.Children.Add(_gridNote);

@@ -189,24 +189,29 @@ public static class HistoryMath
 }
 
 /// <summary>
-/// Where the app keeps its files: %LOCALAPPDATA%\ChargingStationMonitor. Builds before the
-/// rename used %LOCALAPPDATA%\BluettiMonitor; the first use copies settings.json and
-/// history.json from there when the new folder doesn't have them yet. It copies rather than
-/// moves, so an older bluetti-probe that is still running keeps working.
+/// Where the app keeps its files: %LOCALAPPDATA%\PowerStationMonitor. Earlier builds used
+/// %LOCALAPPDATA%\ChargingStationMonitor and, before that, %LOCALAPPDATA%\BluettiMonitor; the
+/// first use copies settings.json and history.json from the newest of those that has them,
+/// when the new folder doesn't have them yet. It copies rather than moves, so an older
+/// bluetti-probe that is still running keeps working.
 /// </summary>
 public static class Files
 {
-    public const string FolderName = "ChargingStationMonitor";
-    public const string OldFolderName = "BluettiMonitor";
+    public const string FolderName = "PowerStationMonitor";
+    /// <summary>Folders of earlier builds, newest first.</summary>
+    public static readonly string[] OldFolderNames = ["ChargingStationMonitor", "BluettiMonitor"];
     public static readonly string[] Names = ["settings.json", "history.json"];
 
     static readonly Lazy<string> _folder = new(() =>
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var folder = Path.Combine(local, FolderName);
-        try { CopyOldFiles(Path.Combine(local, OldFolderName), folder); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        foreach (var old in OldFolderNames)
+        {
+            try { CopyOldFiles(Path.Combine(local, old), folder); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         return folder;
     });
 

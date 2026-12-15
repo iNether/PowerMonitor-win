@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed class FlyoutWindow : Window
 {
@@ -41,11 +41,14 @@ sealed class FlyoutWindow : Window
         VerticalAlignment = VerticalAlignment.Center,
     };
     DateTimeOffset _hiddenAt;
+    // Ticks once a second while the window is open, for "Updated 12 s ago" and the
+    // connecting countdown.
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clock;
 
     public FlyoutWindow(MonitorHost host)
     {
         _host = host;
-        Title = "Charging Station Monitor";
+        Title = "Power Station Monitor";
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
@@ -56,9 +59,10 @@ sealed class FlyoutWindow : Window
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // Header: name and connection on the left, Settings in the top-right corner.
-        var settings = IconButton("\uE713", "Settings");
-        settings.Click += (_, _) => SettingsRequested?.Invoke();
+        // Header: name and connection on the left, Close in the top-right corner. Close
+        // only hides the window: the app stays in the tray (and on the taskbar).
+        var close = IconButton("\uE8BB", "Close", 12);
+        close.Click += (_, _) => Hide();
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         names.Children.Add(_title);
         names.Children.Add(_source);
@@ -66,9 +70,9 @@ sealed class FlyoutWindow : Window
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(names);
-        Grid.SetColumn(settings, 1);
-        settings.VerticalAlignment = VerticalAlignment.Top;
-        header.Children.Add(settings);
+        Grid.SetColumn(close, 1);
+        close.VerticalAlignment = VerticalAlignment.Top;
+        header.Children.Add(close);
 
         // Battery: the ring with the percentage inside, the time estimate beside it.
         var ring = new Grid { Width = 72, Height = 72 };
@@ -84,13 +88,19 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(times, 1);
         battery.Children.Add(times);
 
+        // Footer: Settings in the bottom-left corner, the status, Refresh on the right.
+        var settings = IconButton("\uE713", "Settings");
+        settings.Click += (_, _) => SettingsRequested?.Invoke();
         var refresh = IconButton("\uE72C", "Refresh");
         refresh.Click += (_, _) => _host.Refresh();
         var footer = new Grid { ColumnSpacing = 8 };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footer.Children.Add(settings);
+        Grid.SetColumn(_status, 1);
         footer.Children.Add(_status);
-        Grid.SetColumn(refresh, 1);
+        Grid.SetColumn(refresh, 2);
         footer.Children.Add(refresh);
 
         var root = new StackPanel { Padding = new Thickness(16, 12, 12, 12), Spacing = 16 };
@@ -117,6 +127,10 @@ sealed class FlyoutWindow : Window
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) Hide();
         };
+
+        _clock = DispatcherQueue.CreateTimer();
+        _clock.Interval = TimeSpan.FromSeconds(1);
+        _clock.Tick += (_, _) => UpdateStatus();
 
         _host.Changed += Update;
         Update();
@@ -155,10 +169,12 @@ sealed class FlyoutWindow : Window
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
         AppWindow.Show(true);
         Activate();
+        _clock.Start();
     }
 
     public void Hide()
     {
+        _clock.Stop();
         if (!AppWindow.IsVisible) return;
         AppWindow.Hide();
         _hiddenAt = DateTimeOffset.Now;
@@ -167,7 +183,7 @@ sealed class FlyoutWindow : Window
     void Update()
     {
         var r = _host.Latest;
-        _title.Text = _host.Station is { } s ? s.Name ?? s.Model : r?.Model ?? "Charging station";
+        _title.Text = _host.Station is { } s ? s.Name ?? s.Model : r?.Model ?? "Power station";
         _source.Text = _host.Station?.Serial is { } serial ? $"{_host.SourceText} · {serial}" : _host.SourceText;
         _percent.Text = r?.Soc is { } soc ? $"{soc:0}%" : "—";
         _level.Value = r?.Soc ?? 0;
@@ -179,10 +195,15 @@ sealed class FlyoutWindow : Window
         _rows.RowDefinitions.Clear();
         if (r is not null)
         {
+            // Over Wi-Fi the AC300/AC500 register map has no DC output power and no grid
+            // voltage, so say so rather than show a dash that looks like a fault.
+            var wifi = _host.Settings.Connection == Connection.Wifi;
             Row("Input", $"{Format.Power(r.TotalIn)}   (AC {Format.Power(r.AcIn)}, DC {Format.Power(r.DcIn)})");
-            Row("Output", $"{Format.Power(r.TotalOut)}   (AC {Format.Power(r.AcOut)}, DC {Format.Power(r.DcOut)})");
+            Row("Output", r.DcOut is null && wifi
+                ? $"{Format.Power(r.TotalOut)}   (AC only: DC output isn't sent over Wi-Fi)"
+                : $"{Format.Power(r.TotalOut)}   (AC {Format.Power(r.AcOut)}, DC {Format.Power(r.DcOut)})");
             var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
-            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : "—", level switch
+            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : wifi ? "Voltage isn't sent over Wi-Fi" : "—", level switch
             {
                 VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
                 VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
@@ -192,9 +213,16 @@ sealed class FlyoutWindow : Window
             Row("DC output", OnOff(r.DcOn));
         }
 
+        UpdateStatus();
+    }
+
+    void UpdateStatus()
+    {
+        var now = DateTimeOffset.Now;
         _status.Text = _host.Problem is { } p ? p
-            : _host.LastReading is { } t ? $"Updated {t:HH:mm:ss}"
-            : "Connecting...";
+            : _host.LastReading is { } t ? Format.Updated(now - t)
+            : Format.Connecting(now - (_host.ConnectingSince ?? now));
+        ToolTipService.SetToolTip(_status, _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
     }
 
     static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => "—" };
@@ -214,11 +242,11 @@ sealed class FlyoutWindow : Window
     }
 
     /// <summary>A borderless 32x32 icon button, like the ones in Windows' own flyouts.</summary>
-    static Button IconButton(string glyph, string tip)
+    static Button IconButton(string glyph, string tip, double size = 16)
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 16 },
+            Content = new FontIcon { Glyph = glyph, FontSize = size },
             Width = 32,
             Height = 32,
             Padding = new Thickness(0),

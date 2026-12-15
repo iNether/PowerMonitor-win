@@ -5,7 +5,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 static class Program
 {
@@ -13,7 +13,7 @@ static class Program
     static int Main()
     {
         CrashLog.Install();
-        using var single = new Mutex(true, @"Local\ChargingStationMonitor", out var first);
+        using var single = new Mutex(true, @"Local\PowerStationMonitor", out var first);
         if (!first) return 0;
 
         try

@@ -11,7 +11,7 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.XamlTypeInfo;
 using Microsoft.Windows.System.Power;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed partial class App : Application, IXamlMetadataProvider
 {
@@ -56,6 +56,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         var ui = DispatcherQueue.GetForCurrentThread();
+        Startup.MoveOldEntry();
 
         _host = new MonitorHost(ui);
         _tray = new TrayIcon();
@@ -69,6 +70,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         _strip = new TaskbarStrip(ui);
         _strip.Clicked += at => _flyout.Toggle(at);
         _strip.MenuRequested += ShowMenu;
+        // Save in Settings starts over, as a relaunch would: choose the strip's place again.
+        _host.SettingsApplied += () => _strip?.Resnap();
 
         // After sleep the Bluetooth link and the TCP socket are dead: reconnect at once.
         PowerManager.SystemSuspendStatusChanged += (_, _) =>
@@ -115,7 +118,7 @@ sealed partial class App : Application, IXamlMetadataProvider
             (MenuStartup, "Start with Windows", true, Startup.IsOn),
             (MenuSettingsFolder, "Open settings folder", true, false),
             (0, null, true, false),
-            (MenuQuit, "Quit Charging Station Monitor", true, false),
+            (MenuQuit, "Quit Power Station Monitor", true, false),
         ]);
         switch (chosen)
         {

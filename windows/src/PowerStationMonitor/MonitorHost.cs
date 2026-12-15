@@ -8,7 +8,7 @@ using Bluetti.Ble;
 using Bluetti.Core;
 using Microsoft.UI.Dispatching;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed class MonitorHost : IAsyncDisposable
 {
@@ -37,9 +37,15 @@ sealed class MonitorHost : IAsyncDisposable
     public bool Connected { get; private set; }
     public string SourceText { get; private set; } = "";
     public DateTimeOffset? LastReading { get; private set; }
+    /// <summary>When the current connection attempt started; null once a reading has arrived.</summary>
+    public DateTimeOffset? ConnectingSince { get; private set; }
+
+    /// <summary>The Settings window saved new settings and the monitor started over with them.</summary>
+    public event Action? SettingsApplied;
 
     public void Start()
     {
+        ConnectingSince = DateTimeOffset.Now;
         IStationSource source;
         if (_settings.Connection == Connection.Wifi)
         {
@@ -84,6 +90,7 @@ sealed class MonitorHost : IAsyncDisposable
             Connected = true;
             Problem = null;
             LastReading = r.Updated;
+            ConnectingSince = null;
             _history.Add(r);
             if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(5))
             {
@@ -127,6 +134,7 @@ sealed class MonitorHost : IAsyncDisposable
         Connected = false;
         LastReading = null;
         Start();
+        SettingsApplied?.Invoke();
     }
 
     async Task StopMonitorAsync()
@@ -142,7 +150,12 @@ sealed class MonitorHost : IAsyncDisposable
     public void Refresh() => _monitor?.Refresh();
 
     /// <summary>After sleep: the Bluetooth link and the TCP socket are both dead.</summary>
-    public void Reconnect() => _monitor?.Reconnect();
+    public void Reconnect()
+    {
+        if (_monitor is null) return;
+        if (!Connected) ConnectingSince ??= DateTimeOffset.Now;
+        _monitor.Reconnect();
+    }
 
     void Post() => _ui.TryEnqueue(() => Changed?.Invoke());
 

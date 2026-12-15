@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // One slider for the four grid voltage limits: yellow handles above the track,
-// red ones below, on a track that fades from red at both ends through yellow to
-// green in the middle. Each handle takes keyboard focus, moves with the arrow keys
+// red ones below, on a track in hard colour steps: red at both ends, then yellow,
+// then green between the yellow limits. Each handle takes keyboard focus, moves with the arrow keys
 // (Page Up/Down by 10, Home/End to the next limit), reads to screen readers as a
 // slider with its name and value, and opens a box to type the value on a double
 // click, Enter or F2.
@@ -22,7 +22,7 @@ using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed class VoltageLimitsSlider : Grid
 {
@@ -143,13 +143,19 @@ sealed class VoltageLimitsSlider : Grid
         // Red below the red limits, fading through yellow to green in the middle and back.
         _gradient.GradientStops.Clear();
         void Stop(double offset, Color c) => _gradient.GradientStops.Add(new GradientStop { Offset = offset, Color = c });
-        Stop(0, _red);
-        Stop(Offset(_redLow), _red);
-        Stop(Offset(_yellowLow), _yellow);
-        Stop(Offset((_yellowLow + _yellowHigh) / 2), _green);
-        Stop(Offset(_yellowHigh), _yellow);
-        Stop(Offset(_redHigh), _red);
-        Stop(1, _red);
+        // Hard steps, no fades: two stops at each limit, so every change of colour sits
+        // exactly on its limit. Green is the band between the yellow limits; with the
+        // defaults that is 207-253 V, the EN 50160 band of 230 V +-10%.
+        void Band(double from, double to, Color c)
+        {
+            Stop(Offset(from), c);
+            Stop(Offset(to), c);
+        }
+        Band(Min, _redLow, _red);
+        Band(_redLow, _yellowLow, _yellow);
+        Band(_yellowLow, _yellowHigh, _green);
+        Band(_yellowHigh, _redHigh, _yellow);
+        Band(_redHigh, Max, _red);
 
         for (var i = 0; i < _handles.Length; i++)
         {

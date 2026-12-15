@@ -4,7 +4,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 static partial class Native
 {

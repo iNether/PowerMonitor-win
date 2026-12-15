@@ -2,18 +2,32 @@
 // What the tray icon, its tooltip and the taskbar strip show for a reading.
 // Windows can't put text next to a tray icon the way the macOS menu bar does
 // (the Mac shows "90%  +1797 −546 W"), so the same facts are split between a
-// drawn icon (percentage, charging bolt), the tooltip and the optional strip.
+// drawn icon (a battery coloured by charge, charging bolt), the tooltip and the optional strip.
 
 namespace Bluetti.Core;
 
-/// <summary>What the drawn tray icon shows.</summary>
+/// <summary>The colour band of the battery in the tray icon.</summary>
+public enum ChargeLevel { Unknown, Low, Medium, High }
+
+/// <summary>What the drawn tray icon shows: a battery filled to the charge, no numbers.</summary>
 public sealed record TrayIconState(int? Percent, bool Charging, bool Stale)
 {
-    /// <summary>No reading yet, or the station is out of reach: an outline with "?".</summary>
+    /// <summary>No reading yet, or the station is out of reach: an empty, dimmed outline.</summary>
     public static readonly TrayIconState Unknown = new(null, false, true);
 
-    /// <summary>The number drawn inside the battery: "62", "100", or "?".</summary>
-    public string Text => Percent is { } p ? p.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?";
+    /// <summary>Below this the battery is red.</summary>
+    public const int LowBelow = 20;
+    /// <summary>Below this (and from <see cref="LowBelow"/>) it is yellow; from here on, green.</summary>
+    public const int MediumBelow = 50;
+
+    /// <summary>Red under 20%, yellow from 20% to 49%, green from 50%.</summary>
+    public ChargeLevel Level => Percent switch
+    {
+        null => ChargeLevel.Unknown,
+        < LowBelow => ChargeLevel.Low,
+        < MediumBelow => ChargeLevel.Medium,
+        _ => ChargeLevel.High,
+    };
 }
 
 public static class TrayText
@@ -66,7 +80,7 @@ public static class TrayText
     public static string Tooltip(Reading? r, Eta? eta, string? problem, string? stationName = null)
     {
         var lines = new List<string>();
-        var name = stationName ?? r?.Model ?? "Charging station";
+        var name = stationName ?? r?.Model ?? "Power station";
         lines.Add(r?.Soc is { } s ? $"{name} · {s:0}%" : name);
         if (r is not null)
             lines.Add($"In {Format.Power(r.TotalIn)} · Out {Format.Power(r.TotalOut)}");

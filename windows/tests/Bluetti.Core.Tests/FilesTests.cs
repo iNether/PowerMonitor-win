@@ -10,7 +10,7 @@ public class FilesTests
     public void CopiesOldFilesOnceAndKeepsTheOldFolder()
     {
         var root = Path.Combine(Path.GetTempPath(), "csm-files-" + Guid.NewGuid().ToString("N"));
-        var oldFolder = Path.Combine(root, Files.OldFolderName);
+        var oldFolder = Path.Combine(root, Files.OldFolderNames[^1]);
         var newFolder = Path.Combine(root, Files.FolderName);
         try
         {
@@ -56,6 +56,27 @@ public class FilesTests
 
             Assert.Equal(["history.json"], Files.CopyOldFiles(oldFolder, newFolder));
             Assert.Equal("new settings", File.ReadAllText(Path.Combine(newFolder, "settings.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheNewestOldFolderWins()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "psm-files-" + Guid.NewGuid().ToString("N"));
+        var newFolder = Path.Combine(root, Files.FolderName);
+        try
+        {
+            foreach (var old in Files.OldFolderNames)
+            {
+                Directory.CreateDirectory(Path.Combine(root, old));
+                File.WriteAllText(Path.Combine(root, old, "settings.json"), old);
+            }
+            foreach (var old in Files.OldFolderNames) Files.CopyOldFiles(Path.Combine(root, old), newFolder);
+            Assert.Equal("ChargingStationMonitor", File.ReadAllText(Path.Combine(newFolder, "settings.json")));
         }
         finally
         {

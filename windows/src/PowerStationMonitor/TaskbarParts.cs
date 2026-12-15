@@ -3,15 +3,15 @@
 // taskbar strip can sit beside it instead of on top of it. The taskbar is drawn
 // with XAML, so the button has no window of its own; UI Automation still sees it.
 // Asked on a background thread and kept, since the answer comes from Explorer.
-// Kept relative to the taskbar's left edge: an auto-hiding taskbar slides off the
-// screen, the button then reads as off-screen, and the last place seen still holds
-// when it slides back.
+// Kept relative to the taskbar's left edge, and looked up only when the strip is
+// placed (at launch, after Save, or when the taskbar itself changes): an
+// auto-hiding taskbar reports the button in odd places while it slides.
 
 using System.Runtime.InteropServices;
 using Bluetti.Core;
 using Interop.UIAutomationClient;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed class TaskbarParts
 {
@@ -33,6 +33,20 @@ sealed class TaskbarParts
 
     /// <summary>Raised on a background thread when <see cref="Weather"/> changed.</summary>
     public event Action? Changed;
+
+    /// <summary>A look has finished: the weather was found, or the taskbar has none.</summary>
+    public bool Known => _looked;
+
+    /// <summary>The weather was found on the taskbar.</summary>
+    public bool Found => _weather is not null;
+
+    /// <summary>Forgets the weather's place, so the next <see cref="Refresh"/> looks again at once.</summary>
+    public void Forget()
+    {
+        _weather = null;
+        _looked = false;
+        _askedAt = default;
+    }
 
     enum Seen { There, Hidden, Missing }
 

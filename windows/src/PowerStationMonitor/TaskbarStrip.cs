@@ -17,13 +17,13 @@ using Vortice.DirectWrite;
 using Vortice.Mathematics;
 using DWriteFactoryType = Vortice.DirectWrite.FactoryType;
 using DWriteFontStyle = Vortice.DirectWrite.FontStyle;
-using static ChargingStationMonitor.Native;
+using static PowerStationMonitor.Native;
 
-namespace ChargingStationMonitor;
+namespace PowerStationMonitor;
 
 sealed class TaskbarStrip : IDisposable
 {
-    const string ClassName = "ChargingStationMonitorStrip";
+    const string ClassName = "PowerStationMonitorStrip";
     static readonly WndProc Proc = StaticProc;
     static readonly Dictionary<IntPtr, TaskbarStrip> Strips = [];
 
@@ -39,6 +39,13 @@ sealed class TaskbarStrip : IDisposable
     IDWriteFactory? _dwrite;
     string? _family;
     (int X, int Y, int W, int H, uint Dpi) _drawn;
+    // The place is chosen once, then kept: at launch, after Save in Settings, and when
+    // the taskbar itself changes (Explorer restarted, another DPI or size). Looking
+    // for the weather on every tick made the strip jump while an auto-hiding taskbar
+    // slid back in.
+    (IntPtr Taskbar, uint Dpi, int Width, TaskbarText Place) _snappedFor;
+    DateTimeOffset _snapStarted;
+    static readonly TimeSpan KeepLookingFor = TimeSpan.FromSeconds(60);
 
     /// <summary>Left click; the point is where to anchor the flyout, in physical pixels.</summary>
     public event Action<POINT>? Clicked;
@@ -66,6 +73,14 @@ sealed class TaskbarStrip : IDisposable
             _drawn = default;
             Layout();
         });
+    }
+
+    /// <summary>Chooses the strip's place again, as at launch (after Save in Settings).</summary>
+    public void Resnap()
+    {
+        _snappedFor = default;
+        _drawn = default;
+        Layout();
     }
 
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
@@ -109,7 +124,17 @@ sealed class TaskbarStrip : IDisposable
         var tray = FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
         if (tray != IntPtr.Zero && GetWindowRect(tray, out var t)) notify = new PixelRect(t.Left, t.Top, t.Right, t.Bottom);
         var barRect = new PixelRect(bar.Left, bar.Top, bar.Right, bar.Bottom);
-        _parts.Refresh(taskbar, barRect);
+        var snapKey = (taskbar, dpi, barRect.Width, _place);
+        if (snapKey != _snappedFor)
+        {
+            _snappedFor = snapKey;
+            _snapStarted = DateTimeOffset.Now;
+            _parts.Forget();
+        }
+        // Look for the weather until it's found; if the taskbar shows none, keep
+        // looking for a minute (at sign-in Explorer adds it late), then stop.
+        if (!_parts.Known || (!_parts.Found && DateTimeOffset.Now - _snapStarted < KeepLookingFor))
+            _parts.Refresh(taskbar, barRect, force: !_parts.Known);
         var screenX = TaskbarLayout.X(_place, barRect, notify, _parts.Weather(barRect),
             IconsCentred(), width, scale);
 
@@ -240,7 +265,7 @@ sealed class TaskbarStrip : IDisposable
     void Create(IntPtr taskbar)
     {
         DestroyStrip();
-        var hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "Charging Station Monitor strip",
+        var hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "Power Station Monitor strip",
             WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
         if (hwnd == IntPtr.Zero) return;
         // A child of the taskbar, so it stays on it, in its z-order, and hides with it.

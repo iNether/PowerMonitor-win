@@ -28,11 +28,11 @@ jobs:
               -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "out/$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: Publish Charging Station Monitor (tray app)
+      - name: Publish Power Station Monitor (tray app)
         shell: pwsh
         run: |
           foreach ($rid in 'win-x64', 'win-arm64') {
-            dotnet publish windows/src/ChargingStationMonitor -c Release -r $rid -o "out/monitor-$rid"
+            dotnet publish windows/src/PowerStationMonitor -c Release -r $rid -o "out/monitor-$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Check the resource languages
@@ -47,17 +47,17 @@ jobs:
         run: |
           # WinUI loads its control styles from the .pri file; without it the app crashes at startup.
           foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
-            $pri = Join-Path $dir.FullName 'ChargingStationMonitor.pri'
-            if (-not (Test-Path $pri)) { Write-Error "No ChargingStationMonitor.pri in $($dir.Name)"; exit 1 }
-            "$($dir.Name): ChargingStationMonitor.pri $((Get-Item $pri).Length) bytes"
+            $pri = Join-Path $dir.FullName 'PowerStationMonitor.pri'
+            if (-not (Test-Path $pri)) { Write-Error "No PowerStationMonitor.pri in $($dir.Name)"; exit 1 }
+            "$($dir.Name): PowerStationMonitor.pri $((Get-Item $pri).Length) bytes"
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: ChargingStationMonitor-win-x64
+          name: PowerStationMonitor-win-x64
           path: out/monitor-win-x64/
       - uses: actions/upload-artifact@v4
         with:
-          name: ChargingStationMonitor-win-arm64
+          name: PowerStationMonitor-win-arm64
           path: out/monitor-win-arm64/
       - uses: actions/upload-artifact@v4
         with:

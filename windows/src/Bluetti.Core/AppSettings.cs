@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The app's settings, saved as JSON in %LOCALAPPDATA%\ChargingStationMonitor\settings.json.
+// The app's settings, saved as JSON in %LOCALAPPDATA%\PowerStationMonitor\settings.json.
 // Shared by bluetti-probe and, later, the tray app.
 
 using System.Text.Json;

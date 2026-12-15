@@ -13,17 +13,27 @@ public class TrayTextTests
     public void IconShowsPercentChargingAndStale()
     {
         Assert.Equal(TrayIconState.Unknown, TrayText.Icon(null, false));
-        Assert.Equal("?", TrayText.Icon(R(null, 0, 0), true).Text);
+        Assert.Equal(ChargeLevel.Unknown, TrayText.Icon(R(null, 0, 0), true).Level);
 
         var draining = TrayText.Icon(R(61.6, 0, 546), true);
         Assert.Equal(new TrayIconState(62, false, false), draining);
-        Assert.Equal("62", draining.Text);
+        Assert.Equal(ChargeLevel.High, draining.Level);
 
         Assert.True(TrayText.Icon(R(80, 1797, 546), true).Charging);
         Assert.False(TrayText.Icon(R(80, 40, 20), true).Charging); // within the idle threshold
         Assert.True(TrayText.Icon(R(100, 0, 0), false).Stale);
         Assert.Equal(100, TrayText.Icon(R(100.4, 0, 0), true).Percent);
     }
+
+    [Theory]
+    [InlineData(0, ChargeLevel.Low)]
+    [InlineData(19, ChargeLevel.Low)]
+    [InlineData(20, ChargeLevel.Medium)]
+    [InlineData(49, ChargeLevel.Medium)]
+    [InlineData(50, ChargeLevel.High)]
+    [InlineData(100, ChargeLevel.High)]
+    public void IconColourFollowsTheCharge(int percent, ChargeLevel level) =>
+        Assert.Equal(level, new TrayIconState(percent, false, false).Level);
 
     [Fact]
     public void StripText()
@@ -38,12 +48,12 @@ public class TrayTextTests
     [Fact]
     public void TooltipLines()
     {
-        Assert.Equal("Charging station\nConnecting...", TrayText.Tooltip(null, null, null));
+        Assert.Equal("Power station\nConnecting...", TrayText.Tooltip(null, null, null));
         Assert.Equal("AC500 · 62%\nIn 0 W · Out 546 W\nEmpty in 3 h 20 min",
             TrayText.Tooltip(R(62, 0, 546), new Eta.ToEmpty(200), null));
         Assert.Equal("AC500 · 62%\nIn 0 W · Out 546 W\nNot connected",
             TrayText.Tooltip(R(62, 0, 546), new Eta.ToEmpty(200), "Not connected"));
-        Assert.Equal("Charging station\nNo Bluetti station found nearby",
+        Assert.Equal("Power station\nNo Bluetti station found nearby",
             TrayText.Tooltip(null, null, "No Bluetti station found nearby"));
 
         var longProblem = new string('x', 300);

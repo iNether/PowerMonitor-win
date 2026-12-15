@@ -29,6 +29,27 @@ public static class Format
         return m > 0 ? $"{h} h {m} min" : $"{h} h";
     }
 
+    /// <summary>"Updated just now", "Updated 12 s ago", "Updated 3 min ago", "Updated 2 h ago".</summary>
+    public static string Updated(TimeSpan age)
+    {
+        var s = Math.Max(0, (int)age.TotalSeconds);
+        if (s < 5) return "Updated just now";
+        if (s < 60) return $"Updated {s} s ago";
+        if (s < 3600) return $"Updated {s / 60} min ago";
+        return $"Updated {s / 3600} h ago";
+    }
+
+    /// <summary>How long a connection usually takes, for the text shown while connecting.</summary>
+    public static readonly TimeSpan ConnectEstimate = TimeSpan.FromSeconds(15);
+
+    /// <summary>"Connecting... estimate: 12 seconds", counting down, then "Connecting... taking longer than usual".</summary>
+    public static string Connecting(TimeSpan elapsed)
+    {
+        var left = (int)Math.Ceiling((ConnectEstimate - elapsed).TotalSeconds);
+        if (left <= 0) return "Connecting... taking longer than usual";
+        return $"Connecting... estimate: {left} {(left == 1 ? "second" : "seconds")}";
+    }
+
     /// <summary>Hours and minutes like a clock, "3:20", for the taskbar strip.</summary>
     public static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
 
