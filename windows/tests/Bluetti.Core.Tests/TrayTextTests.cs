@@ -43,7 +43,7 @@ public class TrayTextTests
             TrayText.Tooltip(R(62, 0, 546), new Eta.ToEmpty(200), null));
         Assert.Equal("AC500 · 62%\nIn 0 W · Out 546 W\nNot connected",
             TrayText.Tooltip(R(62, 0, 546), new Eta.ToEmpty(200), "Not connected"));
-        Assert.Equal("Bluetti\nNo Bluetti station found nearby",
+        Assert.Equal("Charging station\nNo Bluetti station found nearby",
             TrayText.Tooltip(null, null, "No Bluetti station found nearby"));
 
         var longProblem = new string('x', 300);
