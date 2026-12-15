@@ -35,6 +35,11 @@ jobs:
             dotnet publish windows/src/ChargingStationMonitor -c Release -r $rid -o "out/monitor-$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Check that no Russian resources ship
+        shell: pwsh
+        run: |
+          $found = Get-ChildItem out -Recurse -Directory | Where-Object { $_.Name -in 'ru', 'ru-RU' }
+          if ($found) { $found.FullName; Write-Error 'Russian resource folders in the build output'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ChargingStationMonitor-win-x64

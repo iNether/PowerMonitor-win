@@ -8,5 +8,14 @@
     <Authors>bluetti-win contributors</Authors>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
     <Version>0.1.0</Version>
+    <!-- The app's languages: upstream's minus Russian, which the Windows app doesn't ship.
+         Limits the satellite resource folders that NuGet packages bring along. -->
+    <SatelliteResourceLanguages>en;uk;de;es;fr;it;ja;pl;pt-BR;zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
+
+  <!-- WinUI 3 ships its own control strings (.mui files) for about 90 languages, Russian among
+       them. The Windows app has no Russian localization, so no Russian folder ships. -->
+  <Target Name="RemoveRussianResources" AfterTargets="Publish">
+    <RemoveDir Directories="$(PublishDir)ru-RU;$(PublishDir)ru" />
+  </Target>
 </Project>
