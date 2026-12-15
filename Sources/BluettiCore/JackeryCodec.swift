@@ -106,7 +106,7 @@ struct JackeryAdvertisement: Equatable {
 
     /// RC4 key of the 14-byte service data: SN[:3] + SN[-5:] + fixed suffix.
     static func advertisementKey(serial: String) -> [UInt8] {
-        Array((serial.prefix(3) + serial.suffix(5) + keySuffix).utf8)
+        Array((String(serial.prefix(3)) + String(serial.suffix(5)) + keySuffix).utf8)
     }
 }
 
