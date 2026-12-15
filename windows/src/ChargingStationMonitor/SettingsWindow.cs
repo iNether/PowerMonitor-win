@@ -77,8 +77,8 @@ sealed class SettingsWindow : Window
         _strip.Items.Add("Left side of the taskbar");
         _strip.Items.Add("Next to the tray icons");
         _stripNote.Text = "Shows the battery and the time left, with power in and out, on the taskbar itself. " +
-            "On the left it takes the weather's place, so turn off Widgets in taskbar settings; with the taskbar icons " +
-            "aligned left, it goes next to the tray icons instead. The tray icon stays either way.";
+            "It sits beside the weather, not on it. With the taskbar icons aligned left, the left side is the Start " +
+            "button's, so it goes next to the tray icons instead. The tray icon stays either way.";
 
         // Bluetooth
         _found.ItemsSource = new List<string>();

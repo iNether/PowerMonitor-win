@@ -3,7 +3,7 @@
 // drawn on the taskbar itself, left (where the weather goes) or next to the tray
 // icons. Windows 11 has no API for this, so, like TrafficMonitor, it's a layered
 // window made a child of the taskbar: it moves and hides with the taskbar, also
-// for full-screen apps and auto-hide. A timer keeps it in place and builds it
+// for full-screen apps and auto-hide. It keeps clear of the weather (TaskbarParts). A timer keeps it in place and builds it
 // again after Explorer restarts (which destroys the taskbar and its children).
 
 using System.Drawing;
@@ -24,6 +24,7 @@ sealed class TaskbarStrip : IDisposable
     static readonly Dictionary<IntPtr, TaskbarStrip> Strips = [];
 
     readonly DispatcherQueueTimer _timer;
+    readonly TaskbarParts _parts = new();
     IntPtr _hwnd;
     IntPtr _taskbar;
     TaskbarText _place = TaskbarText.Off;
@@ -51,6 +52,12 @@ sealed class TaskbarStrip : IDisposable
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(2);
         _timer.Tick += (_, _) => Layout();
+        // The weather moved, appeared or went: place the strip again.
+        _parts.Changed += () => ui.TryEnqueue(() =>
+        {
+            _drawn = default;
+            Layout();
+        });
     }
 
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
@@ -88,7 +95,9 @@ sealed class TaskbarStrip : IDisposable
         PixelRect? notify = null;
         var tray = FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
         if (tray != IntPtr.Zero && GetWindowRect(tray, out var t)) notify = new PixelRect(t.Left, t.Top, t.Right, t.Bottom);
-        var screenX = TaskbarLayout.X(_place, new PixelRect(bar.Left, bar.Top, bar.Right, bar.Bottom), notify, IconsCentred(), width, scale);
+        _parts.Refresh(taskbar);
+        var screenX = TaskbarLayout.X(_place, new PixelRect(bar.Left, bar.Top, bar.Right, bar.Bottom), notify, _parts.Weather,
+            IconsCentred(), width, scale);
 
         var p = new POINT { X = screenX, Y = bar.Top };
         ScreenToClient(taskbar, ref p);
