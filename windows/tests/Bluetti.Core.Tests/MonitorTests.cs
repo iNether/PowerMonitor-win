@@ -89,7 +89,7 @@ public class HistoryTests
     public void SavesAndLoads()
     {
         var h = new History();
-        h.SetDevice("AC500/2308001483712");
+        Assert.False(h.SetDevice("AC500/2308001483712"));
         h.Add(60, 100, 10, 50);
         h.Add(125, 0, 0, 52);
         var loaded = History.FromJson(h.ToJson(), 130)!;
@@ -104,7 +104,9 @@ public class HistoryTests
         Assert.Null(History.FromJson("not json", 0));
         Assert.Null(History.FromJson("{\"version\":2}", 0));
 
-        loaded.SetDevice("AC300/1");
+        Assert.False(loaded.SetDevice("AC500/2308001483712")); // same station keeps it
+        Assert.Equal(h.Raw, loaded.Raw);
+        Assert.True(loaded.SetDevice("AC300/1"));
         Assert.Empty(loaded.Raw); // another station starts afresh
     }
 

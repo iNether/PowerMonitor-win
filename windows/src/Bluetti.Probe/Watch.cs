@@ -62,13 +62,17 @@ static class Watch
         await using var monitor = new StationMonitor(source, options);
 
         var history = History.Load(Files.HistoryPath, DateTimeOffset.Now);
+        Line($"{Now}  history: {history.Raw.Count} readings from the last hour and {history.Minutes.Count} one-minute points " +
+             $"loaded from {Files.HistoryPath}{(history.Device.Length > 0 ? $" (station {history.Device})" : "")}");
         var savedAt = DateTimeOffset.Now;
         int readings = 0, failures = 0, connects = 0;
 
         monitor.Connected += station =>
         {
             connects++;
-            history.SetDevice($"{station.Model}/{station.Serial}");
+            var previous = history.Device;
+            if (history.SetDevice($"{station.Model}/{station.Serial}"))
+                Line($"{Now}  history: the saved history was for {previous}, not this station, so it starts over");
             var n = packs ?? settings.PacksFor(station.Serial);
             var packText = Reading.PackModels.Contains(station.Model)
                 ? $", battery {(n ?? 1) * Reading.PackWh:0} Wh ({n ?? 1} pack{(n is > 1 ? "s" : "")}, " +
