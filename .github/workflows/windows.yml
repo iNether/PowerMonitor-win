@@ -28,6 +28,21 @@ jobs:
               -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "out/$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Publish Bluetti Monitor (tray app)
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish windows/src/Bluetti.Monitor -c Release -r $rid -o "out/monitor-$rid"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BluettiMonitor-win-x64
+          path: out/monitor-win-x64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BluettiMonitor-win-arm64
+          path: out/monitor-win-arm64/
       - uses: actions/upload-artifact@v4
         with:
           name: bluetti-probe-win-x64

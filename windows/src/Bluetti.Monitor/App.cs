@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The tray app: a notification-area icon showing the battery, a flyout with the
+// numbers, and a menu with Refresh and Quit. Reads the station chosen in
+// settings.json (the probe's packs and watch commands write it too).
+
+using Bluetti.Core;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.System.Power;
+
+namespace Bluetti.Monitor;
+
+sealed class App : Application
+{
+    const int MenuOpen = 1, MenuRefresh = 2, MenuReconnect = 3, MenuBluetooth = 4, MenuWifi = 5, MenuStartup = 6,
+        MenuSettingsFolder = 7, MenuQuit = 9;
+
+    TrayIcon? _tray;
+    MonitorHost? _host;
+    FlyoutWindow? _flyout;
+    bool _quitting;
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        Resources.MergedDictionaries.Add(new XamlControlsResources());
+        var ui = DispatcherQueue.GetForCurrentThread();
+
+        _host = new MonitorHost(ui);
+        _tray = new TrayIcon();
+        _flyout = new FlyoutWindow(_host);
+
+        _host.Changed += UpdateTray;
+        _tray.AppearanceChanged += UpdateTray;
+        _tray.Clicked += at => _flyout.Toggle(at);
+        _tray.MenuRequested += ShowMenu;
+
+        // After sleep the Bluetooth link and the TCP socket are dead: reconnect at once.
+        PowerManager.SystemSuspendStatusChanged += (_, _) =>
+        {
+            if (PowerManager.SystemSuspendStatus is SystemSuspendStatus.AutoResume or SystemSuspendStatus.ManualResume)
+                ui.TryEnqueue(() => _host.Reconnect());
+        };
+
+        UpdateTray();
+        _host.Start();
+    }
+
+    void UpdateTray()
+    {
+        if (_tray is null || _host is null) return;
+        var state = TrayText.Icon(_host.Latest, _host.Connected);
+        var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
+        var name = _host.Station is { } s ? s.Name ?? s.Model : null;
+        _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
+    }
+
+    void ShowMenu(Native.POINT at)
+    {
+        if (_tray is null || _host is null || _flyout is null) return;
+        _flyout.Hide();
+        var settings = _host.Settings;
+        var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
+        var chosen = _tray.ShowMenu(at,
+        [
+            (MenuOpen, "Open", true, false),
+            (MenuRefresh, "Refresh now", true, false),
+            (MenuReconnect, "Reconnect", true, false),
+            (0, null, true, false),
+            (MenuBluetooth, "Connect over Bluetooth", true, settings.Connection == Connection.Bluetooth),
+            (MenuWifi, wifiHost is null ? "Connect over Wi-Fi (no address saved yet)" : $"Connect over Wi-Fi ({wifiHost})",
+                wifiHost is not null, settings.Connection == Connection.Wifi),
+            (0, null, true, false),
+            (MenuStartup, "Start with Windows", true, Startup.IsOn),
+            (MenuSettingsFolder, "Open settings folder", true, false),
+            (0, null, true, false),
+            (MenuQuit, "Quit Bluetti Monitor", true, false),
+        ]);
+        switch (chosen)
+        {
+            case MenuOpen: _flyout.Show(at); break;
+            case MenuRefresh: _host.Refresh(); break;
+            case MenuReconnect: _host.Reconnect(); break;
+            case MenuBluetooth: _ = _host.UseAsync(Connection.Bluetooth); break;
+            case MenuWifi: _ = _host.UseAsync(Connection.Wifi); break;
+            case MenuStartup: Startup.Set(!Startup.IsOn); break;
+            case MenuSettingsFolder: OpenFolder(Files.Folder); break;
+            case MenuQuit: _ = QuitAsync(); break;
+        }
+    }
+
+    static void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+    }
+
+    async Task QuitAsync()
+    {
+        if (_quitting) return;
+        _quitting = true;
+        _tray?.Dispose();
+        _tray = null;
+        if (_host is not null) await _host.DisposeAsync();
+        _flyout?.Close();
+        Exit();
+    }
+}

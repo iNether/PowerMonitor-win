@@ -26,6 +26,13 @@ static class Watch
         if (host is not null)
         {
             source = new ModbusTcpSource(host, port, model, s => Line($"{Now}  {s}"));
+            if (settings.WifiHost != host || settings.WifiPort != port)
+            {
+                // Saved so the tray app can offer "Connect over Wi-Fi" with this address.
+                settings = settings with { WifiHost = host, WifiPort = port };
+                Save(settings);
+                Line($"Wi-Fi address {host} saved for the tray app.");
+            }
         }
         else
         {
@@ -132,19 +139,7 @@ static class Watch
         if (Format.Eta(instant) is { } now && !Equals(instant, estimate)) etaText += $" (now: {now})";
         return $"  {r.Updated:HH:mm:ss}  {(r.Soc is { } s ? $"{s:0} %" : "?"),7}  {W(r.TotalIn),-8}  {W(r.TotalOut),-8}  " +
                $"({W(r.AcOut)} / {W(r.DcOut)}){"",-2}  {(r.GridVoltage is { } v ? Format.Voltage(v) : "?"),-6}  {avgText,-14}  " +
-               $"{etaText,-20}  {Strip(r, estimate)}";
-    }
-
-    /// <summary>What the taskbar strip will show: "62% · 3:20".</summary>
-    public static string Strip(Reading r, Eta? eta)
-    {
-        var soc = r.Soc is { } s ? $"{s:0}%" : "?";
-        return eta switch
-        {
-            Eta.ToEmpty e => $"{soc} · {Format.Clock(e.Minutes)}",
-            Eta.ToFull f => $"{soc} · ↑{Format.Clock(f.Minutes)}",
-            _ => soc,
-        };
+               $"{etaText,-20}  {TrayText.Strip(r, estimate)}";
     }
 
     static void Save(AppSettings s)
