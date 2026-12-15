@@ -48,6 +48,8 @@ sealed class SettingsWindow : Window
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
+    readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
+    readonly TextBlock _stripNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
 
     AppSettings _draft;
@@ -63,13 +65,20 @@ sealed class SettingsWindow : Window
         SystemBackdrop = new MicaBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote }) t.Foreground = secondary;
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote }) t.Foreground = secondary;
         _error.Foreground = Brush("SystemFillColorCriticalBrush");
 
         _connection.Header = "Connect over";
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
         _connection.SelectionChanged += (_, _) => ShowConnection();
+
+        _strip.Items.Add("Off");
+        _strip.Items.Add("Left side of the taskbar");
+        _strip.Items.Add("Next to the tray icons");
+        _stripNote.Text = "Shows the battery and the time left, with power in and out, on the taskbar itself. " +
+            "On the left it takes the weather's place, so turn off Widgets in taskbar settings; with the taskbar icons " +
+            "aligned left, it goes next to the tray icons instead. The tray icon stays either way.";
 
         // Bluetooth
         _found.ItemsSource = new List<string>();
@@ -117,6 +126,8 @@ sealed class SettingsWindow : Window
         root.Children.Add(_packs);
         root.Children.Add(_packsNote);
         root.Children.Add(Section("Windows"));
+        root.Children.Add(_strip);
+        root.Children.Add(_stripNote);
         root.Children.Add(_startup);
         root.Children.Add(_error);
         root.Children.Add(buttons);
@@ -149,6 +160,7 @@ sealed class SettingsWindow : Window
         _interval.Value = _draft.Interval;
         _keepConnected.IsOn = _draft.KeepConnected;
         _startup.IsOn = Startup.IsOn;
+        _strip.SelectedIndex = (int)_draft.TaskbarText;
 
         var serial = _host.Station?.Serial;
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
@@ -293,6 +305,7 @@ sealed class SettingsWindow : Window
             WifiPort = double.IsNaN(_port.Value) ? ModbusTcpClient.DefaultPort : (int)_port.Value,
             Interval = double.IsNaN(_interval.Value) ? 3 : Math.Clamp(_interval.Value, 2, 600),
             KeepConnected = _keepConnected.IsOn,
+            TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
             s = s.WithPacks(serial, (int)Math.Clamp(_packs.Value, 1, 6));

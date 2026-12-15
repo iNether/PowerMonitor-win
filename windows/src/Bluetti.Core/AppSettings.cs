@@ -8,6 +8,9 @@ namespace Bluetti.Core;
 
 public enum Connection { Bluetooth, Wifi }
 
+/// <summary>Where the battery text goes on the taskbar, besides the tray icon.</summary>
+public enum TaskbarText { Off, Left, Right }
+
 public sealed record AppSettings
 {
     public Connection Connection { get; init; } = Connection.Bluetooth;
@@ -23,6 +26,9 @@ public sealed record AppSettings
     /// <summary>Seconds between readings. Bluetooth default 3, as in the Mac app; Wi-Fi never faster than 15.</summary>
     public double Interval { get; init; } = 3;
     public bool KeepConnected { get; init; } = true;
+
+    /// <summary>The taskbar text strip: off, on the left (where the weather goes), or next to the tray icons.</summary>
+    public TaskbarText TaskbarText { get; init; } = TaskbarText.Off;
 
     /// <summary>
     /// Battery packs attached to an AC300 or AC500, by the station's serial number: found

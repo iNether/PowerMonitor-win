@@ -42,6 +42,10 @@ public static class TrayText
         };
     }
 
+    /// <summary>The strip's second line: power in and out, "+1.4 kW  −317 W".</summary>
+    public static string StripPower(Reading? r) =>
+        r is null ? "" : $"+{Format.Power(r.TotalIn)}  −{Format.Power(r.TotalOut)}";
+
     /// <summary>
     /// The tooltip, three short lines: station and battery, power in and out,
     /// and the estimate or what's wrong. Kept under Windows' 127-character limit.

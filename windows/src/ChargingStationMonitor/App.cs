@@ -30,6 +30,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     MonitorHost? _host;
     FlyoutWindow? _flyout;
     SettingsWindow? _settingsWindow;
+    TaskbarStrip? _strip;
     bool _quitting;
 
     public App()
@@ -65,6 +66,9 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.Clicked += at => _flyout.Toggle(at);
         _tray.MenuRequested += ShowMenu;
         _flyout.SettingsRequested += ShowSettings;
+        _strip = new TaskbarStrip(ui);
+        _strip.Clicked += at => _flyout.Toggle(at);
+        _strip.MenuRequested += ShowMenu;
 
         // After sleep the Bluetooth link and the TCP socket are dead: reconnect at once.
         PowerManager.SystemSuspendStatusChanged += (_, _) =>
@@ -84,6 +88,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
         var name = _host.Station is { } s ? s.Name ?? s.Model : null;
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
+        _strip?.Update(_host.Settings.TaskbarText, TrayText.Strip(_host.Latest, _host.Estimate),
+            TrayText.StripPower(_host.Latest), IconArt.LightTaskbar());
     }
 
     void ShowMenu(Native.POINT at)
@@ -151,6 +157,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         _quitting = true;
         _tray?.Dispose();
         _tray = null;
+        _strip?.Dispose();
+        _strip = null;
         if (_host is not null) await _host.DisposeAsync();
         _settingsWindow?.Close();
         _flyout?.Close();
