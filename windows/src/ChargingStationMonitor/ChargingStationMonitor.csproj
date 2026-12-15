@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Bluetti Monitor: the tray app (milestone 6). WinUI 3 with the UI built in code,
+    Charging Station Monitor: the tray app (milestone 6). Named so it can take other
+    brands later; Bluetti is the only one for now. WinUI 3 with the UI built in code,
     no XAML files, so the C# compiles anywhere; the app itself runs on Windows 11.
     Unpackaged and self-contained: the Windows App SDK runtime ships with the app,
     so there's nothing else to install.
@@ -11,8 +12,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
-    <AssemblyName>BluettiMonitor</AssemblyName>
-    <RootNamespace>Bluetti.Monitor</RootNamespace>
+    <AssemblyName>ChargingStationMonitor</AssemblyName>
+    <RootNamespace>ChargingStationMonitor</RootNamespace>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>

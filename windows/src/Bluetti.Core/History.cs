@@ -186,11 +186,46 @@ public static class HistoryMath
     }
 }
 
-/// <summary>Where the app keeps its files: %LOCALAPPDATA%\BluettiMonitor, as the plan says.</summary>
+/// <summary>
+/// Where the app keeps its files: %LOCALAPPDATA%\ChargingStationMonitor. Builds before the
+/// rename used %LOCALAPPDATA%\BluettiMonitor; the first use copies settings.json and
+/// history.json from there when the new folder doesn't have them yet. It copies rather than
+/// moves, so an older bluetti-probe that is still running keeps working.
+/// </summary>
 public static class Files
 {
-    public static string Folder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BluettiMonitor");
+    public const string FolderName = "ChargingStationMonitor";
+    public const string OldFolderName = "BluettiMonitor";
+    public static readonly string[] Names = ["settings.json", "history.json"];
+
+    static readonly Lazy<string> _folder = new(() =>
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var folder = Path.Combine(local, FolderName);
+        try { CopyOldFiles(Path.Combine(local, OldFolderName), folder); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return folder;
+    });
+
+    public static string Folder => _folder.Value;
+
+    /// <summary>Copies each of <see cref="Names"/> from the old folder when the new one lacks it. Returns the names copied.</summary>
+    public static IReadOnlyList<string> CopyOldFiles(string oldFolder, string newFolder)
+    {
+        var copied = new List<string>();
+        if (!Directory.Exists(oldFolder)) return copied;
+        foreach (var name in Names)
+        {
+            var from = Path.Combine(oldFolder, name);
+            var to = Path.Combine(newFolder, name);
+            if (!File.Exists(from) || File.Exists(to)) continue;
+            Directory.CreateDirectory(newFolder);
+            File.Copy(from, to);
+            copied.Add(name);
+        }
+        return copied;
+    }
 
     public static string SettingsPath => Path.Combine(Folder, "settings.json");
     public static string HistoryPath => Path.Combine(Folder, "history.json");

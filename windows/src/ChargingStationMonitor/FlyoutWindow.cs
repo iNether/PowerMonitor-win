@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 sealed class FlyoutWindow : Window
 {
@@ -31,7 +31,7 @@ sealed class FlyoutWindow : Window
     public FlyoutWindow(MonitorHost host)
     {
         _host = host;
-        Title = "Bluetti Monitor";
+        Title = "Charging Station Monitor";
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
@@ -131,7 +131,7 @@ sealed class FlyoutWindow : Window
     void Update()
     {
         var r = _host.Latest;
-        _title.Text = _host.Station is { } s ? s.Name ?? s.Model : r?.Model ?? "Bluetti";
+        _title.Text = _host.Station is { } s ? s.Name ?? s.Model : r?.Model ?? "Charging station";
         _source.Text = _host.Station?.Serial is { } serial ? $"{_host.SourceText} · {serial}" : _host.SourceText;
         _percent.Text = r?.Soc is { } soc ? $"{soc:0}%" : "—";
         _level.Value = r?.Soc ?? 0;

@@ -81,7 +81,7 @@ static int Usage()
               until empty. Without an IP address it uses Bluetooth: the station saved by the
               last watch, else the first one a scan finds (then saved). With an IP address it
               uses Wi-Fi, every 15 s or slower. --per-reading connects for each reading.
-              Only reads. Saves the station and the history in %LOCALAPPDATA%\BluettiMonitor.
+              Only reads. Saves the station and the history in %LOCALAPPDATA%\ChargingStationMonitor.
 
         Disconnect the BLUETTI phone app first: the station takes one Bluetooth connection at a time.
         """);

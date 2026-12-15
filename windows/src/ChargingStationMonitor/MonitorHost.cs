@@ -8,7 +8,7 @@ using Bluetti.Ble;
 using Bluetti.Core;
 using Microsoft.UI.Dispatching;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 sealed class MonitorHost : IAsyncDisposable
 {

@@ -4,7 +4,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 static partial class Native
 {

@@ -4,14 +4,14 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 static class Program
 {
     [STAThread]
     static int Main()
     {
-        using var single = new Mutex(true, @"Local\BluettiWinMonitor", out var first);
+        using var single = new Mutex(true, @"Local\ChargingStationMonitor", out var first);
         if (!first) return 0;
 
         WinRT.ComWrappersSupport.InitializeComWrappers();

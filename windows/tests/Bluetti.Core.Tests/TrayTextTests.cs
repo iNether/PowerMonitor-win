@@ -38,7 +38,7 @@ public class TrayTextTests
     [Fact]
     public void TooltipLines()
     {
-        Assert.Equal("Bluetti\nConnecting...", TrayText.Tooltip(null, null, null));
+        Assert.Equal("Charging station\nConnecting...", TrayText.Tooltip(null, null, null));
         Assert.Equal("AC500 · 62%\nIn 0 W · Out 546 W\nEmpty in 3 h 20 min",
             TrayText.Tooltip(R(62, 0, 546), new Eta.ToEmpty(200), null));
         Assert.Equal("AC500 · 62%\nIn 0 W · Out 546 W\nNot connected",

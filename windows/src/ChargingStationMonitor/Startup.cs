@@ -4,12 +4,12 @@
 
 using Microsoft.Win32;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 static class Startup
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string Name = "BluettiMonitor";
+    const string Name = "ChargingStationMonitor";
 
     static string Command => $"\"{Environment.ProcessPath}\"";
 

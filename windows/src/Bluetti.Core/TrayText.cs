@@ -49,7 +49,7 @@ public static class TrayText
     public static string Tooltip(Reading? r, Eta? eta, string? problem, string? stationName = null)
     {
         var lines = new List<string>();
-        var name = stationName ?? r?.Model ?? "Bluetti";
+        var name = stationName ?? r?.Model ?? "Charging station";
         lines.Add(r?.Soc is { } s ? $"{name} · {s:0}%" : name);
         if (r is not null)
             lines.Add($"In {Format.Power(r.TotalIn)} · Out {Format.Power(r.TotalOut)}");

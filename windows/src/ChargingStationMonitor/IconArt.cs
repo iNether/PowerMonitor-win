@@ -10,7 +10,7 @@ using System.Drawing.Text;
 using Bluetti.Core;
 using Microsoft.Win32;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 static class IconArt
 {

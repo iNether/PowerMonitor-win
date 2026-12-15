@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.System.Power;
 
-namespace Bluetti.Monitor;
+namespace ChargingStationMonitor;
 
 sealed class App : Application
 {
@@ -74,7 +74,7 @@ sealed class App : Application
             (MenuStartup, "Start with Windows", true, Startup.IsOn),
             (MenuSettingsFolder, "Open settings folder", true, false),
             (0, null, true, false),
-            (MenuQuit, "Quit Bluetti Monitor", true, false),
+            (MenuQuit, "Quit Charging Station Monitor", true, false),
         ]);
         switch (chosen)
         {
