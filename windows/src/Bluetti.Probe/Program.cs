@@ -149,17 +149,11 @@ static class Commands
             (address, model, encrypted) = (pick.Address, pick.Model, pick.Encrypted);
             Log($"Using {Describe(pick)}.");
         }
-        if (encrypted == true)
-        {
-            Log("This station encrypts its Bluetooth traffic. The probe reads unencrypted stations only (the AC300 is one); encryption comes in a later milestone.");
-            return 1;
-        }
-
         Log("");
         Log("Connecting...");
         var started = DateTime.UtcNow;
-        await using var link = await BleLink.OpenAsync(address, Log, o.Trace ? Log : _ => { });
-        Log($"Connected in {(DateTime.UtcNow - started).TotalSeconds:0.0} s.");
+        await using var link = await BleLink.OpenAsync(address, encrypted, Log, o.Trace ? Log : _ => { });
+        Log($"Connected in {(DateTime.UtcNow - started).TotalSeconds:0.0} s{(link.IsEncrypted ? ", encrypted" : "")}.");
 
         // The model comes from the advertised name; with --address, ask the station.
         var any = DeviceProfile.For(model ?? "AC300")!;
@@ -214,7 +208,7 @@ static class Commands
 
     public static async Task<int> ReadTcp(Options o)
     {
-        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.0.150"); return 2; }
+        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.1.150"); return 2; }
         Log($"Connecting to {o.Host}:{o.Port} (Modbus TCP, unit 1)...");
         var conn = new TcpConnection(o.Host, o.Port, Log);
         try

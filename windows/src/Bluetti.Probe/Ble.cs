@@ -101,34 +101,51 @@ static class Ble
 }
 
 /// <summary>
-/// An open GATT link to an unencrypted station: service FF00, requests written to
-/// FF02, responses from FF01 notifications (a response may span several). One
-/// request in flight at a time; dispose to release the station, which accepts
+/// An open GATT link to a station: service FF00, requests written to FF02,
+/// responses from FF01 notifications (a response may span several). Stations that
+/// encrypt their traffic start a key exchange once notifications are on; the link
+/// answers it and then encrypts every request (see <see cref="EncryptedSession"/>).
+/// One request in flight at a time; dispose to release the station, which accepts
 /// only one connection.
 /// </summary>
 sealed class BleLink : IAsyncDisposable
 {
+    /// <summary>The station started the key exchange while a plain request was in flight.</summary>
+    sealed class KeyExchangeStarted() : Exception("the station started the key exchange");
+
     readonly BluetoothLEDevice _device;
     readonly GattSession? _session;
     readonly GattDeviceService _service;
     readonly GattCharacteristic _notify;
     readonly GattCharacteristic _write;
+    readonly Action<string> _log;
     readonly Action<string> _trace;
+    readonly bool? _encrypted;
     readonly object _gate = new();
+    readonly SemaphoreSlim _writes = new(1, 1);
     readonly List<byte> _buffer = [];
+    readonly TaskCompletionSource _handshake = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    EncryptedSession? _crypto;
     Command? _command;
     TaskCompletionSource<byte[]>? _pending;
 
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>True once the station has started the key exchange (or its advertisement says it encrypts).</summary>
+    public bool IsEncrypted { get { lock (_gate) return _crypto is not null; } }
 
     BleLink(BluetoothLEDevice device, GattSession? session, GattDeviceService service, GattCharacteristic notify,
-        GattCharacteristic write, Action<string> trace)
+        GattCharacteristic write, bool? encrypted, Action<string> log, Action<string> trace)
     {
-        (_device, _session, _service, _notify, _write, _trace) = (device, session, service, notify, write, trace);
+        (_device, _session, _service, _notify, _write, _encrypted, _log, _trace) =
+            (device, session, service, notify, write, encrypted, log, trace);
+        if (encrypted == true) _crypto = new EncryptedSession();
         _notify.ValueChanged += OnValueChanged;
     }
 
-    public static async Task<BleLink> OpenAsync(ulong address, Action<string> log, Action<string> trace)
+    /// <param name="encrypted">The scan's encryption marker; null if unknown (then the station's challenge decides).</param>
+    public static async Task<BleLink> OpenAsync(ulong address, bool? encrypted, Action<string> log, Action<string> trace)
     {
         var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
             ?? throw new InvalidOperationException($"Station {Found.FormatAddress(address)} not found. Is it in range and switched on?");
@@ -150,15 +167,29 @@ sealed class BleLink : IAsyncDisposable
 
             var notify = await Characteristic(service, BluettiUuid.Notify);
             var write = await Characteristic(service, BluettiUuid.Write);
-            log($"FF01 properties: {notify.CharacteristicProperties}; FF02 properties: {write.CharacteristicProperties}");
+            log($"FF01 properties: {notify.CharacteristicProperties}; FF02 properties: {write.CharacteristicProperties}; " +
+                $"max PDU {session.MaxPduSize} bytes");
 
-            var link = new BleLink(device, session, service, notify, write, trace);
+            // The handler is attached before notifications go on, so the key-exchange challenge is not missed.
+            var link = new BleLink(device, session, service, notify, write, encrypted, log, trace);
             var cccd = await notify.WriteClientCharacteristicConfigurationDescriptorAsync(
                 GattClientCharacteristicConfigurationDescriptorValue.Notify);
             if (cccd != GattCommunicationStatus.Success)
             {
                 await link.DisposeAsync();
                 throw new InvalidOperationException($"Could not turn on notifications ({cccd}).");
+            }
+            if (link.IsEncrypted)
+            {
+                try
+                {
+                    await link.WaitForHandshakeAsync();
+                }
+                catch
+                {
+                    await link.DisposeAsync();
+                    throw;
+                }
             }
             return link;
         }
@@ -179,28 +210,59 @@ sealed class BleLink : IAsyncDisposable
         return r.Characteristics[0];
     }
 
+    async Task WaitForHandshakeAsync()
+    {
+        if (_handshake.Task.IsCompleted) { await _handshake.Task; return; }
+        _log("The station encrypts its Bluetooth traffic; doing the key exchange...");
+        var started = DateTime.UtcNow;
+        try
+        {
+            await _handshake.Task.WaitAsync(HandshakeTimeout);
+        }
+        catch (TimeoutException)
+        {
+            throw new ModbusException("the encryption key exchange did not finish in " +
+                $"{HandshakeTimeout.TotalSeconds:0} s. The station may not have sent its challenge, " +
+                "another device (the BLUETTI app?) may hold it, or it may need keys this version does not have.");
+        }
+        _log($"Key exchange done in {(DateTime.UtcNow - started).TotalSeconds:0.0} s.");
+    }
+
     /// <summary>Sends <paramref name="command"/> and returns the validated payload of its response.</summary>
     public async Task<byte[]> RequestAsync(Command command)
     {
+        // The probe only reads; encrypted stations are read-only in the Mac app too.
+        if (command.Function != Command.ReadFunction) throw new InvalidOperationException("bluetti-probe only reads");
+        if (IsEncrypted) await WaitForHandshakeAsync();
+        try
+        {
+            return await ExchangeAsync(command);
+        }
+        catch (KeyExchangeStarted)
+        {
+            // The plain request went out just before the station started the key
+            // exchange: send it again, encrypted.
+            await WaitForHandshakeAsync();
+            return await ExchangeAsync(command);
+        }
+    }
+
+    async Task<byte[]> ExchangeAsync(Command command)
+    {
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        byte[] bytes;
         lock (_gate)
         {
             if (_pending is not null) throw new InvalidOperationException("a request is already in flight");
+            bytes = _crypto is { } c ? c.Encrypt(command.Bytes) : command.Bytes;
             _buffer.Clear();
             _command = command;
             _pending = tcs;
         }
         try
         {
-            _trace($"tx {Convert.ToHexString(command.Bytes)}");
-            using var writer = new DataWriter();
-            writer.WriteBytes(command.Bytes);
-            var option = _write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write)
-                ? GattWriteOption.WriteWithResponse
-                : GattWriteOption.WriteWithoutResponse;
-            var result = await _write.WriteValueWithResultAsync(writer.DetachBuffer(), option);
-            if (result.Status != GattCommunicationStatus.Success)
-                throw new ModbusException($"write failed ({result.Status}{(result.ProtocolError is { } e ? $", error {e}" : "")})");
+            _trace($"tx {Convert.ToHexString(command.Bytes)}{(bytes != command.Bytes ? $" (encrypted {Convert.ToHexString(bytes)})" : "")}");
+            await WriteAsync(bytes);
             byte[] resp;
             try
             {
@@ -224,17 +286,101 @@ sealed class BleLink : IAsyncDisposable
         }
     }
 
+    async Task WriteAsync(byte[] bytes)
+    {
+        await _writes.WaitAsync();
+        try
+        {
+            using var writer = new DataWriter();
+            writer.WriteBytes(bytes);
+            var option = _write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write)
+                ? GattWriteOption.WriteWithResponse
+                : GattWriteOption.WriteWithoutResponse;
+            var result = await _write.WriteValueWithResultAsync(writer.DetachBuffer(), option);
+            if (result.Status != GattCommunicationStatus.Success)
+                throw new ModbusException($"write of {bytes.Length} bytes failed ({result.Status}" +
+                    $"{(result.ProtocolError is { } e ? $", error {e}" : "")})");
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
     void OnValueChanged(GattCharacteristic sender, GattValueChangedEventArgs args)
     {
         var bytes = Ble.Read(args.CharacteristicValue);
         _trace($"rx {Convert.ToHexString(bytes)}");
+        List<byte[]> sends = [];
         lock (_gate)
         {
-            if (_pending is null || _command is null) return; // late or unsolicited
-            _buffer.AddRange(bytes);
-            var size = _command.ExpectedSize(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_buffer));
-            if (_buffer.Count >= size) _pending.TrySetResult(_buffer.GetRange(0, size).ToArray());
+            var partialReply = _command is not null && _buffer.Count > 0;
+            if (_crypto is null && _encrypted != false && EncryptedSession.IsChallenge(bytes, partialReply))
+            {
+                _crypto = new EncryptedSession();
+                _trace("station sent a key-exchange challenge");
+                _pending?.TrySetException(new KeyExchangeStarted());
+            }
+            if (_crypto is null)
+            {
+                Deliver(bytes);
+                return;
+            }
+            try
+            {
+                foreach (var e in _crypto.Receive(bytes))
+                {
+                    switch (e)
+                    {
+                        case EncryptionEvent.Send send:
+                            sends.Add(send.Bytes);
+                            break;
+                        case EncryptionEvent.Ready:
+                            _handshake.TrySetResult();
+                            break;
+                        case EncryptionEvent.Message m:
+                            _trace($"rx decrypted {Convert.ToHexString(m.Bytes)}");
+                            Deliver(m.Bytes);
+                            break;
+                    }
+                }
+            }
+            catch (Exception e) when (e is EncryptionException or System.Security.Cryptography.CryptographicException)
+            {
+                Fail(new ModbusException($"encryption key exchange failed: {e.Message}"));
+                return;
+            }
         }
+        foreach (var send in sends) _ = SendKeyExchangeAsync(send);
+    }
+
+    async Task SendKeyExchangeAsync(byte[] bytes)
+    {
+        try
+        {
+            _trace($"tx key exchange {Convert.ToHexString(bytes)}");
+            await WriteAsync(bytes);
+        }
+        catch (Exception e)
+        {
+            lock (_gate) Fail(new ModbusException($"encryption key exchange failed: {e.Message}"));
+        }
+    }
+
+    /// <summary>Under <see cref="_gate"/>.</summary>
+    void Fail(Exception e)
+    {
+        _handshake.TrySetException(e);
+        _pending?.TrySetException(e);
+    }
+
+    /// <summary>Collects a Modbus response from (decrypted) notifications. Under <see cref="_gate"/>.</summary>
+    void Deliver(byte[] bytes)
+    {
+        if (_pending is null || _command is null) return; // late or unsolicited
+        _buffer.AddRange(bytes);
+        var size = _command.ExpectedSize(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_buffer));
+        if (_buffer.Count >= size) _pending.TrySetResult(_buffer.GetRange(0, size).ToArray());
     }
 
     public async ValueTask DisposeAsync()
@@ -249,6 +395,7 @@ sealed class BleLink : IAsyncDisposable
         {
             // The link may already be gone; releasing the handles below is what matters.
         }
+        lock (_gate) _crypto?.Dispose();
         // Windows only drops the link once every handle is released, and the
         // station accepts one connection, so release them all.
         _service.Dispose();

@@ -56,12 +56,15 @@ Windows Settings; the probe needs no pairing.
   web page: Settings, Modbus TCP, Enable, port 502). Unit id 1, one connection,
   one register per request, about 3 requests a second.
 
-`read` handles unencrypted stations only for now (the AC300, the AC200 family
-and older models). Stations that encrypt their Bluetooth traffic, such as the
-AC500, are listed by `scan` and readable over Wi-Fi with `tcp`.
+`read` handles stations that encrypt their Bluetooth traffic (the AC500 and
+newer models) as the Mac app does: it answers the station's key exchange with
+the keys bluetti-bt-lib found in BLUETTI's apps, then encrypts every request.
+Over an encrypted link the probe only reads, as the Mac app does.
 
 The AC300 and AC500 have no battery of their own, so the time estimate uses the
 pack count the station reports over Wi-Fi (3072 Wh per B300 or B300S pack).
+Over Bluetooth the pack count is not read yet, so the estimate assumes one
+pack for the AC300 and 5120 Wh for the AC500, as the Mac app does.
 
 To save the output to a file: `.\bluetti-probe.exe read --all > probe-ble.txt`.
 
