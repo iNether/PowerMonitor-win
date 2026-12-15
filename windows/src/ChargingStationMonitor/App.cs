@@ -88,8 +88,11 @@ sealed partial class App : Application, IXamlMetadataProvider
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
         var name = _host.Station is { } s ? s.Name ?? s.Model : null;
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
-        _strip?.Update(_host.Settings.TaskbarText, TrayText.Strip(_host.Latest, _host.Estimate),
-            TrayText.StripPower(_host.Latest), IconArt.LightTaskbar());
+        var settings = _host.Settings;
+        var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
+        var level = _host.Latest?.GridVoltage is { } v ? settings.GridRange.Level(v) : VoltageLevel.Normal;
+        _strip?.Update(settings.TaskbarText, TrayText.Strip(_host.Latest, _host.Estimate),
+            TrayText.StripPower(_host.Latest), grid, level, IconArt.LightTaskbar());
     }
 
     void ShowMenu(Native.POINT at)

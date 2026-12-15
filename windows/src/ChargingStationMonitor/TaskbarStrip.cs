@@ -6,13 +6,17 @@
 // for full-screen apps and auto-hide. It keeps clear of the weather (TaskbarParts). A timer keeps it in place and builds it
 // again after Explorer restarts (which destroys the taskbar and its children).
 
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Drawing.Text;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Bluetti.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.Win32;
+using Vortice;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
+using DWriteFactoryType = Vortice.DirectWrite.FactoryType;
+using DWriteFontStyle = Vortice.DirectWrite.FontStyle;
 using static ChargingStationMonitor.Native;
 
 namespace ChargingStationMonitor;
@@ -28,8 +32,12 @@ sealed class TaskbarStrip : IDisposable
     IntPtr _hwnd;
     IntPtr _taskbar;
     TaskbarText _place = TaskbarText.Off;
-    string _top = "", _bottom = "";
+    string _top = "", _bottom = "", _grid = "";
+    VoltageLevel _gridLevel;
     bool _light;
+    ID2D1Factory? _d2d;
+    IDWriteFactory? _dwrite;
+    string? _family;
     (int X, int Y, int W, int H, uint Dpi) _drawn;
 
     /// <summary>Left click; the point is where to anchor the flyout, in physical pixels.</summary>
@@ -61,12 +69,17 @@ sealed class TaskbarStrip : IDisposable
     }
 
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
-    public void Update(TaskbarText place, string top, string bottom, bool lightTaskbar)
+    /// <param name="grid">The grid voltage, added to the second line in its level's colour; null for none.</param>
+    public void Update(TaskbarText place, string top, string bottom, string? grid, VoltageLevel gridLevel, bool lightTaskbar)
     {
-        var changed = top != _top || bottom != _bottom || lightTaskbar != _light || place != _place;
+        grid ??= "";
+        var changed = top != _top || bottom != _bottom || grid != _grid || gridLevel != _gridLevel || lightTaskbar != _light
+            || place != _place;
         _place = place;
         _top = top;
         _bottom = bottom;
+        _grid = grid;
+        _gridLevel = gridLevel;
         _light = lightTaskbar;
         if (place == TaskbarText.Off)
         {
@@ -107,78 +120,113 @@ sealed class TaskbarStrip : IDisposable
         Draw(width, height, scale);
     }
 
-    static Font MakeFont(double scale, bool bold) =>
-        new("Segoe UI", (float)(12 * scale), bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+    // Like the taskbar clock: DirectWrite, Segoe UI Variable at 12 px (scaled), regular
+    // weight, grayscale anti-aliasing (ClearType can't be used on a see-through window),
+    // and the Fluent primary text colour for the taskbar's theme.
+    const float FontSize = 12f;
+    const float Padding = 6f;
+
+    IDWriteFactory DWriteFactory => _dwrite ??= DWrite.DWriteCreateFactory<IDWriteFactory>(DWriteFactoryType.Shared);
+
+    string FontFamily()
+    {
+        if (_family is not null) return _family;
+        using var fonts = DWriteFactory.GetSystemFontCollection(false);
+        _family = "Segoe UI";
+        foreach (var name in new[] { "Segoe UI Variable Text", "Segoe UI Variable" })
+        {
+            if (fonts.FindFamilyName(name, out _))
+            {
+                _family = name;
+                break;
+            }
+        }
+        return _family;
+    }
+
+    IDWriteTextLayout MakeLayout(double scale, float width, float height)
+    {
+        using var format = DWriteFactory.CreateTextFormat(FontFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
+            FontStretch.Normal, (float)(FontSize * scale), "en-us");
+        format.TextAlignment = _place == TaskbarText.Right ? TextAlignment.Trailing : TextAlignment.Leading;
+        format.ParagraphAlignment = ParagraphAlignment.Center;
+        format.WordWrapping = WordWrapping.NoWrap;
+        return DWriteFactory.CreateTextLayout(Text(), format, width, height);
+    }
+
+    /// <summary>Both lines; the grid voltage, if any, ends the second.</summary>
+    string Text()
+    {
+        var bottom = _grid.Length == 0 ? _bottom : _bottom.Length == 0 ? _grid : _bottom + "  " + _grid;
+        return bottom.Length > 0 ? _top + "\n" + bottom : _top;
+    }
 
     int Measure(double scale)
     {
-        using var bmp = new Bitmap(1, 1);
-        using var g = Graphics.FromImage(bmp);
-        using var top = MakeFont(scale, true);
-        using var bottom = MakeFont(scale, false);
-        var w = Math.Max(g.MeasureString(_top, top).Width, g.MeasureString(_bottom, bottom).Width);
-        return (int)Math.Ceiling(w + 8 * scale);
+        using var layout = MakeLayout(scale, 10000, 1000);
+        return (int)Math.Ceiling(layout.Metrics.WidthIncludingTrailingWhitespace + 2 * Padding * scale);
     }
 
     void Draw(int width, int height, double scale)
-    {
-        using var bmp = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
-            g.Clear(Color.FromArgb(1, 0, 0, 0));
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            var color = _light ? Color.FromArgb(255, 20, 20, 20) : Color.White;
-            using var brush = new SolidBrush(color);
-            using var top = MakeFont(scale, true);
-            using var bottom = MakeFont(scale, false);
-            var lineTop = g.MeasureString("0", top).Height;
-            var lineBottom = g.MeasureString("0", bottom).Height;
-            var y = (height - lineTop - lineBottom) / 2f;
-            var x = (float)(4 * scale);
-            if (_bottom.Length == 0) y = (height - lineTop) / 2f;
-            g.DrawString(_top, top, brush, x, y);
-            if (_bottom.Length > 0) g.DrawString(_bottom, bottom, brush, x, y + lineTop);
-        }
-        Present(bmp);
-    }
-
-    void Present(Bitmap bmp)
     {
         var screen = GetDC(IntPtr.Zero);
         var mem = CreateCompatibleDC(screen);
         var info = new BITMAPINFOHEADER
         {
             biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = bmp.Width,
-            biHeight = -bmp.Height, // top-down rows, as LockBits gives them
+            biWidth = width,
+            biHeight = -height, // top-down rows
             biPlanes = 1,
             biBitCount = 32,
         };
-        var dib = CreateDIBSection(mem, ref info, 0, out var bits, IntPtr.Zero, 0);
+        var dib = CreateDIBSection(mem, ref info, 0, out _, IntPtr.Zero, 0);
         var old = IntPtr.Zero;
         try
         {
             if (dib == IntPtr.Zero) return;
-            var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-            try
-            {
-                var row = new byte[bmp.Width * 4];
-                for (var y = 0; y < bmp.Height; y++)
-                {
-                    Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, row.Length);
-                    Marshal.Copy(row, 0, bits + y * row.Length, row.Length);
-                }
-            }
-            finally
-            {
-                bmp.UnlockBits(data);
-            }
             old = SelectObject(mem, dib);
-            var size = new SIZE { Width = bmp.Width, Height = bmp.Height };
+            _d2d ??= D2D1.D2D1CreateFactory<ID2D1Factory>();
+            var props = new RenderTargetProperties(RenderTargetType.Software,
+                new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96,
+                RenderTargetUsage.None, FeatureLevel.Default);
+            using var target = _d2d.CreateDCRenderTarget(props);
+            target.BindDC(mem, new RawRect(0, 0, width, height));
+            target.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
+            var pad = (float)(Padding * scale);
+            using var layout = MakeLayout(scale, Math.Max(1, width - 2 * pad), height);
+            // TextFillColorPrimary: white on a dark taskbar, black at 89.6% on a light one.
+            using var brush = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.896f) : new Color4(1, 1, 1, 1));
+            ID2D1SolidColorBrush? gridBrush = null;
+            if (_grid.Length > 0 && _gridLevel != VoltageLevel.Normal)
+            {
+                // The Fluent caution and critical colours for the taskbar's theme.
+                var color = (_gridLevel, _light) switch
+                {
+                    (VoltageLevel.Warning, false) => new Color4(0xFC / 255f, 0xE1 / 255f, 0, 1),
+                    (VoltageLevel.Warning, true) => new Color4(0x9D / 255f, 0x5D / 255f, 0, 1),
+                    (_, false) => new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1),
+                    (_, true) => new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1),
+                };
+                gridBrush = target.CreateSolidColorBrush(color);
+                // The voltage is at the end of the text.
+                var length = (uint)_grid.Length;
+                layout.SetDrawingEffect(gridBrush, new TextRange((uint)Text().Length - length, length));
+            }
+            using var gridBrushOwner = gridBrush;
+            target.BeginDraw();
+            // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
+            target.Clear(new Color4(0, 0, 0, 1 / 255f));
+            target.DrawTextLayout(new Vector2(pad, 0), layout, brush, DrawTextOptions.None);
+            if (target.EndDraw().Failure) return;
+
+            var size = new SIZE { Width = width, Height = height };
             var src = new POINT();
             var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
             UpdateLayeredWindow(_hwnd, screen, IntPtr.Zero, ref size, mem, ref src, 0, ref blend, ULW_ALPHA);
+        }
+        catch (SharpGen.Runtime.SharpGenException e)
+        {
+            CrashLog.Write("Drawing the taskbar text", e);
         }
         finally
         {
@@ -270,5 +318,7 @@ sealed class TaskbarStrip : IDisposable
     {
         _timer.Stop();
         DestroyStrip();
+        _d2d?.Dispose();
+        _dwrite?.Dispose();
     }
 }

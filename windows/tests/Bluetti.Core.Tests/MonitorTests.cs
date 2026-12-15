@@ -260,7 +260,8 @@ public class StationMonitorTests
         m.Failed += errors.Add;
         m.Start();
 
-        await Until(() => source.Reads == 1);
+        // The source counts the read before the monitor stores it: wait for both.
+        await Until(() => source.Reads == 1 && m.Latest is not null && m.Estimate is not null);
         Assert.Equal(1, source.Connects);
         Assert.Equal(2, m.Latest!.Packs); // the saved pack count for this serial
         Assert.Equal(new Eta.ToEmpty(614), m.Estimate);

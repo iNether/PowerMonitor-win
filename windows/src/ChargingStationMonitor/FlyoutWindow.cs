@@ -5,9 +5,9 @@
 
 using Bluetti.Core;
 using Microsoft.UI;
-using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -19,13 +19,27 @@ sealed class FlyoutWindow : Window
     const int WidthDip = 340, HeightDip = 400, Margin = 12;
 
     readonly MonitorHost _host;
-    readonly TextBlock _title = new() { FontSize = 16, FontWeight = FontWeights.SemiBold };
-    readonly TextBlock _source = new() { FontSize = 12 };
-    readonly TextBlock _percent = new() { FontSize = 40, FontWeight = FontWeights.SemiBold };
-    readonly TextBlock _eta = new() { FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-    readonly ProgressBar _level = new() { Minimum = 0, Maximum = 100, Height = 6 };
-    readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 6 };
-    readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    // Windows' own type ramp (Body, BodyStrong, Caption, Subtitle) and theme brushes,
+    // so sizes, weights and colours match the rest of Windows 11.
+    readonly TextBlock _title = new() { Style = Style("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock _source = new() { Style = Style("CaptionTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock _percent = new()
+    {
+        Style = Style("SubtitleTextBlockStyle"),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+    readonly TextBlock _eta = new() { Style = Style("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _average = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    // The battery ring: a determinate ProgressRing, like the battery in Windows' quick settings.
+    readonly ProgressRing _level = new() { IsIndeterminate = false, Minimum = 0, Maximum = 100, Width = 72, Height = 72 };
+    readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 8 };
+    readonly TextBlock _status = new()
+    {
+        Style = Style("CaptionTextBlockStyle"),
+        TextWrapping = TextWrapping.Wrap,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
     DateTimeOffset _hiddenAt;
 
     public FlyoutWindow(MonitorHost host)
@@ -36,39 +50,52 @@ sealed class FlyoutWindow : Window
 
         var secondary = Brush("TextFillColorSecondaryBrush");
         _source.Foreground = secondary;
+        _average.Foreground = secondary;
         _status.Foreground = secondary;
+        _level.Background = Brush("ControlStrongFillColorDefaultBrush"); // the ring's track
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var refresh = new Button { Content = "Refresh" };
-        refresh.Click += (_, _) => _host.Refresh();
-        var settings = new Button { Content = new FontIcon { Glyph = "\uE713", FontSize = 14 } };
-        ToolTipService.SetToolTip(settings, "Settings");
+        // Header: name and connection on the left, Settings in the top-right corner.
+        var settings = IconButton("\uE713", "Settings");
         settings.Click += (_, _) => SettingsRequested?.Invoke();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        buttons.Children.Add(settings);
-        buttons.Children.Add(refresh);
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(_title);
+        names.Children.Add(_source);
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(names);
+        Grid.SetColumn(settings, 1);
+        settings.VerticalAlignment = VerticalAlignment.Top;
+        header.Children.Add(settings);
 
-        var header = new StackPanel { Spacing = 0 };
-        header.Children.Add(_title);
-        header.Children.Add(_source);
+        // Battery: the ring with the percentage inside, the time estimate beside it.
+        var ring = new Grid { Width = 72, Height = 72 };
+        ring.Children.Add(_level);
+        ring.Children.Add(_percent);
+        var times = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+        times.Children.Add(_eta);
+        times.Children.Add(_average);
+        var battery = new Grid { ColumnSpacing = 16 };
+        battery.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        battery.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        battery.Children.Add(ring);
+        Grid.SetColumn(times, 1);
+        battery.Children.Add(times);
 
-        var battery = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        battery.Children.Add(_percent);
-        battery.Children.Add(_eta);
-
-        var footer = new Grid();
+        var refresh = IconButton("\uE72C", "Refresh");
+        refresh.Click += (_, _) => _host.Refresh();
+        var footer = new Grid { ColumnSpacing = 8 };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _status.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(_status);
-        Grid.SetColumn(buttons, 1);
-        footer.Children.Add(buttons);
+        Grid.SetColumn(refresh, 1);
+        footer.Children.Add(refresh);
 
-        var root = new StackPanel { Padding = new Thickness(20, 16, 20, 16), Spacing = 12 };
+        var root = new StackPanel { Padding = new Thickness(16, 12, 12, 12), Spacing = 16 };
         root.Children.Add(header);
         root.Children.Add(battery);
-        root.Children.Add(_level);
         root.Children.Add(_rows);
         root.Children.Add(footer);
         Content = root;
@@ -146,6 +173,7 @@ sealed class FlyoutWindow : Window
         _level.Value = r?.Soc ?? 0;
         var eta = Format.Eta(_host.Estimate);
         _eta.Text = eta is null ? "" : char.ToUpperInvariant(eta[0]) + eta[1..];
+        _average.Text = _host.Average?.Net is { } net ? $"5-min average {net:+0;-0} W" : "";
 
         _rows.Children.Clear();
         _rows.RowDefinitions.Clear();
@@ -153,8 +181,13 @@ sealed class FlyoutWindow : Window
         {
             Row("Input", $"{Format.Power(r.TotalIn)}   (AC {Format.Power(r.AcIn)}, DC {Format.Power(r.DcIn)})");
             Row("Output", $"{Format.Power(r.TotalOut)}   (AC {Format.Power(r.AcOut)}, DC {Format.Power(r.DcOut)})");
-            if (_host.Average?.Net is { } net) Row("5-min average", $"{net:+0;-0} W");
-            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : "—");
+            var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
+            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : "—", level switch
+            {
+                VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
+                VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
+                _ => null,
+            });
             Row("AC output", OnOff(r.AcOn) + (Format.AcMode(r.AcMode) is { } mode ? $", {mode}" : ""));
             Row("DC output", OnOff(r.DcOn));
         }
@@ -166,18 +199,39 @@ sealed class FlyoutWindow : Window
 
     static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => "—" };
 
-    void Row(string label, string value)
+    void Row(string label, string value, Brush? color = null)
     {
         var row = _rows.RowDefinitions.Count;
         _rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var l = new TextBlock { Text = label, Foreground = Brush("TextFillColorSecondaryBrush") };
-        var v = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
+        var l = new TextBlock { Text = label, Style = Style("BodyTextBlockStyle"), Foreground = Brush("TextFillColorSecondaryBrush") };
+        var v = new TextBlock { Text = value, Style = Style("BodyTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+        if (color is not null) v.Foreground = color;
         Grid.SetRow(l, row);
         Grid.SetRow(v, row);
         Grid.SetColumn(v, 1);
         _rows.Children.Add(l);
         _rows.Children.Add(v);
     }
+
+    /// <summary>A borderless 32x32 icon button, like the ones in Windows' own flyouts.</summary>
+    static Button IconButton(string glyph, string tip)
+    {
+        var button = new Button
+        {
+            Content = new FontIcon { Glyph = glyph, FontSize = 16 },
+            Width = 32,
+            Height = 32,
+            Padding = new Thickness(0),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        ToolTipService.SetToolTip(button, tip);
+        AutomationProperties.SetName(button, tip);
+        return button;
+    }
+
+    static Style? Style(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var s) ? s as Style : null;
 
     static Brush Brush(string key) =>
         Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : new SolidColorBrush(Colors.Gray);

@@ -8,7 +8,6 @@ using Bluetti.Ble;
 using Bluetti.Core;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -32,24 +31,31 @@ sealed class SettingsWindow : Window
     readonly ListView _found = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 180 };
     readonly Button _scan = new() { Content = "Scan" };
     readonly Button _forget = new() { Content = "Forget" };
-    readonly TextBlock _scanStatus = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _scanStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
     readonly TextBox _wifiHost = new() { Header = "Station IP address", PlaceholderText = "192.168.1.150", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
     readonly NumberBox _port = new() { Header = "Port", Minimum = 1, Maximum = 65535, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
     readonly Button _test = new() { Content = "Test" };
-    readonly TextBlock _testStatus = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _testStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
     readonly NumberBox _interval = new() { Header = "Read every (seconds)", Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-    readonly TextBlock _intervalNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _intervalNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _keepConnected = new() { Header = "Stay connected between readings" };
     readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-    readonly TextBlock _packsNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
     readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
-    readonly TextBlock _stripNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    readonly ToggleSwitch _gridOnStrip = new() { Header = "Grid voltage in the taskbar text while charging" };
+    readonly NumberBox _redLow = VoltBox("Red below (V)");
+    readonly NumberBox _yellowLow = VoltBox("Yellow below (V)");
+    readonly NumberBox _yellowHigh = VoltBox("Yellow above (V)");
+    readonly NumberBox _redHigh = VoltBox("Red above (V)");
+    readonly Button _gridDefaults = new() { Content = "Use the defaults" };
+    readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
 
     AppSettings _draft;
@@ -65,7 +71,7 @@ sealed class SettingsWindow : Window
         SystemBackdrop = new MicaBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote }) t.Foreground = secondary;
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote }) t.Foreground = secondary;
         _error.Foreground = Brush("SystemFillColorCriticalBrush");
 
         _connection.Header = "Connect over";
@@ -79,6 +85,11 @@ sealed class SettingsWindow : Window
         _stripNote.Text = "Shows the battery and the time left, with power in and out, on the taskbar itself. " +
             "It sits beside the weather, not on it. With the taskbar icons aligned left, the left side is the Start " +
             "button's, so it goes next to the tray icons instead. The tray icon stays either way.";
+
+        _gridNote.Text = "The grid voltage shows yellow or red outside these limits, in the taskbar text and the window. " +
+            "The defaults are for 230 V grids: red outside 176-253 V, the AC input range in Bluetti's AC500 manual, " +
+            "and yellow below 207 V, the lower limit of the European standard EN 50160 (230 V ± 10 %).";
+        _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
 
         // Bluetooth
         _found.ItemsSource = new List<string>();
@@ -114,7 +125,7 @@ sealed class SettingsWindow : Window
         buttons.Children.Add(save);
 
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 14 };
-        root.Children.Add(new TextBlock { Text = "Settings", FontSize = 24, FontWeight = FontWeights.SemiBold });
+        root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
         root.Children.Add(Section("Station"));
         root.Children.Add(_connection);
         root.Children.Add(_bluetoothPanel);
@@ -129,6 +140,22 @@ sealed class SettingsWindow : Window
         root.Children.Add(_strip);
         root.Children.Add(_stripNote);
         root.Children.Add(_startup);
+        root.Children.Add(Section("Grid voltage"));
+        root.Children.Add(_gridOnStrip);
+        var limits = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
+        limits.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        limits.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        limits.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        limits.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foreach (var (box, row, col) in new[] { (_yellowLow, 0, 0), (_yellowHigh, 0, 1), (_redLow, 1, 0), (_redHigh, 1, 1) })
+        {
+            Grid.SetRow(box, row);
+            Grid.SetColumn(box, col);
+            limits.Children.Add(box);
+        }
+        root.Children.Add(limits);
+        root.Children.Add(_gridDefaults);
+        root.Children.Add(_gridNote);
         root.Children.Add(_error);
         root.Children.Add(buttons);
         Content = new ScrollViewer { Content = root };
@@ -161,6 +188,8 @@ sealed class SettingsWindow : Window
         _keepConnected.IsOn = _draft.KeepConnected;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
+        _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
+        ShowRange(_draft.GridRange);
 
         var serial = _host.Station?.Serial;
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
@@ -179,6 +208,24 @@ sealed class SettingsWindow : Window
         ShowStation();
         ShowConnection();
     }
+
+    void ShowRange(GridRange r)
+    {
+        _redLow.Value = r.RedLow;
+        _yellowLow.Value = r.YellowLow;
+        _yellowHigh.Value = r.YellowHigh;
+        _redHigh.Value = r.RedHigh;
+    }
+
+    static NumberBox VoltBox(string header) => new()
+    {
+        Header = header,
+        Minimum = 50,
+        Maximum = 400,
+        SmallChange = 1,
+        Width = 160,
+        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+    };
 
     void ShowConnection()
     {
@@ -298,8 +345,22 @@ sealed class SettingsWindow : Window
             _error.Text = bad;
             return;
         }
+        var range = new GridRange
+        {
+            RedLow = _redLow.Value,
+            YellowLow = _yellowLow.Value,
+            YellowHigh = _yellowHigh.Value,
+            RedHigh = _redHigh.Value,
+        };
+        if (range.Check() is { } wrong)
+        {
+            _error.Text = wrong;
+            return;
+        }
         var s = _draft with
         {
+            TaskbarGridVoltage = _gridOnStrip.IsOn,
+            GridRange = range,
             Connection = wifi ? Connection.Wifi : Connection.Bluetooth,
             WifiHost = host.Length == 0 ? null : host,
             WifiPort = double.IsNaN(_port.Value) ? ModbusTcpClient.DefaultPort : (int)_port.Value,
@@ -316,7 +377,7 @@ sealed class SettingsWindow : Window
     }
 
     static TextBlock Section(string text) =>
-        new() { Text = text, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
+        new() { Text = text, Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 8, 0, 0) };
 
     static Style? Style(string key) =>
         Application.Current.Resources.TryGetValue(key, out var s) ? s as Style : null;

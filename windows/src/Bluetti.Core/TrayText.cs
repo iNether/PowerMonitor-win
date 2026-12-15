@@ -47,6 +47,13 @@ public static class TrayText
         r is null ? "" : $"+{Format.Power(r.TotalIn)}  −{Format.Power(r.TotalOut)}";
 
     /// <summary>
+    /// The grid voltage for the strip, "229 V", while the station charges from the grid
+    /// (AC input above the idle threshold); null otherwise or when it isn't known.
+    /// </summary>
+    public static string? StripGrid(Reading? r) =>
+        r is { GridVoltage: { } v, AcIn: > PowerAverage.IdleWatts } ? Format.Voltage(v) : null;
+
+    /// <summary>
     /// The tooltip, three short lines: station and battery, power in and out,
     /// and the estimate or what's wrong. Kept under Windows' 127-character limit.
     /// </summary>
