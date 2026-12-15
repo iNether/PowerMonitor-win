@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// bluetti-probe: reads a Bluetti power station once, over Bluetooth LE or over
+// Wi-Fi (Modbus TCP), and prints everything it saw. Read-only: it never writes
+// to the station.
+
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Bluetti.Core;
+using Bluetti.Probe;
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+var cmd = args.FirstOrDefault()?.ToLowerInvariant();
+var opts = Options.Parse(args.Skip(1).ToArray());
+if (cmd is null or "help" or "-h" or "--help" || opts is null)
+{
+    Usage();
+    return cmd is null or "help" or "-h" or "--help" ? 0 : 2;
+}
+
+Header();
+try
+{
+    return cmd switch
+    {
+        "scan" => await Commands.Scan(opts),
+        "read" => await Commands.ReadBle(opts),
+        "tcp" => await Commands.ReadTcp(opts),
+        _ => Usage(),
+    };
+}
+catch (Exception e)
+{
+    Console.WriteLine();
+    Console.WriteLine($"ERROR: {e.Message}");
+    Console.WriteLine($"  ({e.GetType().Name}{(e.HResult != 0 ? $", 0x{e.HResult:X8}" : "")})");
+    return 1;
+}
+finally
+{
+    Console.WriteLine();
+    Console.WriteLine("=== end of bluetti-probe output ===");
+}
+
+static int Usage()
+{
+    Console.WriteLine("""
+        bluetti-probe: read a Bluetti power station once and print what it reports.
+
+          bluetti-probe scan [--seconds 10]
+              List Bluetti stations in Bluetooth range.
+
+          bluetti-probe read [--address AA:BB:CC:DD:EE:FF | --name AC300...] [--all] [--count 1] [--trace]
+              Connect over Bluetooth and print one reading (or --count readings, 3 s apart).
+              Without --address or --name it scans and takes the strongest station.
+              --all also reads every other register in the station's map, one at a time.
+              --trace prints every frame sent and received.
+
+          bluetti-probe tcp <ip address> [--port 502] [--model AC300] [--all]
+              Read over Wi-Fi (Modbus TCP must be enabled on the station's web page).
+
+        Disconnect the BLUETTI phone app first: the station takes one Bluetooth connection at a time.
+        """);
+    return 2;
+}
+
+static void Header()
+{
+    var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+    Console.WriteLine($"=== bluetti-probe {version} ===");
+    Console.WriteLine($"Windows: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture}), .NET {Environment.Version}");
+    Console.WriteLine($"Time: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
+    Console.WriteLine($"Register maps: bluetti-registers 0.0.83 ({RegisterMaps.Bluetooth.Count} Bluetooth, {RegisterMaps.ModbusTcp.Count} Modbus TCP models)");
+    Console.WriteLine();
+}
+
+sealed record Options(string? Address, string? Name, string? Host, int Port, string? Model, bool All, int Count, int Seconds, bool Trace)
+{
+    public static Options? Parse(string[] a)
+    {
+        string? address = null, name = null, host = null, model = null;
+        int port = ModbusTcpClient.DefaultPort, count = 1, seconds = 10;
+        bool all = false, trace = false;
+        for (var i = 0; i < a.Length; i++)
+        {
+            string? Next() => i + 1 < a.Length ? a[++i] : null;
+            switch (a[i].ToLowerInvariant())
+            {
+                case "--address": address = Next(); break;
+                case "--name": name = Next(); break;
+                case "--model": model = Next(); break;
+                case "--port": if (!int.TryParse(Next(), out port)) return null; break;
+                case "--count": if (!int.TryParse(Next(), out count) || count is < 1 or > 100) return null; break;
+                case "--seconds": if (!int.TryParse(Next(), out seconds) || seconds is < 1 or > 120) return null; break;
+                case "--all": all = true; break;
+                case "--trace": trace = true; break;
+                default:
+                    if (a[i].StartsWith('-') || host is not null) return null;
+                    host = a[i];
+                    break;
+            }
+        }
+        return new Options(address, name, host, port, model, all, count, seconds, trace);
+    }
+}
+
+static class Commands
+{
+    static void Log(string s) => Console.WriteLine(s);
+
+    public static async Task<int> Scan(Options o)
+    {
+        if (await Ble.CheckAdapterAsync(Log) is { } problem) { Log(problem); return 1; }
+        Log($"Scanning for {o.Seconds} s...");
+        var found = await Ble.ScanAsync(TimeSpan.FromSeconds(o.Seconds), f => Log($"  found {Describe(f)}"));
+        Log("");
+        Log(found.Count == 0
+            ? "No Bluetti station found. Is it switched on, in range, and not connected to the BLUETTI app?"
+            : $"{found.Count} station(s) found.");
+        return found.Count == 0 ? 1 : 0;
+    }
+
+    static string Describe(Found f) =>
+        $"{f.Name ?? "(no name)"}  address {f.AddressText}  RSSI {f.Rssi} dBm  model {f.Model ?? "?"}  " +
+        $"encryption {(f.Encrypted switch { true => "yes", false => "no", null => "unknown" })}";
+
+    public static async Task<int> ReadBle(Options o)
+    {
+        if (await Ble.CheckAdapterAsync(Log) is { } problem) { Log(problem); return 1; }
+
+        ulong address;
+        string? model = null;
+        bool? encrypted = null;
+        if (o.Address is not null)
+        {
+            address = Found.ParseAddress(o.Address) ?? throw new ArgumentException($"Not a Bluetooth address: {o.Address}");
+            Log($"Using address {Found.FormatAddress(address)}.");
+        }
+        else
+        {
+            Log($"Scanning for {o.Seconds} s...");
+            var found = await Ble.ScanAsync(TimeSpan.FromSeconds(o.Seconds), f => Log($"  found {Describe(f)}"));
+            var pick = found.FirstOrDefault(f => o.Name is null || (f.Name?.StartsWith(o.Name, StringComparison.OrdinalIgnoreCase) ?? false))
+                ?? throw new InvalidOperationException(o.Name is null
+                    ? "No Bluetti station found. Is it switched on, in range, and not connected to the BLUETTI app?"
+                    : $"No station whose name starts with {o.Name} was found.");
+            (address, model, encrypted) = (pick.Address, pick.Model, pick.Encrypted);
+            Log($"Using {Describe(pick)}.");
+        }
+        if (encrypted == true)
+        {
+            Log("This station encrypts its Bluetooth traffic. The probe reads unencrypted stations only (the AC300 is one); encryption comes in a later milestone.");
+            return 1;
+        }
+
+        Log("");
+        Log("Connecting...");
+        var started = DateTime.UtcNow;
+        await using var link = await BleLink.OpenAsync(address, Log, o.Trace ? Log : _ => { });
+        Log($"Connected in {(DateTime.UtcNow - started).TotalSeconds:0.0} s.");
+
+        // The model comes from the advertised name; with --address, ask the station.
+        var any = DeviceProfile.For(model ?? "AC300")!;
+        if (any.DeviceType is { } typeField)
+        {
+            try
+            {
+                var payload = await link.RequestAsync(Command.Read(typeField.Address, typeField.Size));
+                var type = FieldDecoder.Parse(typeField, payload, typeField.Address, Transport.Bluetooth, any.ProtocolVersion)?.AsText;
+                Log($"Device type register ({typeField.Address}): \"{type}\" (raw {Convert.ToHexString(payload)})");
+                if (model is null && type is not null && RegisterMaps.Bluetooth.ContainsKey(type.Trim())) model = type.Trim();
+            }
+            catch (ModbusException e)
+            {
+                Log($"Device type register ({typeField.Address}): {e.Message}");
+            }
+        }
+        model ??= "AC300";
+        var profile = DeviceProfile.For(model) ?? throw new InvalidOperationException($"No register map for {model}.");
+        Log($"Model: {profile.Model}, protocol V{profile.ProtocolVersion}");
+
+        for (var n = 0; n < o.Count; n++)
+        {
+            if (n > 0) await Task.Delay(TimeSpan.FromSeconds(3));
+            var values = new Dictionary<string, FieldValue?>();
+            var rows = new List<Row>();
+            foreach (var group in profile.Reads)
+            {
+                try
+                {
+                    var payload = await link.RequestAsync(Command.Read(group.Addr, group.Count));
+                    Log($"read {group.Addr} x{group.Count}: {Convert.ToHexString(payload)}");
+                    foreach (var f in group.Fields)
+                    {
+                        var v = FieldDecoder.Parse(f, payload, group.Addr, Transport.Bluetooth, profile.ProtocolVersion);
+                        values[f.Name] = v;
+                        rows.Add(Row.Of(f, payload, group.Addr, v));
+                    }
+                }
+                catch (ModbusException e)
+                {
+                    Log($"read {group.Addr} x{group.Count}: {e.Message}{(group.IsOptional ? " (optional, skipped)" : "")}");
+                }
+            }
+            Report.Print($"Reading {n + 1} of {o.Count}", Reading.From(profile, values), rows);
+        }
+
+        if (o.All) await ReadAll(RegisterMaps.Bluetooth[profile.Model], profile, async f =>
+            await link.RequestAsync(Command.Read(f.Address, f.Size)));
+        return 0;
+    }
+
+    public static async Task<int> ReadTcp(Options o)
+    {
+        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.0.150"); return 2; }
+        Log($"Connecting to {o.Host}:{o.Port} (Modbus TCP, unit 1)...");
+        var conn = new TcpConnection(o.Host, o.Port, Log);
+        try
+        {
+            string? model = o.Model;
+            if (model is null)
+            {
+                // Every Modbus TCP map with a device type has it at 50200, as text with swapped bytes.
+                var typeField = RegisterMaps.ModbusTcp["AC300"].Field(AppFields.DeviceType)!;
+                try
+                {
+                    var payload = await conn.ReadAsync(typeField.Address, typeField.Size);
+                    var type = FieldDecoder.Parse(typeField, payload, typeField.Address, Transport.ModbusTcp)?.AsText?.Trim();
+                    Log($"Device type register ({typeField.Address}): \"{type}\" (raw {Convert.ToHexString(payload)})");
+                    if (type is not null && RegisterMaps.ModbusTcp.ContainsKey(type)) model = type;
+                }
+                catch (ModbusException e)
+                {
+                    Log($"Device type register ({typeField.Address}): {e.Message}");
+                }
+                if (model is null) Log("Model not recognised; using the AC300 map. Pass --model to choose another.");
+                model ??= "AC300";
+            }
+            var profile = DeviceProfile.For(model, Transport.ModbusTcp)
+                ?? throw new InvalidOperationException($"No Modbus TCP map for {model}. Known: {string.Join(", ", RegisterMaps.ModbusTcp.Keys)}");
+            Log($"Model: {profile.Model}");
+
+            var values = new Dictionary<string, FieldValue?>();
+            var rows = new List<Row>();
+            foreach (var group in profile.Reads)
+            {
+                try
+                {
+                    var payload = await conn.ReadAsync(group.Addr, group.Count);
+                    foreach (var f in group.Fields)
+                    {
+                        var v = FieldDecoder.Parse(f, payload, group.Addr, Transport.ModbusTcp);
+                        values[f.Name] = v;
+                        rows.Add(Row.Of(f, payload, group.Addr, v));
+                    }
+                }
+                catch (ModbusException e)
+                {
+                    Log($"read {group.Addr} x{group.Count}: {e.Message}");
+                }
+            }
+            Report.Print("Reading", Reading.From(profile, values), rows);
+
+            if (o.All) await ReadAll(RegisterMaps.ModbusTcp[profile.Model], profile, f => conn.ReadAsync(f.Address, f.Size));
+            return 0;
+        }
+        finally
+        {
+            await conn.DisposeAsync();
+        }
+    }
+
+    /// <summary>Reads every field of the map that the reading did not, one request each, slowly.</summary>
+    static async Task ReadAll(DeviceMap map, DeviceProfile profile, Func<FieldSpec, Task<byte[]>> read)
+    {
+        var done = profile.Reads.SelectMany(g => g.Fields).Select(f => f.Name).ToHashSet();
+        if (profile.DeviceType is not null) done.Add(profile.DeviceType.Name);
+        var rest = map.Fields.Where(f => !done.Contains(f.Name)).OrderBy(f => f.Address).ToList();
+        Console.WriteLine();
+        Console.WriteLine($"--- All other registers in the {map.Model} map ({rest.Count}) ---");
+        foreach (var f in rest)
+        {
+            await Task.Delay(300); // the Wi-Fi module in particular dislikes fast requests
+            try
+            {
+                var payload = await read(f);
+                Report.PrintRow(Row.Of(f, payload, f.Address, FieldDecoder.Parse(f, payload, f.Address, map.Transport, map.ProtocolVersion)));
+            }
+            catch (ModbusException e)
+            {
+                Console.WriteLine($"  {f.Address,5}  {f.Name,-24} {e.Message}");
+            }
+        }
+    }
+}
+
+/// <summary>
+/// One Modbus TCP connection, reopened (after a pause) when a timeout leaves it
+/// out of step. The station's Wi-Fi module takes few connections, so never more.
+/// </summary>
+sealed class TcpConnection(string host, int port, Action<string> log) : IAsyncDisposable
+{
+    ModbusTcpClient? _client;
+    int _reopens;
+
+    public async Task<byte[]> ReadAsync(int addr, int count)
+    {
+        if (_client is { IsBroken: true })
+        {
+            if (++_reopens > 3) throw new ModbusException("gave up after 3 reconnects");
+            await _client.DisposeAsync();
+            _client = null;
+            log("  (reconnecting in 2 s)");
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+        _client ??= await ModbusTcpClient.ConnectAsync(host, port);
+        await Task.Delay(300);
+        return await _client.ReadAsync(addr, count);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_client is not null) await _client.DisposeAsync();
+    }
+}
