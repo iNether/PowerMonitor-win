@@ -7,12 +7,22 @@ using Bluetti.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.XamlTypeInfo;
 using Microsoft.Windows.System.Power;
 
 namespace ChargingStationMonitor;
 
-sealed class App : Application
+sealed partial class App : Application, IXamlMetadataProvider
 {
+    // With no XAML files nothing generates the type information that WinUI needs to
+    // load its control styles (XamlControlsResources), and it crashes at startup.
+    // The app hands WinUI the provider for its own controls instead.
+    readonly XamlControlsXamlMetaDataProvider _xamlTypes = new();
+    public IXamlType GetXamlType(Type type) => _xamlTypes.GetXamlType(type);
+    public IXamlType GetXamlType(string fullName) => _xamlTypes.GetXamlType(fullName);
+    public XmlnsDefinition[] GetXmlnsDefinitions() => _xamlTypes.GetXmlnsDefinitions();
+
     const int MenuOpen = 1, MenuRefresh = 2, MenuReconnect = 3, MenuBluetooth = 4, MenuWifi = 5, MenuStartup = 6,
         MenuSettingsFolder = 7, MenuQuit = 9;
 
