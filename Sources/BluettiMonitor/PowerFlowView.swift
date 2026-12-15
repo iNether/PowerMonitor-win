@@ -30,7 +30,7 @@ private func elbow(from p0: CGPoint, to p1: CGPoint, radius: CGFloat) -> [CGPoin
     let c = CGPoint(x: p0.x + sx * radius, y: p1.y - sy * radius)
     let steps = Int((radius * .pi / 2).rounded(.up))
     for i in 0...steps {
-        let t = Double(i) / Double(steps) * .pi / 2
+        let t = CGFloat(i) / CGFloat(steps) * .pi / 2
         pts.append(CGPoint(x: c.x - sx * radius * cos(t), y: c.y + sy * radius * sin(t)))
     }
     var x = p0.x + sx * radius + sx
