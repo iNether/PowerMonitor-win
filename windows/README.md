@@ -61,10 +61,9 @@ newer models) as the Mac app does: it answers the station's key exchange with
 the keys bluetti-bt-lib found in BLUETTI's apps, then encrypts every request.
 Over an encrypted link the probe only reads, as the Mac app does.
 
-The AC300 and AC500 have no battery of their own, so the time estimate uses the
-pack count the station reports over Wi-Fi (3072 Wh per B300 or B300S pack).
-Over Bluetooth the pack count is not read yet, so the estimate assumes one
-pack for the AC300 and 5120 Wh for the AC500, as the Mac app does.
+The AC300 and AC500 have no battery of their own, and they don't report how
+many are attached (the AC500 always reports 6 packs, in every app). The
+time estimate assumes one B300 or B300S pack (3072 Wh); pass `--packs N` for more.
 
 To save the output to a file: `.\bluetti-probe.exe read --all > probe-ble.txt`.
 

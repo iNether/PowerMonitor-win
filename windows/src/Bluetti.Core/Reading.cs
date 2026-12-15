@@ -24,15 +24,17 @@ public sealed record Reading
     };
 
     /// <summary>
-    /// The AC300 and AC500 hold no battery of their own; each B300 or B300S pack adds 3072 Wh.
-    /// The table above counts one pack for the AC300 and the Mac app's 5120 Wh for the AC500.
+    /// The AC300 and AC500 hold no battery of their own; each B300 or B300S pack adds
+    /// 3072 Wh. The stations do not report how many are attached (the AC500's
+    /// d_num_battery_packs always reads 6, in every app), so the count comes from the user
+    /// and defaults to one. The table above keeps the Mac app's values for the rest.
     /// </summary>
     public static readonly IReadOnlySet<string> PackModels = new HashSet<string> { "AC300", "AC500" };
     public const double PackWh = 3072;
 
-    /// <summary>Usable capacity in Wh, from the pack count where the station reports it.</summary>
+    /// <summary>Usable capacity in Wh.</summary>
     public double? CapacityWhNow =>
-        PackModels.Contains(Model) && Packs is > 0 and <= 6 ? Packs.Value * PackWh
+        PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
         : CapacityWh.TryGetValue(Model, out var cap) ? cap : null;
 
     public required string Model { get; init; }
@@ -45,7 +47,7 @@ public sealed record Reading
     public double? AcOut { get; init; }
     /// <summary>DC and USB output; null over Modbus TCP, which does not report it.</summary>
     public double? DcOut { get; init; }
-    /// <summary>Battery packs attached (AC300/AC500 over Modbus TCP); null if not reported.</summary>
+    /// <summary>Battery packs attached to an AC300/AC500, as the user set it; null means one.</summary>
     public int? Packs { get; init; }
     public bool? AcOn { get; init; }
     public bool? DcOn { get; init; }
@@ -57,7 +59,7 @@ public sealed record Reading
     public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);
 
     /// <summary>Builds a reading from parsed register values (bluetti-registers field name to value).</summary>
-    public static Reading From(DeviceProfile profile, IReadOnlyDictionary<string, FieldValue?> values, DateTimeOffset? updated = null)
+    public static Reading From(DeviceProfile profile, IReadOnlyDictionary<string, FieldValue?> values, DateTimeOffset? updated = null, int? packs = null)
     {
         double? Num(string n) => values.GetValueOrDefault(n)?.AsNumber;
         bool? Flag(string n) => values.GetValueOrDefault(n)?.AsFlag;
@@ -74,7 +76,7 @@ public sealed record Reading
             DcIn = tcp ? Num(AppFields.SolarIn) : Num(AppFields.DcIn),
             AcOut = Num(AppFields.AcOut),
             DcOut = tcp ? null : Num(AppFields.DcOut),
-            Packs = Num(AppFields.PackCount) is { } p ? (int)p : null,
+            Packs = packs,
             AcOn = Flag(AppFields.AcSwitch),
             DcOn = Flag(AppFields.DcSwitch),
             AcMode = tcp ? Text(AppFields.InverterStatus) : Text(AppFields.AcMode),

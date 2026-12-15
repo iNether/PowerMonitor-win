@@ -34,16 +34,15 @@ public static class AppFields
     public const string GridPower = "g_i_p_total";
     public const string SolarIn = "pv_i_p_total";
     public const string InverterStatus = "d_inverter_status";
-    public const string PackCount = "d_num_battery_packs";
 
     /// <summary>Fields the app polls over Bluetooth, as in the Mac app.</summary>
     public static readonly string[] Bluetooth = [Soc, AcIn, DcIn, AcOut, DcOut, AcMode, GridVoltage, AcSwitch, DcSwitch];
 
     /// <summary>Fields the app polls over Modbus TCP.</summary>
-    public static readonly string[] ModbusTcp = [Soc, GridPower, SolarIn, AcOut, InverterStatus, AcSwitch, DcSwitch, PackCount];
+    public static readonly string[] ModbusTcp = [Soc, GridPower, SolarIn, AcOut, InverterStatus, AcSwitch, DcSwitch];
 
     /// <summary>Nice to have but not needed for a reading.</summary>
-    public static readonly IReadOnlySet<string> Optional = new HashSet<string> { GridVoltage, PackCount };
+    public static readonly IReadOnlySet<string> Optional = new HashSet<string> { GridVoltage };
 }
 
 public sealed class DeviceProfile

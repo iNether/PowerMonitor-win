@@ -210,26 +210,25 @@ public class ProtocolTests
 public class CapacityAndPrinting
 {
     [Fact]
-    public void Ac500CapacityFollowsPackCount()
+    public void Ac500CapacityFollowsPacksSetByUser()
     {
         var profile = DeviceProfile.For("AC500", Transport.ModbusTcp)!;
-        Assert.Contains(profile.Reads, g => g.Fields.Any(f => f.Name == AppFields.PackCount) && g.IsOptional);
+        // d_num_battery_packs always reads 6 on the AC500, whatever is attached, so it is not polled.
+        Assert.DoesNotContain(profile.Reads, g => g.Fields.Any(f => f.Name == "d_num_battery_packs"));
         var values = new Dictionary<string, FieldValue?>
         {
             [AppFields.Soc] = new FieldValue.Number(42),
             [AppFields.GridPower] = new FieldValue.Number(0),
             [AppFields.SolarIn] = new FieldValue.Number(0),
             [AppFields.AcOut] = new FieldValue.Number(315),
-            [AppFields.PackCount] = new FieldValue.Number(6),
         };
-        var r = Reading.From(profile, values);
-        Assert.Equal(6, r.Packs);
-        Assert.Equal(18432, r.CapacityWhNow);
-        // 42 % of 18432 Wh at 315 W.
-        Assert.Equal(new Eta.ToEmpty(1475), r.Eta);
-
-        values.Remove(AppFields.PackCount);
-        Assert.Equal(5120, Reading.From(profile, values).CapacityWhNow);
+        var one = Reading.From(profile, values);
+        Assert.Equal(3072, one.CapacityWhNow);
+        // 42 % of 3072 Wh at 315 W.
+        Assert.Equal(new Eta.ToEmpty(246), one.Eta);
+        Assert.Equal(6144, Reading.From(profile, values, packs: 2).CapacityWhNow);
+        Assert.Equal(3072, Reading.From(profile, values, packs: 9).CapacityWhNow);
+        Assert.Equal(1152, Reading.From(DeviceProfile.For("AC180")!, values, packs: 3).CapacityWhNow);
     }
 
     [Fact]

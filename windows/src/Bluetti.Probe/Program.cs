@@ -52,13 +52,14 @@ static int Usage()
           bluetti-probe scan [--seconds 10]
               List Bluetti stations in Bluetooth range.
 
-          bluetti-probe read [--address AA:BB:CC:DD:EE:FF | --name AC300...] [--all] [--count 1] [--trace]
+          bluetti-probe read [--address AA:BB:CC:DD:EE:FF | --name AC300...] [--all] [--count 1] [--trace] [--packs 1]
               Connect over Bluetooth and print one reading (or --count readings, 3 s apart).
               Without --address or --name it scans and takes the strongest station.
               --all also reads every other register in the station's map, one at a time.
               --trace prints every frame sent and received.
+              --packs: batteries attached to an AC300 or AC500 (3072 Wh each), for the time estimate.
 
-          bluetti-probe tcp <ip address> [--port 502] [--model AC300] [--all]
+          bluetti-probe tcp <ip address> [--port 502] [--model AC300] [--all] [--packs 1]
               Read over Wi-Fi (Modbus TCP must be enabled on the station's web page).
 
         Disconnect the BLUETTI phone app first: the station takes one Bluetooth connection at a time.
@@ -76,13 +77,14 @@ static void Header()
     Console.WriteLine();
 }
 
-sealed record Options(string? Address, string? Name, string? Host, int Port, string? Model, bool All, int Count, int Seconds, bool Trace)
+sealed record Options(string? Address, string? Name, string? Host, int Port, string? Model, bool All, int Count, int Seconds, bool Trace, int? Packs = null)
 {
     public static Options? Parse(string[] a)
     {
         string? address = null, name = null, host = null, model = null;
         int port = ModbusTcpClient.DefaultPort, count = 1, seconds = 10;
         bool all = false, trace = false;
+        int? packs = null;
         for (var i = 0; i < a.Length; i++)
         {
             string? Next() => i + 1 < a.Length ? a[++i] : null;
@@ -96,13 +98,14 @@ sealed record Options(string? Address, string? Name, string? Host, int Port, str
                 case "--seconds": if (!int.TryParse(Next(), out seconds) || seconds is < 1 or > 120) return null; break;
                 case "--all": all = true; break;
                 case "--trace": trace = true; break;
+                case "--packs": if (!int.TryParse(Next(), out var p) || p is < 1 or > 6) return null; packs = p; break;
                 default:
                     if (a[i].StartsWith('-') || host is not null) return null;
                     host = a[i];
                     break;
             }
         }
-        return new Options(address, name, host, port, model, all, count, seconds, trace);
+        return new Options(address, name, host, port, model, all, count, seconds, trace, packs);
     }
 }
 
@@ -198,7 +201,7 @@ static class Commands
                     Log($"read {group.Addr} x{group.Count}: {e.Message}{(group.IsOptional ? " (optional, skipped)" : "")}");
                 }
             }
-            Report.Print($"Reading {n + 1} of {o.Count}", Reading.From(profile, values), rows);
+            Report.Print($"Reading {n + 1} of {o.Count}", Reading.From(profile, values, packs: o.Packs), rows);
         }
 
         if (o.All) await ReadAll(RegisterMaps.Bluetooth[profile.Model], profile, async f =>
@@ -255,7 +258,7 @@ static class Commands
                     Log($"read {group.Addr} x{group.Count}: {e.Message}");
                 }
             }
-            Report.Print("Reading", Reading.From(profile, values), rows);
+            Report.Print("Reading", Reading.From(profile, values, packs: o.Packs), rows);
 
             if (o.All) await ReadAll(RegisterMaps.ModbusTcp[profile.Model], profile, f => conn.ReadAsync(f.Address, f.Size));
             return 0;
