@@ -131,7 +131,7 @@ sealed class FlyoutWindow : Window
     void Update()
     {
         var r = _host.Latest;
-        _title.Text = _host.Station is { } s ? s.DisplayName : r?.Model ?? "Charging station";
+        _title.Text = _host.Station is { } s ? s.Name ?? s.Model : r?.Model ?? "Charging station";
         _source.Text = _host.Station?.Serial is { } serial ? $"{_host.SourceText} · {serial}" : _host.SourceText;
         _percent.Text = r?.Soc is { } soc ? $"{soc:0}%" : "—";
         _level.Value = r?.Soc ?? 0;
