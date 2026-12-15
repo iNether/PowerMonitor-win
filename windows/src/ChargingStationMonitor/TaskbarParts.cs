@@ -3,6 +3,9 @@
 // taskbar strip can sit beside it instead of on top of it. The taskbar is drawn
 // with XAML, so the button has no window of its own; UI Automation still sees it.
 // Asked on a background thread and kept, since the answer comes from Explorer.
+// Kept relative to the taskbar's left edge: an auto-hiding taskbar slides off the
+// screen, the button then reads as off-screen, and the last place seen still holds
+// when it slides back.
 
 using System.Runtime.InteropServices;
 using Bluetti.Core;
@@ -21,26 +24,34 @@ sealed class TaskbarParts
     DateTimeOffset _askedAt;
     bool _looked;
 
-    /// <summary>The weather button's rectangle in screen pixels, or null if the taskbar shows none.</summary>
-    public PixelRect? Weather { get; private set; }
+    /// <summary>The weather button's left and right edges from the taskbar's left edge, or null if the taskbar shows none.</summary>
+    (int Left, int Right)? _weather;
+
+    /// <summary>The weather button's rectangle in screen pixels on a taskbar at <paramref name="bar"/>, or null if there is none.</summary>
+    public PixelRect? Weather(PixelRect bar) =>
+        _weather is { } w ? new PixelRect(bar.Left + w.Left, bar.Top, bar.Left + w.Right, bar.Bottom) : null;
 
     /// <summary>Raised on a background thread when <see cref="Weather"/> changed.</summary>
     public event Action? Changed;
 
+    enum Seen { There, Hidden, Missing }
+
     /// <summary>Looks again, at most every few seconds and never twice at once.</summary>
-    public void Refresh(IntPtr taskbar, bool force = false)
+    public void Refresh(IntPtr taskbar, PixelRect bar, bool force = false)
     {
         if (_running is { IsCompleted: false }) return;
         if (!force && DateTimeOffset.Now - _askedAt < TimeSpan.FromSeconds(6)) return;
         _askedAt = DateTimeOffset.Now;
         _running = Task.Run(() =>
         {
-            var found = Find(taskbar);
-            if (found == Weather && _looked) return;
+            var (seen, rect) = Find(taskbar);
+            if (seen == Seen.Hidden) return; // the taskbar is hidden: keep the last place
+            (int, int)? found = rect is { } r ? (r.Left - bar.Left, r.Right - bar.Left) : null;
+            if (found == _weather && _looked) return;
             _looked = true;
-            Weather = found;
-            Log(found is { } w
-                ? $"weather at {w.Left},{w.Top} to {w.Right},{w.Bottom}"
+            _weather = found;
+            Log(rect is { } w
+                ? $"weather at {w.Left},{w.Top} to {w.Right},{w.Bottom} on a taskbar from {bar.Left},{bar.Top}"
                 : $"no weather on the taskbar; its buttons: {ButtonIds(taskbar)}");
             Changed?.Invoke();
         });
@@ -78,7 +89,7 @@ sealed class TaskbarParts
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    PixelRect? Find(IntPtr taskbar)
+    (Seen, PixelRect?) Find(IntPtr taskbar)
     {
         try
         {
@@ -86,14 +97,14 @@ sealed class TaskbarParts
             var root = _uia.ElementFromHandle(taskbar);
             var condition = _uia.CreatePropertyCondition(AutomationIdProperty, WidgetsButtonId);
             var button = root?.FindFirst(TreeScope.TreeScope_Descendants, condition);
-            if (button is null || button.CurrentIsOffscreen != 0) return null;
+            if (button is null) return (Seen.Missing, null);
             var r = button.CurrentBoundingRectangle;
             var rect = new PixelRect(r.left, r.top, r.right, r.bottom);
-            return rect.IsEmpty ? null : rect;
+            return button.CurrentIsOffscreen != 0 || rect.IsEmpty ? (Seen.Hidden, null) : (Seen.There, rect);
         }
         catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
         {
-            return null;
+            return (Seen.Hidden, null);
         }
     }
 }

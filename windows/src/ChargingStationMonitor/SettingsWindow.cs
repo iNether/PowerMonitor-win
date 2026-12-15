@@ -49,10 +49,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
     readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new() { Header = "While charging, show grid voltage in the taskbar text instead of power out" };
-    readonly NumberBox _redLow = VoltBox("Red below (V)");
-    readonly NumberBox _yellowLow = VoltBox("Yellow below (V)");
-    readonly NumberBox _yellowHigh = VoltBox("Yellow above (V)");
-    readonly NumberBox _redHigh = VoltBox("Red above (V)");
+    readonly VoltageLimitsSlider _limits = new() { MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left };
     readonly Button _gridDefaults = new() { Content = "Use the defaults" };
     readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -87,6 +84,7 @@ sealed class SettingsWindow : Window
             "button's, so it goes next to the tray icons instead. The tray icon stays either way.";
 
         _gridNote.Text = "The grid voltage shows yellow or red outside these limits, in the taskbar text and the window. " +
+            "Drag a handle, or select it and use the arrow keys; double-click it or press Enter to type a value. " +
             "The defaults are for 230 V grids: red outside 176-253 V, the AC input range in Bluetti's AC500 manual, " +
             "and yellow below 207 V, the lower limit of the European standard EN 50160 (230 V ± 10 %).";
         _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
@@ -120,9 +118,29 @@ sealed class SettingsWindow : Window
         save.Click += (_, _) => _ = SaveAsync();
         var cancel = new Button { Content = "Cancel" };
         cancel.Click += (_, _) => Close();
+        // Save and Cancel stay at the bottom in a bar of their own, like a dialog's
+        // buttons, with a shadow over the settings scrolling behind it.
+        save.MinWidth = cancel.MinWidth = 96;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(cancel);
         buttons.Children.Add(save);
+        // Problems with what was typed show here, next to Save, where they're seen.
+        var bar = new Grid { ColumnSpacing = 16 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _error.VerticalAlignment = VerticalAlignment.Center;
+        bar.Children.Add(_error);
+        Grid.SetColumn(buttons, 1);
+        bar.Children.Add(buttons);
+        var footer = new Border
+        {
+            Child = bar,
+            Padding = new Thickness(24, 16, 24, 16),
+            Background = Brush("SolidBackgroundFillColorBaseBrush"),
+            BorderBrush = Brush("CardStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Translation = new System.Numerics.Vector3(0, 0, 16),
+        };
 
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 14 };
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
@@ -142,23 +160,20 @@ sealed class SettingsWindow : Window
         root.Children.Add(_startup);
         root.Children.Add(Section("Grid voltage"));
         root.Children.Add(_gridOnStrip);
-        var limits = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
-        limits.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        limits.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        limits.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        limits.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        foreach (var (box, row, col) in new[] { (_yellowLow, 0, 0), (_yellowHigh, 0, 1), (_redLow, 1, 0), (_redHigh, 1, 1) })
-        {
-            Grid.SetRow(box, row);
-            Grid.SetColumn(box, col);
-            limits.Children.Add(box);
-        }
-        root.Children.Add(limits);
+        root.Children.Add(_limits);
         root.Children.Add(_gridDefaults);
         root.Children.Add(_gridNote);
-        root.Children.Add(_error);
-        root.Children.Add(buttons);
-        Content = new ScrollViewer { Content = root };
+        var scroll = new ScrollViewer { Content = root };
+        var shadow = new ThemeShadow();
+        shadow.Receivers.Add(scroll);
+        footer.Shadow = shadow;
+        var page = new Grid();
+        page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        page.Children.Add(scroll);
+        Grid.SetRow(footer, 1);
+        page.Children.Add(footer);
+        Content = page;
 
         Load();
 
@@ -209,23 +224,7 @@ sealed class SettingsWindow : Window
         ShowConnection();
     }
 
-    void ShowRange(GridRange r)
-    {
-        _redLow.Value = r.RedLow;
-        _yellowLow.Value = r.YellowLow;
-        _yellowHigh.Value = r.YellowHigh;
-        _redHigh.Value = r.RedHigh;
-    }
-
-    static NumberBox VoltBox(string header) => new()
-    {
-        Header = header,
-        Minimum = 50,
-        Maximum = 400,
-        SmallChange = 1,
-        Width = 160,
-        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
-    };
+    void ShowRange(GridRange r) => _limits.Range = r;
 
     void ShowConnection()
     {
@@ -345,13 +344,7 @@ sealed class SettingsWindow : Window
             _error.Text = bad;
             return;
         }
-        var range = new GridRange
-        {
-            RedLow = _redLow.Value,
-            YellowLow = _yellowLow.Value,
-            YellowHigh = _yellowHigh.Value,
-            RedHigh = _redHigh.Value,
-        };
+        var range = _limits.Range;
         if (range.Check() is { } wrong)
         {
             _error.Text = wrong;

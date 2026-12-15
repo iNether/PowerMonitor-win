@@ -108,8 +108,9 @@ sealed class TaskbarStrip : IDisposable
         PixelRect? notify = null;
         var tray = FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
         if (tray != IntPtr.Zero && GetWindowRect(tray, out var t)) notify = new PixelRect(t.Left, t.Top, t.Right, t.Bottom);
-        _parts.Refresh(taskbar);
-        var screenX = TaskbarLayout.X(_place, new PixelRect(bar.Left, bar.Top, bar.Right, bar.Bottom), notify, _parts.Weather,
+        var barRect = new PixelRect(bar.Left, bar.Top, bar.Right, bar.Bottom);
+        _parts.Refresh(taskbar, barRect);
+        var screenX = TaskbarLayout.X(_place, barRect, notify, _parts.Weather(barRect),
             IconsCentred(), width, scale);
 
         var p = new POINT { X = screenX, Y = bar.Top };
