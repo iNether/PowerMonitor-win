@@ -24,11 +24,12 @@ sealed partial class App : Application, IXamlMetadataProvider
     public XmlnsDefinition[] GetXmlnsDefinitions() => _xamlTypes.GetXmlnsDefinitions();
 
     const int MenuOpen = 1, MenuRefresh = 2, MenuReconnect = 3, MenuBluetooth = 4, MenuWifi = 5, MenuStartup = 6,
-        MenuSettingsFolder = 7, MenuQuit = 9;
+        MenuSettingsFolder = 7, MenuSettings = 8, MenuQuit = 9;
 
     TrayIcon? _tray;
     MonitorHost? _host;
     FlyoutWindow? _flyout;
+    SettingsWindow? _settingsWindow;
     bool _quitting;
 
     public App()
@@ -63,6 +64,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.AppearanceChanged += UpdateTray;
         _tray.Clicked += at => _flyout.Toggle(at);
         _tray.MenuRequested += ShowMenu;
+        _flyout.SettingsRequested += ShowSettings;
 
         // After sleep the Bluetooth link and the TCP socket are dead: reconnect at once.
         PowerManager.SystemSuspendStatusChanged += (_, _) =>
@@ -93,6 +95,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         var chosen = _tray.ShowMenu(at,
         [
             (MenuOpen, "Open", true, false),
+            (MenuSettings, "Settings...", true, false),
             (MenuRefresh, "Refresh now", true, false),
             (MenuReconnect, "Reconnect", true, false),
             (0, null, true, false),
@@ -108,6 +111,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         switch (chosen)
         {
             case MenuOpen: _flyout.Show(at); break;
+            case MenuSettings: ShowSettings(); break;
             case MenuRefresh: _host.Refresh(); break;
             case MenuReconnect: _host.Reconnect(); break;
             case MenuBluetooth: _ = _host.UseAsync(Connection.Bluetooth); break;
@@ -116,6 +120,19 @@ sealed partial class App : Application, IXamlMetadataProvider
             case MenuSettingsFolder: OpenFolder(Files.Folder); break;
             case MenuQuit: _ = QuitAsync(); break;
         }
+    }
+
+    void ShowSettings()
+    {
+        if (_host is null) return;
+        _flyout?.Hide();
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(_host);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.ShowCentered();
+        }
+        else _settingsWindow.Activate();
     }
 
     static void OpenFolder(string path)
@@ -135,6 +152,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray?.Dispose();
         _tray = null;
         if (_host is not null) await _host.DisposeAsync();
+        _settingsWindow?.Close();
         _flyout?.Close();
         Exit();
     }

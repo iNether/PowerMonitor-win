@@ -42,6 +42,12 @@ sealed class FlyoutWindow : Window
 
         var refresh = new Button { Content = "Refresh" };
         refresh.Click += (_, _) => _host.Refresh();
+        var settings = new Button { Content = new FontIcon { Glyph = "\uE713", FontSize = 14 } };
+        ToolTipService.SetToolTip(settings, "Settings");
+        settings.Click += (_, _) => SettingsRequested?.Invoke();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(settings);
+        buttons.Children.Add(refresh);
 
         var header = new StackPanel { Spacing = 0 };
         header.Children.Add(_title);
@@ -56,8 +62,8 @@ sealed class FlyoutWindow : Window
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _status.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(_status);
-        Grid.SetColumn(refresh, 1);
-        footer.Children.Add(refresh);
+        Grid.SetColumn(buttons, 1);
+        footer.Children.Add(buttons);
 
         var root = new StackPanel { Padding = new Thickness(20, 16, 20, 16), Spacing = 12 };
         root.Children.Add(header);
@@ -88,6 +94,9 @@ sealed class FlyoutWindow : Window
         _host.Changed += Update;
         Update();
     }
+
+    /// <summary>The gear button was pressed.</summary>
+    public event Action? SettingsRequested;
 
     public bool IsOpen => AppWindow.IsVisible;
 

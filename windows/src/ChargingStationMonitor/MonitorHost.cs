@@ -116,6 +116,19 @@ sealed class MonitorHost : IAsyncDisposable
         Start();
     }
 
+    /// <summary>Saves settings from the Settings window and starts over with them.</summary>
+    public async Task ApplyAsync(AppSettings settings)
+    {
+        await StopMonitorAsync();
+        _settings = settings;
+        TrySave(() => _settings.Save());
+        Station = null;
+        Problem = null;
+        Connected = false;
+        LastReading = null;
+        Start();
+    }
+
     async Task StopMonitorAsync()
     {
         if (_monitor is null) return;
