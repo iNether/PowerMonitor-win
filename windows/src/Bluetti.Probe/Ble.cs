@@ -153,32 +153,57 @@ sealed class BleLink : IAsyncDisposable
         GattDeviceService? service = null;
         try
         {
-            log($"Device: {device.Name}, id {device.BluetoothDeviceId.Id}");
-            // Keep the link up between requests; disposing the session releases it.
-            session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId);
-            session.MaintainConnection = true;
+            log($"Device: {device.Name}, id {device.BluetoothDeviceId.Id}, {device.ConnectionStatus}");
+            await Try(log, "access check", async () => log($"  access: {await device.RequestAccessAsync()}"));
 
-            // Uncached on first connect, so stale handles from an older firmware are not used.
-            var services = await device.GetGattServicesForUuidAsync(BluettiUuid.Service, BluetoothCacheMode.Uncached);
-            if (services.Status != GattCommunicationStatus.Success || services.Services.Count == 0)
+            // Keep the link up between requests; disposing the session releases it. Some
+            // adapters refuse this, and the link works without it, so it is optional.
+            await Try(log, "GATT session", async () =>
+            {
+                session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId);
+                session.MaintainConnection = true;
+                log($"  GATT session: keeping the connection, max PDU {session.MaxPduSize} bytes");
+            });
+
+            // The first GATT call makes Windows connect, which can take a few tries.
+            for (var attempt = 1; service is null && attempt <= 3; attempt++)
+            {
+                if (attempt > 1)
+                {
+                    log($"  retrying in 2 s (attempt {attempt} of 3)...");
+                    await Task.Delay(TimeSpan.FromSeconds(2));
+                }
+                service = await FindService(device, log);
+            }
+            if (service is null)
                 throw new InvalidOperationException(
-                    $"Service FF00 not found ({services.Status}). Another device (the BLUETTI app?) may be connected to the station.");
-            service = services.Services[0];
+                    "Service FF00 not found. Another device (the BLUETTI app?) may be connected to the station, " +
+                    "or this Bluetooth adapter cannot open the connection; see the steps above.");
+            log($"Device now {device.ConnectionStatus}.");
 
-            var notify = await Characteristic(service, BluettiUuid.Notify);
-            var write = await Characteristic(service, BluettiUuid.Write);
-            log($"FF01 properties: {notify.CharacteristicProperties}; FF02 properties: {write.CharacteristicProperties}; " +
-                $"max PDU {session.MaxPduSize} bytes");
+            var notify = await Characteristic(service, BluettiUuid.Notify, log);
+            var write = await Characteristic(service, BluettiUuid.Write, log);
+            log($"FF01 properties: {notify.CharacteristicProperties}; FF02 properties: {write.CharacteristicProperties}");
 
             // The handler is attached before notifications go on, so the key-exchange challenge is not missed.
             var link = new BleLink(device, session, service, notify, write, encrypted, log, trace);
-            var cccd = await notify.WriteClientCharacteristicConfigurationDescriptorAsync(
-                GattClientCharacteristicConfigurationDescriptorValue.Notify);
+            GattCommunicationStatus cccd;
+            try
+            {
+                cccd = await notify.WriteClientCharacteristicConfigurationDescriptorAsync(
+                    GattClientCharacteristicConfigurationDescriptorValue.Notify);
+            }
+            catch (Exception e)
+            {
+                await link.DisposeAsync();
+                throw new InvalidOperationException($"Could not turn on notifications: {Describe(e)}");
+            }
             if (cccd != GattCommunicationStatus.Success)
             {
                 await link.DisposeAsync();
                 throw new InvalidOperationException($"Could not turn on notifications ({cccd}).");
             }
+            log("  notifications on");
             if (link.IsEncrypted)
             {
                 try
@@ -202,12 +227,65 @@ sealed class BleLink : IAsyncDisposable
         }
     }
 
-    static async Task<GattCharacteristic> Characteristic(GattDeviceService service, Guid uuid)
+    static string Describe(Exception e) => $"{e.Message.Trim()} ({e.GetType().Name}, 0x{e.HResult:X8})";
+
+    /// <summary>Runs an optional step, logging instead of failing when Windows refuses it.</summary>
+    static async Task<bool> Try(Action<string> log, string step, Func<Task> action)
     {
-        var r = await service.GetCharacteristicsForUuidAsync(uuid, BluetoothCacheMode.Uncached);
-        if (r.Status != GattCommunicationStatus.Success || r.Characteristics.Count == 0)
-            throw new InvalidOperationException($"Characteristic {uuid.ToString()[4..8].ToUpperInvariant()} not found ({r.Status}).");
-        return r.Characteristics[0];
+        try
+        {
+            await action();
+            return true;
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException
+                                      or InvalidOperationException or ArgumentException)
+        {
+            log($"  {step}: {Describe(e)}");
+            return false;
+        }
+    }
+
+    /// <summary>Looks for service FF00 three ways, from the most to the least specific.</summary>
+    static async Task<GattDeviceService?> FindService(BluetoothLEDevice device, Action<string> log)
+    {
+        foreach (var mode in new[] { BluetoothCacheMode.Uncached, BluetoothCacheMode.Cached })
+        {
+            GattDeviceService? found = null;
+            await Try(log, $"service FF00 ({mode})", async () =>
+            {
+                var r = await device.GetGattServicesForUuidAsync(BluettiUuid.Service, mode);
+                log($"  service FF00 ({mode}): {r.Status}, {r.Services.Count} found{Protocol(r.ProtocolError)}");
+                if (r.Status == GattCommunicationStatus.Success && r.Services.Count > 0) found = r.Services[0];
+            });
+            if (found is not null) return found;
+        }
+        GattDeviceService? any = null;
+        await Try(log, "all services", async () =>
+        {
+            var r = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+            log($"  all services: {r.Status}, {string.Join(" ", r.Services.Select(x => x.Uuid.ToString()[4..8].ToUpperInvariant()))}{Protocol(r.ProtocolError)}");
+            any = r.Services.FirstOrDefault(x => x.Uuid == BluettiUuid.Service);
+        });
+        return any;
+    }
+
+    static string Protocol(byte? error) => error is { } e ? $", protocol error {e}" : "";
+
+    static async Task<GattCharacteristic> Characteristic(GattDeviceService service, Guid uuid, Action<string> log)
+    {
+        var name = uuid.ToString()[4..8].ToUpperInvariant();
+        foreach (var mode in new[] { BluetoothCacheMode.Uncached, BluetoothCacheMode.Cached })
+        {
+            GattCharacteristic? found = null;
+            await Try(log, $"characteristic {name} ({mode})", async () =>
+            {
+                var r = await service.GetCharacteristicsForUuidAsync(uuid, mode);
+                if (r.Status == GattCommunicationStatus.Success && r.Characteristics.Count > 0) found = r.Characteristics[0];
+                else log($"  characteristic {name} ({mode}): {r.Status}, {r.Characteristics.Count} found{Protocol(r.ProtocolError)}");
+            });
+            if (found is not null) return found;
+        }
+        throw new InvalidOperationException($"Characteristic {name} not found.");
     }
 
     async Task WaitForHandshakeAsync()
