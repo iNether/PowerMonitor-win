@@ -14,7 +14,7 @@ watching it. There is no tray app yet; that is milestone 6.
 
 | Path | What it is |
 |---|---|
-| `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows dependencies, so it builds and tests on Linux; translated from `Sources/BluettiCore` and the Bluetti part of `StationMonitor.swift`. |
+| `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows API dependencies; translated from `Sources/BluettiCore` and the Bluetti part of `StationMonitor.swift`. |
 | `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, and the Bluetooth source for the monitor. |
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
