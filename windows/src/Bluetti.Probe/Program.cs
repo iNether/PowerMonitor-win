@@ -346,7 +346,7 @@ static class Commands
 
     public static async Task<int> ReadTcp(Options o)
     {
-        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.1.150"); return 2; }
+        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.1.20"); return 2; }
         Log($"Connecting to {o.Host}:{o.Port} (Modbus TCP, unit 1)...");
         var conn = new TcpConnection(o.Host, o.Port, Log);
         try

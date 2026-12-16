@@ -89,11 +89,11 @@ public class HistoryTests
     public void SavesAndLoads()
     {
         var h = new History();
-        Assert.False(h.SetDevice("AC500/2308001483712"));
+        Assert.False(h.SetDevice("AC500/2300000000001"));
         h.Add(60, 100, 10, 50);
         h.Add(125, 0, 0, 52);
         var loaded = History.FromJson(h.ToJson(), 130)!;
-        Assert.Equal("AC500/2308001483712", loaded.Device);
+        Assert.Equal("AC500/2300000000001", loaded.Device);
         Assert.Equal(h.Raw, loaded.Raw);
         Assert.Equal(h.Minutes, loaded.Minutes);
         Assert.Equal(h.Points(86400, 130), loaded.Points(86400, 130));
@@ -104,7 +104,7 @@ public class HistoryTests
         Assert.Null(History.FromJson("not json", 0));
         Assert.Null(History.FromJson("{\"version\":2}", 0));
 
-        Assert.False(loaded.SetDevice("AC500/2308001483712")); // same station keeps it
+        Assert.False(loaded.SetDevice("AC500/2300000000001")); // same station keeps it
         Assert.Equal(h.Raw, loaded.Raw);
         Assert.True(loaded.SetDevice("AC300/1"));
         Assert.Empty(loaded.Raw); // another station starts afresh
@@ -129,27 +129,27 @@ public class SettingsAndFormatTests
     [Fact]
     public void SettingsRoundTrip()
     {
-        var s = new AppSettings { Connection = Connection.Wifi, WifiHost = "192.168.1.150", BluetoothAddress = 0xC8_47_80_12_34_56 }
-            .WithPacks("2308001483712", 1);
+        var s = new AppSettings { Connection = Connection.Wifi, WifiHost = "192.168.1.20", BluetoothAddress = 0xC8_47_80_12_34_56 }
+            .WithPacks("2300000000001", 1);
         var json = s.ToJson();
         Assert.Contains("\"wifi\"", json, StringComparison.OrdinalIgnoreCase);
         var back = AppSettings.FromJson(json)!;
         Assert.Equal(Connection.Wifi, back.Connection);
-        Assert.Equal("192.168.1.150", back.WifiHost);
+        Assert.Equal("192.168.1.20", back.WifiHost);
         Assert.Equal(s.BluetoothAddress, back.BluetoothAddress);
-        Assert.Equal(1, back.PacksFor("2308001483712"));
+        Assert.Equal(1, back.PacksFor("2300000000001"));
         Assert.Null(back.PacksFor("other"));
         Assert.Null(back.PacksFor(null));
         Assert.Equal(3, back.Interval);
         Assert.Null(AppSettings.FromJson("[1,2"));
 
         // One name per station, by serial, whichever way it is reached.
-        var named = AppSettings.FromJson(s.WithName("2308001483712", "  Kitchen AC500 ").ToJson())!;
-        Assert.Equal("Kitchen AC500", named.NameFor("2308001483712"));
+        var named = AppSettings.FromJson(s.WithName("2300000000001", "  Kitchen AC500 ").ToJson())!;
+        Assert.Equal("Kitchen AC500", named.NameFor("2300000000001"));
         Assert.Null(named.NameFor("other"));
         Assert.Null(named.NameFor(null));
-        Assert.Null(named.WithName("2308001483712", " ").NameFor("2308001483712"));
-        Assert.Null(AppSettings.FromJson("{\"Names\":null}")!.NameFor("2308001483712"));
+        Assert.Null(named.WithName("2300000000001", " ").NameFor("2300000000001"));
+        Assert.Null(AppSettings.FromJson("{\"Names\":null}")!.NameFor("2300000000001"));
 
         var path = Path.Combine(Path.GetTempPath(), $"bluetti-settings-{Guid.NewGuid():N}", "settings.json");
         try
@@ -206,7 +206,7 @@ sealed class FakeSource(TimeProvider time) : IStationSource
         lock (_gate) _connects++;
         Open = true;
         Lost = false;
-        Station = new StationInfo("AC500", "2308001483712");
+        Station = new StationInfo("AC500", "2300000000001");
         return Task.CompletedTask;
     }
 
@@ -264,7 +264,7 @@ public class StationMonitorTests
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var source = new FakeSource(time);
         var errors = new List<string>();
-        await using var m = new StationMonitor(source, new MonitorOptions { Interval = 3, PacksFor = s => s == "2308001483712" ? 2 : null }, time);
+        await using var m = new StationMonitor(source, new MonitorOptions { Interval = 3, PacksFor = s => s == "2300000000001" ? 2 : null }, time);
         m.Failed += errors.Add;
         m.Start();
 
@@ -388,7 +388,7 @@ public class ModbusTcpSourceTests
             [50002] = 315, [50004] = 0, [50006] = 0, [50022] = 1, [51004] = 42, [57001] = 1, [57005] = 1,
         };
         Text(regs, 50200, "AC500", 6);
-        // 2308001483712 = 0x0219_5F9B_CBC0: four registers, low word first.
+        // 2300000000001 = 0x0219_5F9B_CBC0: four registers, low word first.
         foreach (var (i, w) in new[] { (0, 0xCBC0), (1, 0x5F9B), (2, 0x0219), (3, 0) }) regs[50206 + i] = (ushort)w;
         await using var station = new FakeStation(regs);
         station.WriteEchoes[57005] = 3008;
@@ -396,7 +396,7 @@ public class ModbusTcpSourceTests
         await using var source = new ModbusTcpSource("127.0.0.1", station.Port);
         Assert.Equal(TimeSpan.FromSeconds(15), source.MinInterval);
         await source.ConnectAsync(default);
-        Assert.Equal(new StationInfo("AC500", "2308001483712"), source.Station);
+        Assert.Equal(new StationInfo("AC500", "2300000000001"), source.Station);
         Assert.True(source.IsConnected);
 
         var r = await source.ReadAsync(default);

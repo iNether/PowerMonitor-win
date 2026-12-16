@@ -18,7 +18,7 @@ public sealed record StationInfo(string Model, string? Serial, string? Name = nu
 /// </summary>
 public interface IStationSource : IAsyncDisposable
 {
-    /// <summary>"Bluetooth" or "Wi-Fi 192.168.1.150", for messages.</summary>
+    /// <summary>"Bluetooth" or "Wi-Fi 192.168.1.20", for messages.</summary>
     string Description { get; }
 
     /// <summary>The shortest period this source can be polled at.</summary>

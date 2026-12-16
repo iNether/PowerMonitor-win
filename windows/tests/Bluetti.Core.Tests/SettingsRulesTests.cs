@@ -7,8 +7,8 @@ namespace Bluetti.Core.Tests;
 public class SettingsRulesTests
 {
     [Theory]
-    [InlineData("192.168.1.150")]
-    [InlineData(" 192.168.1.150 ")]
+    [InlineData("192.168.1.20")]
+    [InlineData(" 192.168.1.20 ")]
     [InlineData("bluetti.local")]
     [InlineData("station")]
     [InlineData("fe80::1")]
@@ -18,7 +18,7 @@ public class SettingsRulesTests
     [InlineData("")]
     [InlineData("192.168.1")]
     [InlineData("192.168.1.300")]
-    [InlineData("http://192.168.1.150")]
+    [InlineData("http://192.168.1.20")]
     [InlineData("my station")]
     public void RejectsTheRest(string host) => Assert.NotNull(SettingsRules.CheckHost(host));
 
