@@ -59,9 +59,9 @@ sealed class ScheduleCard
 
     /// <summary>The countdown for a screen reader.</summary>
     public static string OutageWords(OutageCountdown c) =>
-        c.Overdue ? $"{c.Text[1..]} past the planned end of the outage"
-        : c.Early ? $"Grid back {c.Text[1..]} before the planned end of the outage"
-        : $"{c.Text[1..]} until the planned end of the outage";
+        c.Overdue ? $"{c.Text} past the planned end of the outage"
+        : c.Early ? $"Grid back {c.Text} before the planned end of the outage"
+        : $"{c.Text} until the planned end of the outage";
 
     public void Show(OutageInfo info, string status)
     {

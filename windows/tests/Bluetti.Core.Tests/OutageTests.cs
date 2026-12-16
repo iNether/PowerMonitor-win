@@ -127,22 +127,22 @@ public class OutageTests
         var early = Outages.Countdown(p, At(12), null);
         Assert.True(early!.Early);
         Assert.False(early.Overdue);
-        Assert.Equal("+1:30", early.Text);
-        Assert.Equal("Grid back early, outage planned until 13:30 (+1:30)", OutageText.TooltipLine(early));
+        Assert.Equal("1:30", early.Text);
+        Assert.Equal("Grid back early, outage planned until 13:30 (1:30)", OutageText.TooltipLine(early));
         // Off since 10:32: 1 h 30 min to the planned end at 13:30, in green.
         var c = Outages.Countdown(p, At(12), At(10, 32));
         Assert.NotNull(c);
         Assert.False(c.Early);
         Assert.Equal(At(13, 30), c.Target);
         Assert.False(c.Overdue);
-        Assert.Equal("+1:30", c.Text);
+        Assert.Equal("1:30", c.Text);
         // 20 seconds left still shows a minute.
-        Assert.Equal("+0:01", Outages.Countdown(p, At(13, 29).AddSeconds(40), At(10, 32))!.Text);
+        Assert.Equal("0:01", Outages.Countdown(p, At(13, 29).AddSeconds(40), At(10, 32))!.Text);
         // Past the end, still off: red, counting up.
         var late = Outages.Countdown(p, At(13, 45), At(10, 32));
         Assert.True(late!.Overdue);
-        Assert.Equal("−0:15", late.Text);
-        Assert.Equal("−2:00", Outages.Countdown(p, At(15, 30), At(10, 32))!.Text);
+        Assert.Equal("0:15", late.Text);
+        Assert.Equal("2:00", Outages.Countdown(p, At(15, 30), At(10, 32))!.Text);
         // The next outage takes over once it starts (15 minutes early allowed).
         Assert.Equal(At(19, 30), Outages.Countdown(p, At(16, 20), At(10, 32))!.Target);
         // Off only since 15:00, after the planned end: not this outage.
@@ -201,22 +201,22 @@ public class OutageTests
         var back = Info(At(12), on, null);
         Assert.Equal("Grid back early, planned off until 13:30", back.Text);
         Assert.True(back.Countdown!.Early);
-        Assert.Equal("+1:30", back.Countdown.Text);
+        Assert.Equal("1:30", back.Countdown.Text);
         Assert.Null(next.Countdown);
         Assert.StartsWith("From ", next.Detail);
 
         var off = R(0, 0);
         var now = Info(At(12), off, At(10, 31));
         Assert.Equal("Grid off until 13:30–14:00", now.Text);
-        Assert.Equal("+1:30", now.Countdown!.Text);
+        Assert.Equal("1:30", now.Countdown!.Text);
         Assert.StartsWith("Battery until ~", now.Detail);
 
         var late = Info(At(14, 10), off, At(10, 31));
         Assert.Equal("Grid still off, planned until 13:30", late.Text);
-        Assert.Equal("−0:40", late.Countdown!.Text);
-        Assert.Equal("Outage planned until 13:30 (−0:40)", OutageText.TooltipLine(late.Countdown));
-        Assert.Equal("Outage ends 13:30 (+1:30)", OutageText.TooltipLine(now.Countdown));
-        Assert.Equal("80%   2:00   −0:40", TrayText.StripCountdown("80%   2:00", late.Countdown));
+        Assert.Equal("0:40", late.Countdown!.Text);
+        Assert.Equal("Outage planned until 13:30 (0:40)", OutageText.TooltipLine(late.Countdown));
+        Assert.Equal("Outage ends 13:30 (1:30)", OutageText.TooltipLine(now.Countdown));
+        Assert.Equal("80%   2:00   0:40", TrayText.StripCountdown("80%   2:00", late.Countdown));
 
         // No reading: the schedule alone, no countdown.
         var none = Info(At(12), null, null);

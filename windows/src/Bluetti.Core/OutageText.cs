@@ -99,7 +99,7 @@ public static class OutageText
         return Make(text, battery + verdict, f.Verdict, countdown);
     }
 
-    /// <summary>The tooltip line: "Outage ends 14:00 (+1:20)", "Outage planned until 14:00 (−0:15)".</summary>
+    /// <summary>The tooltip line: "Outage ends 14:00 (1:20)", "Outage planned until 14:00 (0:15)".</summary>
     public static string? TooltipLine(OutageCountdown? c) => c is null ? null
         : c.Early ? $"Grid back early, outage planned until {Outages.Clock(c.Target)} ({c.Text})"
         : c.Overdue ? $"Outage planned until {Outages.Clock(c.Target)} ({c.Text})"

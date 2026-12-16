@@ -79,14 +79,15 @@ public sealed record OutageCountdown(OffPeriod Period, DateTimeOffset Target, Ti
     /// <summary>The grid came back before the planned end: shown in green.</summary>
     public bool Early => GridOn && !Overdue;
 
-    /// <summary>Whole minutes, rounded up either way: "+1:20" until the end, "−0:15" after it.</summary>
+    /// <summary>Whole minutes, rounded up either way, with no sign: "1:20" until the end, "0:15" after it
+    /// (green or red says which).</summary>
     public string Text
     {
         get
         {
             var minutes = (int)Math.Ceiling(Math.Abs(Left.TotalMinutes));
             if (Overdue) minutes = Math.Max(1, minutes);
-            return (Overdue ? "−" : "+") + Format.Clock(minutes);
+            return Format.Clock(minutes);
         }
     }
 }
