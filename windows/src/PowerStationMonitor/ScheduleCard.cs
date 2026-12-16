@@ -337,7 +337,7 @@ sealed class ScheduleCard
             OutageCard.Summary(slots, _tomorrow));
         // Hovering the ring shows the exact times of the stretch under the mouse.
         if (slots is not null)
-            Hover(ring, arcs, (_tomorrow ? "ring tomorrow" : "ring today") + (mini ? " mini" : ""), slots, p =>
+            Hover(ring, arcs.ToArray(), (_tomorrow ? "ring tomorrow" : "ring today") + (mini ? " mini" : ""), slots, p =>
             {
                 var degrees = (Math.Atan2(p.Y - c, p.X - c) * 180 / Math.PI + 90 + 360) % 360;
                 return (int)(degrees / 7.5);
@@ -412,7 +412,7 @@ sealed class ScheduleCard
     /// A label like a tooltip with the exact times of the stretch under the mouse, drawn
     /// in the card itself: it shows whether or not the window has the focus.
     /// </summary>
-    void Hover(Panel host, IEnumerable<UIElement> targets, string key, Slot[] slots, Func<Point, int?> slotAt)
+    void Hover(Panel host, UIElement[] targets, string key, Slot[] slots, Func<Point, int?> slotAt)
     {
         var text = new TextBlock { FontSize = 12, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
         var label = new Border
