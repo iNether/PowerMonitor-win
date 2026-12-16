@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Ported from Tests/BluettiCoreTests/OutageTests.swift on the ukraine branch, plus the countdown.
+using Bluetti.Core;
+using Xunit;
+
+namespace Bluetti.Core.Tests;
+
+public class OutageTests
+{
+    /// <summary>A row the way poe.pl.ua writes it; <paramref name="pattern"/> has one character per half hour.</summary>
+    static string Row(string queue, string pattern)
+    {
+        var cells = pattern.Select(ch =>
+        {
+            var s = ch == 'X' ? "gpv-s2" : ch == '~' ? "gpv-s3" : "gpv-s1";
+            return $"<td class=\"gpv-c {s} gpv-h gpv-past\" title=\"{queue}\"></td>";
+        });
+        return $"<tr class=\"gpv-first\"><td class=\"gpv-q\" title=\"Черга\">{queue}</td>{string.Concat(cells)}</tr>";
+    }
+
+    static string Page(params string[] rows) => $"""
+        <div class="gpvinfodetail">У зв'язку зі складною ситуацією…</div>
+        <table class="gpv-table"><thead><tr><th class="gpv-q" rowspan="2">Черга</th></tr></thead>
+        <tbody>{string.Join("\n", rows)}</tbody></table>
+        <table class="gpv-vtable"><tr><td class="gpv-q">1.1</td></tr></table>
+        """;
+
+    // 05.12.2026, sub-queue 6.2 as published: off 05:00–06:30, 10:30–13:30, 16:30–19:30, 22:30–24:00.
+    const string Q62 = "..........XXX~......." + "XXXXXX~.....XXXXXX~.....XXX";
+
+    static DateTimeOffset At(int h, int m = 0, int day = 5) => Outages.KyivDay(2026, 12, day).AddHours(h).AddMinutes(m);
+
+    static Slot[] Slots(string pattern) =>
+        pattern.Select(c => c == 'X' ? Slot.Off : c == '~' ? Slot.Maybe : Slot.On).ToArray();
+
+    [Fact]
+    public void ParsesThePoltavaTable()
+    {
+        Assert.Equal(48, Q62.Length);
+        var q = Outages.ParsePoltavaSchedule(Page(Row("6.1", new string('.', 48)), Row("6.2", Q62)));
+        Assert.NotNull(q);
+        Assert.Equal(["6.1", "6.2"], q.Keys.Order());
+        Assert.Equal(Slot.Off, q["6.2"][10]);
+        Assert.Equal(Slot.Maybe, q["6.2"][13]);
+        Assert.Equal(Slot.On, q["6.2"][14]);
+
+        Assert.Null(Outages.ParsePoltavaSchedule(""));
+        Assert.Empty(Outages.ParsePoltavaSchedule("<div>На 5 липня 2026 року застосування графіка … не прогнозується.</div>")!);
+        Assert.Null(Outages.ParsePoltavaSchedule(Page(Row("6.2", "XX")))); // a row without 48 slots is not trusted
+        Assert.Equal("05-12-2026", Outages.PoltavaDateString(At(0)));
+    }
+
+    [Fact]
+    public void KyivDaysAndClock()
+    {
+        Assert.Equal(TimeSpan.FromHours(2), At(0).Offset);
+        Assert.Equal(At(0), Outages.KyivDay(At(23, 59)));
+        Assert.Equal(At(0, day: 6), Outages.NextDay(At(0)));
+        Assert.Equal("16:30", Outages.Clock(At(16, 30).ToUniversalTime()));
+        // Summer time: 30 March 2026 starts at 00:00 +03:00.
+        Assert.Equal(TimeSpan.FromHours(3), Outages.KyivDay(2026, 3, 30).Offset);
+    }
+
+    [Fact]
+    public void Periods()
+    {
+        var today = new DaySchedule(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Outages.ParsePoltavaSchedule(Page(Row("6.2", Q62)))!["6.2"] });
+        var tomorrow = new DaySchedule(At(0, day: 6), new Dictionary<string, Slot[]> { ["6.2"] = Slots("XX~" + new string('.', 45)) });
+        var p = Outages.OffPeriods([tomorrow, today], "6.2");
+        Assert.Equal(4, p.Count);
+        Assert.Equal(new OffPeriod(At(5), At(6, 30), At(7)), p[0]);
+        Assert.Equal(new OffPeriod(At(10, 30), At(13, 30), At(14)), p[1]);
+        // 22:30 today runs on into tomorrow
+        Assert.Equal(new OffPeriod(At(22, 30), At(1, day: 6), At(1, 30, day: 6)), p[3]);
+
+        // With the grid on: 13:34 is past the 10:30–13:30 outage (its switching half
+        // hour runs to 14:00), so the next one is 16:30.
+        Assert.Equal(At(16, 30), Outages.NextOffPeriod(p, At(13, 34))?.Start);
+        Assert.Equal(At(10, 30), Outages.NextOffPeriod(p, At(10, 45))?.Start); // may still go off
+        Assert.Equal(At(16, 30), Outages.NextOffPeriod(p, At(11, 30))?.Start); // skipped by the operator
+
+        // a day with no outages planned
+        Assert.Empty(Outages.OffPeriods([new DaySchedule(At(0), new Dictionary<string, Slot[]>())], "6.2"));
+        // a day without this queue breaks the run
+        Assert.Equal(At(0, day: 6), Outages.OffPeriods([today, new DaySchedule(At(0, day: 6),
+            new Dictionary<string, Slot[]> { ["1.1"] = [] })], "6.2").Last().End);
+    }
+
+    [Fact]
+    public void Forecast()
+    {
+        var p = new OffPeriod(At(10, 30), At(13, 30), At(14));
+        OutageForecast? F(DateTimeOffset now, bool off, double soc, double output, double input) =>
+            Outages.Forecast([p], now, off, soc, 2048, output, input);
+        // Grid off at 13:00, an hour to go: 50 % of 2048 Wh at 400 W lasts 2 h 34 min.
+        Assert.Equal(OutageVerdict.Enough, F(At(13), true, 50, 400, 0)?.Verdict);
+        Assert.Equal(154, F(At(13), true, 50, 400, 0)?.Runtime);
+        Assert.Equal(OutagePhase.Now, F(At(13), true, 50, 400, 0)?.Phase);
+        // 10 % at 400 W: 31 min, the grid may be back at 13:30 but should be by 14:00.
+        Assert.Equal(OutageVerdict.Tight, F(At(13), true, 10, 400, 0)?.Verdict);
+        // 5 %: 15 min, before the outage ends.
+        Assert.Equal(OutageVerdict.Short, F(At(13), true, 5, 400, 0)?.Verdict);
+        // Solar covers the load.
+        Assert.Equal(OutageVerdict.Enough, F(At(13), true, 5, 300, 400)?.Verdict);
+        // Off outside the schedule: nobody knows when it is back.
+        Assert.Equal(OutagePhase.Unscheduled, F(At(15), true, 80, 400, 0)?.Phase);
+        Assert.Equal(OutageVerdict.Tight, F(At(15), true, 80, 400, 0)?.Verdict);
+
+        // Grid on at 09:00, next outage 10:30–14:00 (3.5 h): 40 % at 300 W lasts 2 h 44 min…
+        Assert.Equal(OutageVerdict.Short, F(At(9), false, 40, 300, 300)?.Verdict);
+        // …unless the grid charges it for 1.5 h at 1000 W first.
+        Assert.Equal(OutageVerdict.Enough, F(At(9), false, 40, 300, 1300)?.Verdict);
+        Assert.Equal(OutagePhase.Next, F(At(9), false, 40, 300, 300)?.Phase);
+        // Nothing scheduled after it.
+        Assert.Null(F(At(15), false, 40, 300, 300));
+    }
+
+    [Fact]
+    public void CountdownRunsToThePlannedEndThenPastIt()
+    {
+        OffPeriod[] p = [new(At(10, 30), At(13, 30), At(14)), new(At(16, 30), At(19, 30), At(20))];
+
+        // Grid on: nothing to count.
+        Assert.Null(Outages.Countdown(p, At(12), null));
+        // Off since 10:32: 1 h 30 min to the planned end at 13:30, in green.
+        var c = Outages.Countdown(p, At(12), At(10, 32));
+        Assert.NotNull(c);
+        Assert.Equal(At(13, 30), c.Target);
+        Assert.False(c.Overdue);
+        Assert.Equal("+1:30", c.Text);
+        // 20 seconds left still shows a minute.
+        Assert.Equal("+0:01", Outages.Countdown(p, At(13, 29).AddSeconds(40), At(10, 32))!.Text);
+        // Past the end, still off: red, counting up.
+        var late = Outages.Countdown(p, At(13, 45), At(10, 32));
+        Assert.True(late!.Overdue);
+        Assert.Equal("−0:15", late.Text);
+        Assert.Equal("−2:00", Outages.Countdown(p, At(15, 30), At(10, 32))!.Text);
+        // The next outage takes over once it starts (15 minutes early allowed).
+        Assert.Equal(At(19, 30), Outages.Countdown(p, At(16, 20), At(10, 32))!.Target);
+        // Off only since 15:00, after the planned end: not this outage.
+        Assert.Null(Outages.Countdown(p, At(15, 30), At(15)));
+        // Off before the first outage of the schedule: nothing to count to.
+        Assert.Null(Outages.Countdown(p, At(9), At(8)));
+        // A period that is only "maybe" counts to the end of the maybe.
+        Assert.Equal(At(9), Outages.Countdown([new OffPeriod(At(8, 30), At(8, 30), At(9))], At(8, 40), At(8, 35))!.Target);
+    }
+
+    static Reading R(double? volts, double? acIn) => new()
+    {
+        Model = "AC500", Soc = 60, AcIn = acIn, AcOut = 300, DcIn = 0, DcOut = 0, GridVoltage = volts, Updated = At(12),
+    };
+
+    [Fact]
+    public void GridOffFromVoltageOrFromNoInput()
+    {
+        OffPeriod[] p = [new(At(10, 30), At(13, 30), At(14))];
+        // Over Bluetooth the voltage decides.
+        Assert.True(Outages.GridOff(R(0, 0), p, At(16), false));
+        Assert.False(Outages.GridOff(R(229, 0), p, At(12), false));
+        // Over Wi-Fi (no voltage): no input counts only in the scheduled window...
+        Assert.True(Outages.GridOff(R(null, 0), p, At(12), false));
+        Assert.False(Outages.GridOff(R(null, 0), p, At(16), false));
+        // ...or while an outage seen earlier goes on: the station isn't charging yet.
+        Assert.True(Outages.GridOff(R(null, 0), p, At(16), true));
+        Assert.False(Outages.GridOff(R(null, 900), p, At(16), true));
+
+        var watch = new GridWatch();
+        watch.Update(R(0, 0), p);
+        Assert.Equal(At(12), watch.OffSince);
+        watch.Update(R(0, 0) with { Updated = At(12, 5) }, p);
+        Assert.Equal(At(12), watch.OffSince); // keeps the first
+        watch.Update(R(230, 900) with { Updated = At(14, 5) }, p);
+        Assert.Null(watch.OffSince);
+    }
+
+    [Fact]
+    public void Texts()
+    {
+        var days = new List<DaySchedule>
+        {
+            new(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Slots(Q62) }),
+        };
+        var periods = Outages.OffPeriods(days, "6.2");
+        OutageInfo Info(DateTimeOffset now, Reading? r, DateTimeOffset? offSince) =>
+            OutageText.Info(new OutageInput("6.2", days, periods, null, null, r, offSince, now));
+
+        var on = R(229, 600);
+        var next = Info(At(9), on, null);
+        Assert.Equal("Queue 6.2", next.Title);
+        Assert.Equal("Next outage 10:30–14:00", next.Text);
+        Assert.Null(next.Countdown);
+        Assert.StartsWith("From ", next.Detail);
+
+        var off = R(0, 0);
+        var now = Info(At(12), off, At(10, 31));
+        Assert.Equal("Grid off until 13:30–14:00", now.Text);
+        Assert.Equal("+1:30", now.Countdown!.Text);
+        Assert.StartsWith("Battery until ~", now.Detail);
+
+        var late = Info(At(14, 10), off, At(10, 31));
+        Assert.Equal("Grid still off, planned until 13:30", late.Text);
+        Assert.Equal("−0:40", late.Countdown!.Text);
+        Assert.Equal("Outage planned until 13:30 (−0:40)", OutageText.TooltipLine(late.Countdown));
+        Assert.Equal("Outage ends 13:30 (+1:30)", OutageText.TooltipLine(now.Countdown));
+        Assert.Equal("−300 W  −0:40", TrayText.StripOutage(off, late.Countdown));
+
+        // No reading: the schedule alone, no countdown.
+        var none = Info(At(12), null, null);
+        Assert.Equal("No data from the station", none.Detail);
+        Assert.Null(none.Countdown);
+        Assert.Equal(48, none.Today!.Length);
+        Assert.Null(none.Tomorrow);
+
+        Assert.Equal("Loading the schedule...",
+            OutageText.Info(new OutageInput("6.2", [], [], null, null, on, null, At(9))).Text);
+        Assert.Equal("Updated 12:05 · tomorrow is not published yet", OutageText.Status(days, At(12, 5), null, At(12, 6)));
+        Assert.Equal("Could not load: offline", OutageText.Status([], null, "offline", At(12)));
+    }
+
+    [Fact]
+    public void ScheduleKeepsYesterdayOnAndSavesToJson()
+    {
+        DaySchedule Day(int d, string pattern) => new(At(0, day: d), new Dictionary<string, Slot[]> { ["1.1"] = Slots(pattern) });
+        var saved = new[] { Day(3, new string('X', 48)), Day(4, new string('.', 48)), Day(5, new string('.', 48)) };
+        var fetched = new[] { Day(5, "XX" + new string('.', 46)), Day(6, new string('~', 48)) };
+        var merged = OutageSchedule.Merge(saved, fetched, At(12));
+        Assert.Equal([At(0, day: 4), At(0, day: 5), At(0, day: 6)], merged.Select(d => d.Day));
+        Assert.Equal(Slot.Off, merged[1].Queues["1.1"][0]); // the new copy of today
+
+        var back = OutageSchedule.FromJson(OutageSchedule.ToJson(merged));
+        Assert.Equal(merged, back);
+        Assert.Empty(OutageSchedule.FromJson("not json"));
+        Assert.Equal(Outages.Queues, OutageSchedule.QueuesIn([]));
+        Assert.Equal(["1.1"], OutageSchedule.QueuesIn(merged));
+    }
+}

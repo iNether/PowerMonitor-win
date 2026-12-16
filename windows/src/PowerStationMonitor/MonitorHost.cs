@@ -14,6 +14,7 @@ sealed class MonitorHost : IAsyncDisposable
 {
     readonly DispatcherQueue _ui;
     readonly History _history;
+    readonly GridWatch _grid = new();
     AppSettings _settings;
     StationMonitor? _monitor;
     DateTimeOffset _savedAt = DateTimeOffset.Now;
@@ -23,7 +24,13 @@ sealed class MonitorHost : IAsyncDisposable
         _ui = ui;
         _settings = AppSettings.Load();
         _history = History.Load(Files.HistoryPath, DateTimeOffset.Now);
+        Outages = new OutageService(ui);
+        Outages.Changed += () => Changed?.Invoke();
+        Outages.Apply(_settings);
     }
+
+    /// <summary>The planned outage schedule (Ukrainian build).</summary>
+    public OutageService Outages { get; }
 
     /// <summary>Something shown changed: a reading, a connection or an error. Raised on the UI thread.</summary>
     public event Action? Changed;
@@ -80,6 +87,7 @@ sealed class MonitorHost : IAsyncDisposable
         });
         _monitor.Connected += station =>
         {
+            if (Station is { } old && (old.Model, old.Serial) != (station.Model, station.Serial)) _ui.TryEnqueue(_grid.Reset);
             Station = station;
             Connected = true;
             _history.SetDevice($"{station.Model}/{station.Serial}");
@@ -92,6 +100,8 @@ sealed class MonitorHost : IAsyncDisposable
             LastReading = r.Updated;
             ConnectingSince = null;
             _history.Add(r);
+            // On the UI thread, where the outage texts read it.
+            _ui.TryEnqueue(() => _grid.Update(r, Outages.Periods));
             if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(5))
             {
                 _savedAt = DateTimeOffset.Now;
@@ -133,6 +143,7 @@ sealed class MonitorHost : IAsyncDisposable
         Problem = null;
         Connected = false;
         LastReading = null;
+        Outages.Apply(settings);
         Start();
         SettingsApplied?.Invoke();
     }
@@ -146,8 +157,40 @@ sealed class MonitorHost : IAsyncDisposable
         await m.DisposeAsync();
     }
 
-    /// <summary>Reads now instead of waiting for the next poll.</summary>
-    public void Refresh() => _monitor?.Refresh();
+    /// <summary>Reads now instead of waiting for the next poll, and downloads the outage schedule again.</summary>
+    public void Refresh()
+    {
+        _monitor?.Refresh();
+        Outages.Refresh();
+    }
+
+    /// <summary>
+    /// The latest reading, if it's recent enough to go by: the grid may have come back
+    /// since an older one.
+    /// </summary>
+    public Reading? Fresh
+    {
+        get
+        {
+            if (!Connected || Latest is not { } r) return null;
+            var limit = TimeSpan.FromSeconds(Math.Max(120, 4 * _settings.Interval));
+            return DateTimeOffset.Now - r.Updated < limit ? r : null;
+        }
+    }
+
+    /// <summary>What the outage texts need; null while the schedule is off in Settings.</summary>
+    public OutageInput? OutageNow()
+    {
+        if (!Outages.On) return null;
+        var now = DateTimeOffset.Now;
+        var fresh = Fresh;
+        return new OutageInput(Outages.Queue, Outages.Days, Outages.Periods, Outages.Error, Outages.Emergency, fresh,
+            fresh is null ? null : _grid.OffSince, now,
+            // The load changes a lot (a kettle, a fridge starting). During an outage the
+            // last 10 minutes show what is running now; hours ahead of one, the last hour
+            // says more than a recent spike.
+            off => _history.AverageOutput(now.AddMinutes(off ? -10 : -60).ToUnixTimeMilliseconds() / 1000.0));
+    }
 
     /// <summary>After sleep: the Bluetooth link and the TCP socket are both dead.</summary>
     public void Reconnect()
@@ -168,6 +211,7 @@ sealed class MonitorHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopMonitorAsync();
+        Outages.Dispose();
         TrySave(() => _history.Save(Files.HistoryPath));
     }
 }

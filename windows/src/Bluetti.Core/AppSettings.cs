@@ -45,6 +45,13 @@ public sealed record AppSettings
     /// </summary>
     public Dictionary<string, int> Packs { get; set; } = [];
 
+    /// <summary>Ukrainian build: follow the planned outage schedule of a region's sub-queue.</summary>
+    public bool OutagesOn { get; set; }
+    /// <summary>The region, an <see cref="OutageSources.Regions"/> id.</summary>
+    public string OutageRegion { get; set; } = OutageSources.DefaultRegion;
+    /// <summary>The sub-queue, "1.1" to "6.2" (some operators have more).</summary>
+    public string OutageQueue { get; set; } = "1.1";
+
     public int? PacksFor(string? serial) =>
         serial is not null && Packs.TryGetValue(serial, out var n) && n is >= 1 and <= 6 ? n : null;
 
@@ -59,7 +66,10 @@ public sealed record AppSettings
         {
             var s = JsonSerializer.Deserialize(json, CoreJson.Default.AppSettings);
             // A missing, null or nonsensical range goes back to the defaults.
-            return s is not null && (s.GridRange is null || s.GridRange.Check() is not null) ? s with { GridRange = new() } : s;
+            if (s is not null && (s.GridRange is null || s.GridRange.Check() is not null)) s = s with { GridRange = new() };
+            if (s is not null && OutageSources.Region(s.OutageRegion) is null) s = s with { OutageRegion = OutageSources.DefaultRegion };
+            if (s is not null && string.IsNullOrWhiteSpace(s.OutageQueue)) s = s with { OutageQueue = "1.1" };
+            return s;
         }
         catch (JsonException)
         {

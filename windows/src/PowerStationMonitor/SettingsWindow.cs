@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Settings: how to reach the station (Bluetooth from a scan, or Wi-Fi by
 // address with a Test button), how often to read, whether to stay connected,
-// the battery pack count, and start with Windows. Saving restarts the monitor.
+// the battery pack count, start with Windows, and (Ukrainian build) the planned
+// outage schedule's region and queue. Saving restarts the monitor.
 // Nothing here writes to the station. Built in code, no XAML.
 
 using Bluetti.Ble;
@@ -54,6 +55,13 @@ sealed class SettingsWindow : Window
     readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _gridWifiNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly ToggleSwitch _outagesOn = new() { Header = "Follow the planned outage schedule" };
+    readonly ComboBox _region = new() { Header = "Region", Width = 300 };
+    readonly ComboBox _queue = new() { Header = "Queue", Width = 140, IsEditable = true };
+    readonly HyperlinkButton _lookup = new() { Content = "Find your queue on the operator's site", Padding = new Thickness(0) };
+    readonly TextBlock _outageNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _outageCredit = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly StackPanel _outagePanel = new() { Spacing = 8 };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
 
     AppSettings _draft;
@@ -69,7 +77,8 @@ sealed class SettingsWindow : Window
         SystemBackdrop = new MicaBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote }) t.Foreground = secondary;
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _outageCredit })
+            t.Foreground = secondary;
         _error.Foreground = Brush("SystemFillColorCriticalBrush");
 
         _connection.Header = "Connect over";
@@ -91,6 +100,21 @@ sealed class SettingsWindow : Window
             "The defaults are for 230 V grids: red outside 176-253 V, the AC input range in Bluetti's AC500 manual, " +
             "and yellow below 207 V, the lower limit of the European standard EN 50160 (230 V ± 10 %).";
         _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
+
+        // Planned outages (Ukrainian build)
+        foreach (var r in OutageSources.Regions) _region.Items.Add(r.Name);
+        _region.SelectionChanged += (_, _) => ShowRegion();
+        _outagesOn.Toggled += (_, _) => _outagePanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _outageNote.Text = "The window shows today's and tomorrow's outages for your queue and whether the battery lasts. " +
+            "During an outage the time to its planned end shows in the window, the tooltip and the taskbar text: green (+1:20) " +
+            "until then, red (−0:15) once it has passed and the grid is still off. Over Wi-Fi the AC300 and AC500 don't send " +
+            "the grid voltage, so no power coming in from the grid counts as the grid being off.";
+        var regionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        regionRow.Children.Add(_region);
+        regionRow.Children.Add(_queue);
+        _outagePanel.Children.Add(regionRow);
+        _outagePanel.Children.Add(_lookup);
+        _outagePanel.Children.Add(_outageCredit);
 
         // Bluetooth
         _found.ItemsSource = new List<string>();
@@ -167,6 +191,10 @@ sealed class SettingsWindow : Window
         root.Children.Add(_limits);
         root.Children.Add(_gridDefaults);
         root.Children.Add(_gridNote);
+        root.Children.Add(Section("Planned outages"));
+        root.Children.Add(_outagesOn);
+        root.Children.Add(_outagePanel);
+        root.Children.Add(_outageNote);
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
         shadow.Receivers.Add(scroll);
@@ -209,6 +237,12 @@ sealed class SettingsWindow : Window
         _strip.SelectedIndex = (int)_draft.TaskbarText;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
         ShowRange(_draft.GridRange);
+        _outagesOn.IsOn = _draft.OutagesOn;
+        _outagePanel.Visibility = _draft.OutagesOn ? Visibility.Visible : Visibility.Collapsed;
+        var region = OutageSources.Regions.ToList().FindIndex(r => r.Id == _draft.OutageRegion);
+        _region.SelectedIndex = region >= 0 ? region : OutageSources.Regions.ToList().FindIndex(r => r.Id == OutageSources.DefaultRegion);
+        ShowRegion();
+        _queue.Text = _draft.OutageQueue;
 
         var serial = _host.Station?.Serial;
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
@@ -229,6 +263,22 @@ sealed class SettingsWindow : Window
     }
 
     void ShowRange(GridRange r) => _limits.Range = r;
+
+    OutageRegion? ChosenRegion =>
+        _region.SelectedIndex >= 0 && _region.SelectedIndex < OutageSources.Regions.Count ? OutageSources.Regions[_region.SelectedIndex] : null;
+
+    /// <summary>The queues of the chosen region (those of the downloaded schedule if it's the current one), its site and its credit.</summary>
+    void ShowRegion()
+    {
+        if (ChosenRegion is not { } r) return;
+        var typed = _queue.Text;
+        _queue.Items.Clear();
+        foreach (var q in r.Id == _host.Outages.Region.Id ? _host.Outages.Queues : Outages.Queues) _queue.Items.Add(q);
+        _queue.Text = typed;
+        _lookup.NavigateUri = r.LookupPage;
+        ToolTipService.SetToolTip(_lookup, $"{r.OperatorName}: {r.LookupPage.Host}");
+        _outageCredit.Text = r.Attribution?.Text ?? $"Schedule data: {r.OperatorName}";
+    }
 
     void ShowConnection()
     {
@@ -354,8 +404,17 @@ sealed class SettingsWindow : Window
             _error.Text = wrong;
             return;
         }
+        var queue = (_queue.SelectedItem as string ?? _queue.Text ?? "").Trim();
+        if (_outagesOn.IsOn && !System.Text.RegularExpressions.Regex.IsMatch(queue, @"^\d{1,2}\.\d$"))
+        {
+            _error.Text = "Type the queue as on the operator's site, like 4.2.";
+            return;
+        }
         var s = _draft with
         {
+            OutagesOn = _outagesOn.IsOn,
+            OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
+            OutageQueue = queue.Length == 0 ? _draft.OutageQueue : queue,
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             GridRange = range,
             Connection = wifi ? Connection.Wifi : Connection.Bluetooth,

@@ -80,6 +80,12 @@ sealed partial class App : Application, IXamlMetadataProvider
                 ui.TryEnqueue(() => _host.Reconnect());
         };
 
+        // The outage countdown moves on, and a reading goes stale, between readings.
+        var tick = ui.CreateTimer();
+        tick.Interval = TimeSpan.FromSeconds(30);
+        tick.Tick += (_, _) => UpdateTray();
+        tick.Start();
+
         UpdateTray();
         _host.Start();
     }
@@ -90,12 +96,25 @@ sealed partial class App : Application, IXamlMetadataProvider
         var state = TrayText.Icon(_host.Latest, _host.Connected);
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
         var name = _host.Station is { } s ? s.Name ?? s.Model : null;
-        _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
+        // During a planned outage: the countdown to its planned end, green before it, red after.
+        var countdown = _host.OutageNow() is { } outage ? OutageText.Countdown(outage) : null;
+        _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, OutageText.TooltipLine(countdown)));
         var settings = _host.Settings;
+        var top = TrayText.Strip(_host.Latest, _host.Estimate);
+        if (countdown is not null)
+        {
+            _strip?.Update(settings.TaskbarText, top, TrayText.StripOutage(_host.Latest, countdown), countdown.Text,
+                countdown.Overdue ? StripTone.Critical : StripTone.Success, IconArt.LightTaskbar());
+            return;
+        }
         var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
         var level = _host.Latest?.GridVoltage is { } v ? settings.GridRange.Level(v) : VoltageLevel.Normal;
-        _strip?.Update(settings.TaskbarText, TrayText.Strip(_host.Latest, _host.Estimate),
-            TrayText.StripPower(_host.Latest, grid), grid, level, IconArt.LightTaskbar());
+        _strip?.Update(settings.TaskbarText, top, TrayText.StripPower(_host.Latest, grid), grid, level switch
+        {
+            VoltageLevel.Warning => StripTone.Caution,
+            VoltageLevel.Danger => StripTone.Critical,
+            _ => StripTone.Normal,
+        }, IconArt.LightTaskbar());
     }
 
     void ShowMenu(Native.POINT at)

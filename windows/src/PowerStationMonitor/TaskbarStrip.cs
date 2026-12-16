@@ -21,6 +21,9 @@ using static PowerStationMonitor.Native;
 
 namespace PowerStationMonitor;
 
+/// <summary>The colour of the end of the strip's second line: the grid voltage, or the outage countdown.</summary>
+enum StripTone { Normal, Success, Caution, Critical }
+
 sealed class TaskbarStrip : IDisposable
 {
     const string ClassName = "PowerStationMonitorStrip";
@@ -32,8 +35,8 @@ sealed class TaskbarStrip : IDisposable
     IntPtr _hwnd;
     IntPtr _taskbar;
     TaskbarText _place = TaskbarText.Off;
-    string _top = "", _bottom = "", _grid = "";
-    VoltageLevel _gridLevel;
+    string _top = "", _bottom = "", _tail = "";
+    StripTone _tone;
     bool _light;
     ID2D1Factory? _d2d;
     IDWriteFactory? _dwrite;
@@ -84,17 +87,17 @@ sealed class TaskbarStrip : IDisposable
     }
 
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
-    /// <param name="grid">The grid voltage at the end of <paramref name="bottom"/>, drawn in its level's colour; null for none.</param>
-    public void Update(TaskbarText place, string top, string bottom, string? grid, VoltageLevel gridLevel, bool lightTaskbar)
+    /// <param name="tail">The end of <paramref name="bottom"/> (the grid voltage, or the outage countdown), drawn in <paramref name="tone"/>; null for none.</param>
+    public void Update(TaskbarText place, string top, string bottom, string? tail, StripTone tone, bool lightTaskbar)
     {
-        grid ??= "";
-        var changed = top != _top || bottom != _bottom || grid != _grid || gridLevel != _gridLevel || lightTaskbar != _light
+        tail ??= "";
+        var changed = top != _top || bottom != _bottom || tail != _tail || tone != _tone || lightTaskbar != _light
             || place != _place;
         _place = place;
         _top = top;
         _bottom = bottom;
-        _grid = grid;
-        _gridLevel = gridLevel;
+        _tail = tail;
+        _tone = tone;
         _light = lightTaskbar;
         if (place == TaskbarText.Off)
         {
@@ -180,7 +183,7 @@ sealed class TaskbarStrip : IDisposable
         return DWriteFactory.CreateTextLayout(Text(), format, width, height);
     }
 
-    /// <summary>Both lines. The grid voltage, if any, ends the second (TrayText.StripPower puts it there).</summary>
+    /// <summary>Both lines. The grid voltage or the countdown, if any, ends the second (TrayText puts it there).</summary>
     string Text()
     {
         return _bottom.Length > 0 ? _top + "\n" + _bottom : _top;
@@ -221,23 +224,25 @@ sealed class TaskbarStrip : IDisposable
             using var layout = MakeLayout(scale, Math.Max(1, width - 2 * pad), height);
             // TextFillColorPrimary: white on a dark taskbar, black at 89.6% on a light one.
             using var brush = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.896f) : new Color4(1, 1, 1, 1));
-            ID2D1SolidColorBrush? gridBrush = null;
-            if (_grid.Length > 0 && _gridLevel != VoltageLevel.Normal && Text().EndsWith(_grid, StringComparison.Ordinal))
+            ID2D1SolidColorBrush? tailBrush = null;
+            if (_tail.Length > 0 && _tone != StripTone.Normal && Text().EndsWith(_tail, StringComparison.Ordinal))
             {
-                // The Fluent caution and critical colours for the taskbar's theme.
-                var color = (_gridLevel, _light) switch
+                // The Fluent success, caution and critical colours for the taskbar's theme.
+                var color = (_tone, _light) switch
                 {
-                    (VoltageLevel.Warning, false) => new Color4(0xFC / 255f, 0xE1 / 255f, 0, 1),
-                    (VoltageLevel.Warning, true) => new Color4(0x9D / 255f, 0x5D / 255f, 0, 1),
+                    (StripTone.Success, false) => new Color4(0x6C / 255f, 0xCB / 255f, 0x5F / 255f, 1),
+                    (StripTone.Success, true) => new Color4(0x0F / 255f, 0x7B / 255f, 0x0F / 255f, 1),
+                    (StripTone.Caution, false) => new Color4(0xFC / 255f, 0xE1 / 255f, 0, 1),
+                    (StripTone.Caution, true) => new Color4(0x9D / 255f, 0x5D / 255f, 0, 1),
                     (_, false) => new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1),
                     (_, true) => new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1),
                 };
-                gridBrush = target.CreateSolidColorBrush(color);
-                // The voltage is at the end of the text.
-                var length = (uint)_grid.Length;
-                layout.SetDrawingEffect(gridBrush, new TextRange((uint)Text().Length - length, length));
+                tailBrush = target.CreateSolidColorBrush(color);
+                // The coloured part is at the end of the text.
+                var length = (uint)_tail.Length;
+                layout.SetDrawingEffect(tailBrush, new TextRange((uint)Text().Length - length, length));
             }
-            using var gridBrushOwner = gridBrush;
+            using var tailBrushOwner = tailBrush;
             target.BeginDraw();
             // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
             target.Clear(new Color4(0, 0, 0, 1 / 255f));

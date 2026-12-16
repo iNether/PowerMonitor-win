@@ -67,6 +67,13 @@ public static class TrayText
         : $"+{Format.Power(r.TotalIn)}  {grid}";
 
     /// <summary>
+    /// The strip's second line during a planned outage: power out and the countdown to
+    /// the planned end, "−317 W  +1:20", the countdown last.
+    /// </summary>
+    public static string StripOutage(Reading? r, OutageCountdown c) =>
+        r is null ? c.Text : $"−{Format.Power(r.TotalOut)}  {c.Text}";
+
+    /// <summary>
     /// The grid voltage for the strip, "229 V", while the station charges from the grid
     /// (AC input above the idle threshold); null otherwise or when it isn't known.
     /// </summary>
@@ -77,7 +84,7 @@ public static class TrayText
     /// The tooltip, three short lines: station and battery, power in and out,
     /// and the estimate or what's wrong. Kept under Windows' 127-character limit.
     /// </summary>
-    public static string Tooltip(Reading? r, Eta? eta, string? problem, string? stationName = null)
+    public static string Tooltip(Reading? r, Eta? eta, string? problem, string? stationName = null, string? outage = null)
     {
         var lines = new List<string>();
         var name = stationName ?? r?.Model ?? "Power station";
@@ -90,6 +97,8 @@ public static class TrayText
             lines.Add(char.ToUpperInvariant(e[0]) + e[1..]);
         else if (r is null)
             lines.Add("Connecting...");
+        if (outage is not null && problem is null)
+            lines.Add(outage);
         var text = string.Join("\n", lines);
         return text.Length <= TooltipMax ? text : text[..(TooltipMax - 1)] + "…";
     }

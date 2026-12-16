@@ -108,8 +108,36 @@ and leaves the old folder in place:
   number, so `watch` over Wi-Fi (which cannot count packs) uses it too.
 - `history.json`: the last hour of readings and 24 hours of one-minute
   averages, for the tray app's chart.
+- `schedule-<region>.json` (Ukrainian build): the planned outage schedule
+  downloaded last, today and tomorrow, so it stays known while an outage takes
+  the internet down too.
 
 Delete the folder to start over.
+
+## Planned outages (Ukrainian build)
+
+This branch, like upstream's `ukraine` branch, adds the hourly outage schedules
+(ГПВ) of Ukraine's grid operators. In Settings, under Planned outages, turn on
+the schedule and pick the region and queue; the operator's site, linked there,
+says which queue an address is in (looking it up by address in the app isn't
+ported yet). The app downloads today and tomorrow every 15 minutes from the same
+sources as the Mac app (YASNO, Poltavaoblenergo, Mykolaivoblenergo, and the
+OE_OUTAGE_DATA and outage-data-ua mirrors for the other regions).
+
+The window shows the queue's outages for today and tomorrow and whether the
+battery lasts through the current or next one. During an outage, the time to
+its planned end shows in the window, the tray tooltip and the taskbar text:
+green (`+1:20`) until the end, red (`−0:15`) once the end has passed and the
+grid is still off. The planned end is where the operator's table ends the
+outage; the half hour after it, while the grid is switched back, already counts
+as past it. Over Bluetooth the grid voltage says whether the grid is off. Over
+Wi-Fi the AC300 and AC500 don't send it, so no power coming in from the grid
+during the scheduled outage, and after it until power comes in again, counts as
+the grid being off.
+
+The code is in `Outages.cs`, `OutageSources.cs`, `OutageSchedule.cs` and
+`OutageText.cs` in `Bluetti.Core`, translated from `Outages.swift`,
+`OutageSources.swift` and `OutageSchedule.swift`.
 
 ## Register maps
 

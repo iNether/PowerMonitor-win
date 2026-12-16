@@ -69,6 +69,19 @@ public sealed class History
         return true;
     }
 
+    /// <summary>Average output over the readings since <paramref name="since"/> (Unix seconds); null if there are none.</summary>
+    public double? AverageOutput(double since)
+    {
+        double sum = 0;
+        var n = 0;
+        for (var i = _raw.Count - 1; i >= 0 && _raw[i].T >= since; i--)
+        {
+            sum += _raw[i].Output;
+            n++;
+        }
+        return n > 0 ? sum / n : null;
+    }
+
     public bool Add(Reading r) =>
         r.Soc is { } soc && Add(r.Updated.ToUnixTimeMilliseconds() / 1000.0, r.TotalIn, r.TotalOut, soc);
 
