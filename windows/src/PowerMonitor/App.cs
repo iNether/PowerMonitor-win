@@ -147,9 +147,6 @@ sealed partial class App : Application, IXamlMetadataProvider
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
             MenuEntry.Separator,
-            new("Start with Windows", () => Startup.Set(!Startup.IsOn), Checked: Startup.IsOn),
-            new("Open settings folder", () => OpenFolder(Files.Folder), "\uE838"),
-            MenuEntry.Separator,
             new("Quit Power Monitor", () => _ = QuitAsync(), "\uE7E8"),
         ]);
     }
@@ -165,16 +162,6 @@ sealed partial class App : Application, IXamlMetadataProvider
             _settingsWindow.ShowCentered();
         }
         else _settingsWindow.Activate();
-    }
-
-    static void OpenFolder(string path)
-    {
-        try
-        {
-            Directory.CreateDirectory(path);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
     }
 
     async Task QuitAsync()
