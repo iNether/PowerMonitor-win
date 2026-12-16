@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The window that opens from the tray icon: battery, time until empty, power in
 // and out, grid, and the outputs; in the Ukrainian build, the planned outage
-// schedule with the countdown to the end of the outage. Opens above the icon, closes when it loses
-// focus, like the Mac app's menu bar popover. Built in code, no XAML.
+// schedule with the countdown to the end of the outage. Opens above the icon, closes
+// when it loses focus, like the Mac app's menu bar popover. Detached, it is an
+// ordinary window that stays open where it was put. Built in code, no XAML.
 
 using Bluetti.Core;
 using Microsoft.UI;
@@ -17,7 +18,7 @@ namespace PowerStationMonitor;
 
 sealed class FlyoutWindow : Window
 {
-    const int WidthDip = 340, HeightDip = 400, OutageHeightDip = 250, Margin = 12;
+    const int WidthDip = 340, HeightDip = 400, OutageHeightDip = 440, Margin = 12;
 
     readonly MonitorHost _host;
     // Windows' own type ramp (Body, BodyStrong, Caption, Subtitle) and theme brushes,
@@ -41,18 +42,11 @@ sealed class FlyoutWindow : Window
         TextWrapping = TextWrapping.Wrap,
         VerticalAlignment = VerticalAlignment.Center,
     };
-    // The planned outage card (Ukrainian build).
-    readonly Border _outage = new() { Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
-    readonly TextBlock _outTitle = new() { Style = Style("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis,
-        VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock _outCountdown = new() { Style = Style("SubtitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock _outText = new() { Style = Style("BodyTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly TextBlock _outDetail = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly Grid _outToday = SlotRow(), _outTomorrow = SlotRow();
-    readonly TextBlock _outTomorrowLabel = new() { Text = "Tomorrow", Style = Style("CaptionTextBlockStyle") };
-    readonly TextBlock _outEmergency = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly TextBlock _outStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    // The planned outage card (Ukrainian build), after the Mac app's.
+    readonly ScheduleCard _outage;
+    readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
     DateTimeOffset _hiddenAt;
+    bool _detached;
     // Ticks once a second while the window is open, for "Updated 12 s ago" and the
     // connecting countdown.
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clock;
@@ -67,27 +61,42 @@ sealed class FlyoutWindow : Window
         _source.Foreground = secondary;
         _average.Foreground = secondary;
         _status.Foreground = secondary;
-        _outDetail.Foreground = secondary;
-        _outStatus.Foreground = secondary;
-        _outTomorrowLabel.Foreground = secondary;
-        _outEmergency.Foreground = Brush("SystemFillColorCautionBrush");
-        BuildOutageCard();
+        _outage = new ScheduleCard(() => _host.Settings.ScheduleStyle,
+            style => _host.Remember(x => x with { ScheduleStyle = style }));
         _level.Background = Brush("ControlStrongFillColorDefaultBrush"); // the ring's track
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // Header: name and connection on the left, Close in the top-right corner. Close
-        // only hides the window: the app stays in the tray (and on the taskbar).
+        // Header: name and connection on the left; Detach and Close in the top-right
+        // corner. Close only hides the window: the app stays in the tray (and on the
+        // taskbar). Detached, dragging the header moves the window.
         var close = IconButton("\uE8BB", "Close", 12);
         close.Click += (_, _) => Hide();
-        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        _detach.Click += (_, _) => SetDetached(!_detached);
+        var names = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Colors.Transparent), // so the whole area takes the drag
+        };
         names.Children.Add(_title);
         names.Children.Add(_source);
-        var header = new Grid { ColumnSpacing = 8 };
+        names.PointerPressed += (_, e) =>
+        {
+            if (!_detached || !e.GetCurrentPoint(names).Properties.IsLeftButtonPressed) return;
+            // Moves the window as its title bar would. Returns when the drag ends.
+            Native.ReleaseCapture();
+            Native.SendMessageW(Hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, 2 /* HTCAPTION */, IntPtr.Zero);
+            RememberPlace();
+        };
+        var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(names);
-        Grid.SetColumn(close, 1);
+        Grid.SetColumn(_detach, 1);
+        _detach.VerticalAlignment = VerticalAlignment.Top;
+        header.Children.Add(_detach);
+        Grid.SetColumn(close, 2);
         close.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(close);
 
@@ -105,7 +114,8 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(times, 1);
         battery.Children.Add(times);
 
-        // Footer: Settings in the bottom-left corner, the status, Refresh on the right.
+        // Footer on the window's own bottom edge: Settings in the bottom-left corner, the
+        // status, Refresh in the bottom-right corner.
         var settings = IconButton("\uE713", "Settings");
         settings.Click += (_, _) => SettingsRequested?.Invoke();
         var refresh = IconButton("\uE72C", "Refresh");
@@ -120,11 +130,17 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(refresh, 2);
         footer.Children.Add(refresh);
 
-        var root = new StackPanel { Padding = new Thickness(16, 12, 12, 12), Spacing = 16 };
-        root.Children.Add(header);
-        root.Children.Add(battery);
-        root.Children.Add(_rows);
-        root.Children.Add(_outage);
+        var body = new StackPanel { Padding = new Thickness(16, 12, 12, 0), Spacing = 16 };
+        body.Children.Add(header);
+        body.Children.Add(battery);
+        body.Children.Add(_rows);
+        body.Children.Add(_outage.View);
+        footer.Margin = new Thickness(4);
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.Children.Add(new ScrollViewer { Content = body });
+        Grid.SetRow(footer, 1);
         root.Children.Add(footer);
         Content = root;
 
@@ -143,8 +159,11 @@ sealed class FlyoutWindow : Window
         };
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated) Hide();
+            // Attached to the taskbar it closes when it loses focus; detached it stays open.
+            if (e.WindowActivationState == WindowActivationState.Deactivated && !_detached) Hide();
         };
+        _detached = host.Settings.WindowDetached;
+        ShowDetached();
 
         _clock = DispatcherQueue.CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);
@@ -158,6 +177,38 @@ sealed class FlyoutWindow : Window
     public event Action? SettingsRequested;
 
     public bool IsOpen => AppWindow.IsVisible;
+
+    IntPtr Hwnd => WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    /// <summary>Detached: an ordinary window that stays open where it's put. Attached: back above the tray icon.</summary>
+    void SetDetached(bool detached)
+    {
+        _detached = detached;
+        ShowDetached();
+        _host.Remember(s => s with { WindowDetached = detached });
+        if (detached) RememberPlace();
+        else if (Native.GetCursorPos(out var p)) Show(p);
+    }
+
+    void ShowDetached()
+    {
+        if (_detach.Content is FontIcon icon) icon.Glyph = _detached ? "\uE73F" : "\uE8A7";
+        var tip = _detached ? "Attach to the taskbar" : "Detach: keep the window open where you put it";
+        ToolTipService.SetToolTip(_detach, tip);
+        AutomationProperties.SetName(_detach, _detached ? "Attach to the taskbar" : "Detach");
+        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = !_detached;
+        // Detached, it's an ordinary window, so it's in Alt+Tab and on the taskbar.
+        AppWindow.IsShownInSwitchers = _detached;
+    }
+
+    /// <summary>Keeps where the detached window is, for the next time it opens.</summary>
+    void RememberPlace()
+    {
+        if (!_detached || !AppWindow.IsVisible) return;
+        var at = AppWindow.Position;
+        if (_host.Settings.WindowX == at.X && _host.Settings.WindowY == at.Y) return;
+        _host.Remember(s => s with { WindowX = at.X, WindowY = at.Y });
+    }
 
     /// <summary>Opens above the tray icon, or closes if it's open. The point is in physical pixels.</summary>
     public void Toggle(Native.POINT anchor)
@@ -180,11 +231,20 @@ sealed class FlyoutWindow : Window
         var scale = Native.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
         var height = HeightDip + (_host.Outages.On ? OutageHeightDip : 0);
-        int w = (int)(WidthDip * scale), h = (int)(height * scale), m = (int)(Margin * scale);
+        int w = (int)(WidthDip * scale), m = (int)(Margin * scale);
+        // On a small screen the window is as tall as fits; the rest scrolls.
+        var h = Math.Min((int)(height * scale), area.Height - 2 * m);
         // Next to the icon, inside the work area (which leaves out the taskbar,
-        // wherever it is).
+        // wherever it is). Detached, where it was put, if that's still on a screen.
         var x = Math.Clamp(anchor.X - w / 2, area.X + m, area.X + area.Width - w - m);
         var y = anchor.Y > area.Y + area.Height / 2 ? area.Y + area.Height - h - m : area.Y + m;
+        if (_detached && _host.Settings is { WindowX: { } sx, WindowY: { } sy }
+            && DisplayArea.GetFromPoint(new PointInt32(sx + w / 2, sy + h / 2), DisplayAreaFallback.None) is { } there)
+        {
+            var a = there.WorkArea;
+            x = Math.Clamp(sx, a.X, Math.Max(a.X, a.X + a.Width - w));
+            y = Math.Clamp(sy, a.Y, Math.Max(a.Y, a.Y + a.Height - h));
+        }
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
         AppWindow.Show(true);
         Activate();
@@ -195,6 +255,7 @@ sealed class FlyoutWindow : Window
     {
         _clock.Stop();
         if (!AppWindow.IsVisible) return;
+        RememberPlace(); // in case it was moved some other way, like Win+arrow
         AppWindow.Hide();
         _hiddenAt = DateTimeOffset.Now;
     }
@@ -214,15 +275,12 @@ sealed class FlyoutWindow : Window
         _rows.RowDefinitions.Clear();
         if (r is not null)
         {
-            // Over Wi-Fi the AC300/AC500 register map has no DC output power and no grid
-            // voltage, so say so rather than show a dash that looks like a fault.
-            var wifi = _host.Settings.Connection == Connection.Wifi;
-            Row("Input", $"{Format.Power(r.TotalIn)}   (AC {Format.Power(r.AcIn)}, DC {Format.Power(r.DcIn)})");
-            Row("Output", r.DcOut is null && wifi
-                ? $"{Format.Power(r.TotalOut)}   (AC only: DC output isn't sent over Wi-Fi)"
-                : $"{Format.Power(r.TotalOut)}   (AC {Format.Power(r.AcOut)}, DC {Format.Power(r.DcOut)})");
+            // "--" means the station sent no value. Whatever it does send is shown, so a
+            // newer firmware or another model that sends more fills these in by itself.
+            Row("Input", $"{Watts(r.TotalIn)}   (AC {Watts(r.AcIn)}, DC {Watts(r.DcIn)})");
+            Row("Output", $"{Watts(r.TotalOut)}   (AC {Watts(r.AcOut)}, DC {Watts(r.DcOut)})");
             var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
-            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : wifi ? "Voltage isn't sent over Wi-Fi" : "—", level switch
+            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
             {
                 VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
                 VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
@@ -236,115 +294,15 @@ sealed class FlyoutWindow : Window
         UpdateStatus();
     }
 
-    void BuildOutageCard()
-    {
-        _outage.Background = Brush("CardBackgroundFillColorDefaultBrush");
-        _outage.BorderBrush = Brush("CardStrokeColorDefaultBrush");
-        var head = new Grid { ColumnSpacing = 8 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.Children.Add(_outTitle);
-        Grid.SetColumn(_outCountdown, 1);
-        head.Children.Add(_outCountdown);
-        ToolTipService.SetToolTip(_outCountdown,
-            "Time to the planned end of the outage. Red: the planned end has passed and the grid is still off.");
-
-        // Today's and tomorrow's half hours, with the hours under them.
-        var hours = new Grid();
-        for (var i = 0; i < 4; i++) hours.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        foreach (var (text, col, align) in new[] { ("00", 0, HorizontalAlignment.Left), ("06", 1, HorizontalAlignment.Left),
-                     ("12", 2, HorizontalAlignment.Left), ("18", 3, HorizontalAlignment.Left), ("24", 3, HorizontalAlignment.Right) })
-        {
-            var t = new TextBlock { Text = text, Style = Style("CaptionTextBlockStyle"), HorizontalAlignment = align,
-                Foreground = Brush("TextFillColorTertiaryBrush") };
-            Grid.SetColumn(t, col);
-            hours.Children.Add(t);
-        }
-        var today = new TextBlock { Text = "Today", Style = Style("CaptionTextBlockStyle"), Foreground = Brush("TextFillColorSecondaryBrush") };
-        var timeline = new Grid { ColumnSpacing = 8, RowSpacing = 4 };
-        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        timeline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var i = 0; i < 3; i++) timeline.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        void Put(FrameworkElement e, int row, int col) { Grid.SetRow(e, row); Grid.SetColumn(e, col); timeline.Children.Add(e); }
-        Put(today, 0, 0);
-        Put(_outToday, 0, 1);
-        Put(_outTomorrowLabel, 1, 0);
-        Put(_outTomorrow, 1, 1);
-        Put(hours, 2, 1);
-        AutomationProperties.SetName(timeline, "Outage schedule for today and tomorrow");
-
-        var stack = new StackPanel { Spacing = 6 };
-        stack.Children.Add(head);
-        stack.Children.Add(_outText);
-        stack.Children.Add(_outDetail);
-        stack.Children.Add(timeline);
-        stack.Children.Add(_outEmergency);
-        stack.Children.Add(_outStatus);
-        _outage.Child = stack;
-    }
-
-    /// <summary>48 half-hour cells in a row.</summary>
-    static Grid SlotRow()
-    {
-        var g = new Grid { Height = 10, VerticalAlignment = VerticalAlignment.Center };
-        for (var i = 0; i < 48; i++)
-        {
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var cell = new Microsoft.UI.Xaml.Shapes.Rectangle { Margin = new Thickness(0.5, 0, 0.5, 0), RadiusX = 1, RadiusY = 1 };
-            Grid.SetColumn(cell, i);
-            g.Children.Add(cell);
-        }
-        return g;
-    }
-
-    void ShowSlots(Grid row, Slot[]? slots, int pastBefore)
-    {
-        var on = Brush("ControlStrongFillColorDisabledBrush");
-        var off = Brush("SystemFillColorCriticalBrush");
-        var maybe = Brush("SystemFillColorCautionBrush");
-        for (var i = 0; i < 48 && i < row.Children.Count; i++)
-        {
-            var cell = (Microsoft.UI.Xaml.Shapes.Rectangle)row.Children[i];
-            cell.Fill = slots?[i] switch { Slot.Off => off, Slot.Maybe => maybe, _ => on };
-            // The half hours already gone are faded.
-            cell.Opacity = i < pastBefore ? 0.35 : 1;
-        }
-    }
-
     void UpdateOutage()
     {
         var input = _host.OutageNow();
-        _outage.Visibility = input is null ? Visibility.Collapsed : Visibility.Visible;
+        _outage.View.Visibility = input is null ? Visibility.Collapsed : Visibility.Visible;
         if (input is null) return;
-        var info = OutageText.Info(input);
-        _outTitle.Text = $"Planned outages · {info.Title}";
-        _outText.Text = info.Text;
-        _outDetail.Text = info.Detail ?? "";
-        _outDetail.Visibility = info.Detail is null ? Visibility.Collapsed : Visibility.Visible;
-        _outDetail.Foreground = info.Verdict switch
-        {
-            OutageVerdict.Short => Brush("SystemFillColorCriticalBrush"),
-            OutageVerdict.Tight => Brush("SystemFillColorCautionBrush"),
-            _ => Brush("TextFillColorSecondaryBrush"),
-        };
-        if (info.Countdown is { } c)
-        {
-            _outCountdown.Text = c.Text;
-            _outCountdown.Foreground = Brush(c.Overdue ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush");
-            AutomationProperties.SetName(_outCountdown, c.Overdue
-                ? $"{c.Text[1..]} past the planned end of the outage" : $"{c.Text[1..]} until the planned end of the outage");
-            _outCountdown.Visibility = Visibility.Visible;
-        }
-        else _outCountdown.Visibility = Visibility.Collapsed;
-        var past = (int)((info.Now - info.DayStart).TotalMinutes / 30);
-        ShowSlots(_outToday, info.Today, info.Today is null ? 48 : past);
-        ShowSlots(_outTomorrow, info.Tomorrow, 0);
-        _outTomorrow.Visibility = _outTomorrowLabel.Visibility = info.Tomorrow is null ? Visibility.Collapsed : Visibility.Visible;
-        _outEmergency.Text = info.Emergency ?? "";
-        _outEmergency.Visibility = info.Emergency is null ? Visibility.Collapsed : Visibility.Visible;
         var status = _host.Outages.Status;
         if (_host.Outages.Region.Attribution is { } credit) status += $"\n{credit.Text}";
-        _outStatus.Text = status;
+        _outage.Countdown = OutageText.Countdown(input);
+        _outage.Show(OutageText.Info(input), status);
     }
 
     void UpdateStatus()
@@ -356,7 +314,11 @@ sealed class FlyoutWindow : Window
         ToolTipService.SetToolTip(_status, _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
     }
 
-    static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => "—" };
+    const string NoData = "--";
+
+    static string Watts(double? w) => w is null ? NoData : Format.Power(w);
+
+    static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => NoData };
 
     void Row(string label, string value, Brush? color = null)
     {

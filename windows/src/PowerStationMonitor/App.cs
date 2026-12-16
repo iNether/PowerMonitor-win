@@ -94,10 +94,13 @@ sealed partial class App : Application, IXamlMetadataProvider
     {
         if (_tray is null || _host is null) return;
         var state = TrayText.Icon(_host.Latest, _host.Connected);
-        var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
+        var outage = _host.OutageNow();
+        // During a planned outage, and in the hour before one, the battery takes the forecast's colour.
+        var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
+        var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar(), verdict);
         var name = _host.Station is { } s ? s.Name ?? s.Model : null;
         // During a planned outage: the countdown to its planned end, green before it, red after.
-        var countdown = _host.OutageNow() is { } outage ? OutageText.Countdown(outage) : null;
+        var countdown = outage is null ? null : OutageText.Countdown(outage);
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, OutageText.TooltipLine(countdown)));
         var settings = _host.Settings;
         var top = TrayText.Strip(_host.Latest, _host.Estimate);

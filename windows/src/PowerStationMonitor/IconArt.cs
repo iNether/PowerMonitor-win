@@ -28,7 +28,11 @@ static class IconArt
     }
 
     /// <summary>Returns an HICON the caller owns (TrayIcon destroys it when replaced).</summary>
-    public static IntPtr Draw(TrayIconState state, int size, bool light)
+    /// <param name="verdict">
+    /// Ukrainian build: during a planned outage, or in the hour before one, the fill takes
+    /// the forecast's colour (enough, tight, short) instead of the charge's, as in the Mac app.
+    /// </param>
+    public static IntPtr Draw(TrayIconState state, int size, bool light, OutageVerdict? verdict = null)
     {
         using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
@@ -65,7 +69,13 @@ static class IconArt
                 var fillW = pct <= 0 ? 0 : Math.Max(1, (int)Math.Round(innerW * pct / 100.0));
                 if (fillW > 0 && innerH > 0)
                 {
-                    using var fill = new SolidBrush(Color.FromArgb(alpha, LevelColor(state.Level, light)));
+                    using var fill = new SolidBrush(Color.FromArgb(alpha, LevelColor(verdict switch
+                    {
+                        OutageVerdict.Short => ChargeLevel.Low,
+                        OutageVerdict.Tight => ChargeLevel.Medium,
+                        OutageVerdict.Enough => ChargeLevel.High,
+                        _ => state.Level,
+                    }, light)));
                     g.FillRectangle(fill, inset, top + inset, fillW, innerH);
                 }
             }

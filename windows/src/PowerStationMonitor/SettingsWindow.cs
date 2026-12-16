@@ -79,7 +79,7 @@ sealed class SettingsWindow : Window
         SystemBackdrop = new MicaBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _outageCredit })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _queueStatus })
             t.Foreground = secondary;
         _error.Foreground = Brush("SystemFillColorCriticalBrush");
 
@@ -95,8 +95,8 @@ sealed class SettingsWindow : Window
             "It sits beside the weather, not on it. With the taskbar icons aligned left, the left side is the Start " +
             "button's, so it goes next to the tray icons instead. The tray icon stays either way.";
 
-        _gridWifiNote.Text = "Over Wi-Fi, the AC300 and AC500 don't send the grid voltage (their Wi-Fi register map has no such value), " +
-            "so this works over Bluetooth. Over Wi-Fi the taskbar text keeps showing power out.";
+        _gridWifiNote.Text = "While the station sends no grid voltage (the AC300 and AC500 don't over Wi-Fi today), " +
+            "the taskbar text keeps showing power out, and the window shows --.";
         _gridNote.Text = "Green is the range between the yellow limits. The grid voltage shows yellow or red outside these limits, in the taskbar text and the window. " +
             "Drag a handle, or select it and use the arrow keys; double-click it or press Enter to type a value. " +
             "The defaults are for 230 V grids: red outside 176-253 V, the AC input range in Bluetti's AC500 manual, " +
@@ -474,11 +474,17 @@ sealed class SettingsWindow : Window
             return;
         }
         var queue = PickedQueue;
+        var now = _host.Settings;
         var s = _draft with
         {
             OutagesOn = _outagesOn.IsOn,
             OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
             OutageQueue = queue,
+            // The window may have been detached or moved while Settings was open.
+            WindowDetached = now.WindowDetached,
+            WindowX = now.WindowX,
+            WindowY = now.WindowY,
+            ScheduleStyle = now.ScheduleStyle,
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             GridRange = range,
             Connection = wifi ? Connection.Wifi : Connection.Bluetooth,

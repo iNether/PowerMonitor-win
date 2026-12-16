@@ -38,6 +38,12 @@ public sealed record AppSettings
     /// <summary>Grid voltage outside this range shows yellow or red.</summary>
     public GridRange GridRange { get; set; } = new();
 
+    /// <summary>The window was detached from the taskbar: a free window that stays open where it was put.</summary>
+    public bool WindowDetached { get; set; }
+    /// <summary>Where the detached window was put, top-left in physical pixels; null before it was moved.</summary>
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+
     /// <summary>
     /// Battery packs attached to an AC300 or AC500, by the station's serial number: found
     /// by the pack scan over Bluetooth or set by the user, so a Wi-Fi connection,
@@ -51,6 +57,8 @@ public sealed record AppSettings
     public string OutageRegion { get; set; } = OutageSources.DefaultRegion;
     /// <summary>The sub-queue, "1.1" to "6.2" (some operators have more).</summary>
     public string OutageQueue { get; set; } = "1.1";
+    /// <summary>How the window draws the outage schedule: a 24-hour ring or strips for today and tomorrow.</summary>
+    public ScheduleStyle ScheduleStyle { get; set; } = ScheduleStyle.Ring;
 
     public int? PacksFor(string? serial) =>
         serial is not null && Packs.TryGetValue(serial, out var n) && n is >= 1 and <= 6 ? n : null;

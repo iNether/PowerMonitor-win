@@ -1,0 +1,502 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The planned outage card in the window, after the Mac app's ScheduleView: a 24-hour
+// ring (midnight at the top, one segment per half hour) for today or tomorrow, or
+// strips for both days; what the schedule means for the battery; and the day's
+// outages. The texts and the ring's data come from Bluetti.Core's OutageCard.
+
+using Bluetti.Core;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
+using Windows.UI;
+
+namespace PowerStationMonitor;
+
+sealed class ScheduleCard
+{
+    const double RingSize = 210, RingWidth = 18, StripHeight = 38;
+    // The Mac app's colours: blue for the "now" hand, orange for the half hours that may go either way.
+    static readonly Color Blue = Color.FromArgb(255, 0x0A, 0x84, 0xFF);
+    static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
+
+    readonly Func<ScheduleStyle> _style;
+    readonly Action<ScheduleStyle> _setStyle;
+    readonly StackPanel _stack = new() { Spacing = 10 };
+    OutageInfo? _info;
+    string _status = "";
+    bool _tomorrow;
+
+    public Border View { get; } = new() { Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
+
+    /// <summary>The countdown to the planned end of the outage, beside the title (Windows only, as the user asked).</summary>
+    public OutageCountdown? Countdown { get; set; }
+
+    public ScheduleCard(Func<ScheduleStyle> style, Action<ScheduleStyle> setStyle)
+    {
+        _style = style;
+        _setStyle = setStyle;
+        View.Background = Brush("CardBackgroundFillColorDefaultBrush");
+        View.BorderBrush = Brush("CardStrokeColorDefaultBrush");
+        View.Child = _stack;
+    }
+
+    public void Show(OutageInfo info, string status)
+    {
+        _info = info;
+        _status = status;
+        Draw();
+    }
+
+    void Draw()
+    {
+        if (_info is not { } info) return;
+        var style = _style();
+        var slots = _tomorrow ? info.Tomorrow : info.Today;
+        var now = OutageCard.NowSlot(info);
+        _stack.Children.Clear();
+
+        // Title and countdown, then the day and the view.
+        var head = new Grid { ColumnSpacing = 8 };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.Children.Add(new TextBlock
+        {
+            Text = info.Title, Style = Style("BodyStrongTextBlockStyle"),
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (Countdown is { } c)
+        {
+            var countdown = new TextBlock
+            {
+                Text = c.Text, Style = Style("SubtitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Brush(c.Overdue ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"),
+            };
+            ToolTipService.SetToolTip(countdown,
+                "Time to the planned end of the outage. Red: the planned end has passed and the grid is still off.");
+            AutomationProperties.SetName(countdown, c.Overdue
+                ? $"{c.Text[1..]} past the planned end of the outage" : $"{c.Text[1..]} until the planned end of the outage");
+            Grid.SetColumn(countdown, 1);
+            head.Children.Add(countdown);
+        }
+        _stack.Children.Add(head);
+
+        var controls = new Grid();
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // The strips show both days; tapping one picks the day listed below.
+        if (style == ScheduleStyle.Ring)
+            controls.Children.Add(Segmented("Day", _tomorrow ? 1 : 0, i => { _tomorrow = i == 1; Draw(); },
+                (Text("Today"), "Today"), (Text("Tomorrow"), "Tomorrow")));
+        var views = Segmented("View", style == ScheduleStyle.Ring ? 0 : 1,
+            i => { _setStyle(i == 0 ? ScheduleStyle.Ring : ScheduleStyle.Strips); Draw(); },
+            (Glyph(""), "24-hour ring"), (Glyph(""), "Strips for today and tomorrow"));
+        Grid.SetColumn(views, 1);
+        controls.Children.Add(views);
+        _stack.Children.Add(controls);
+
+        var emergency = info.Emergency is not null;
+        if (style == ScheduleStyle.Ring)
+            _stack.Children.Add(Ring(slots, _tomorrow ? null : now, emergency, OutageCard.Center(info, _tomorrow)));
+        else
+            _stack.Children.Add(Strips(info, now, emergency));
+
+        if (info.Emergency is { } notice)
+        {
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var red = Brush("SystemFillColorCriticalBrush");
+            label.Children.Add(new FontIcon { Glyph = "", FontSize = 14, Foreground = red });
+            label.Children.Add(new TextBlock { Text = "Emergency outages", Style = Style("BodyStrongTextBlockStyle"), Foreground = red });
+            _stack.Children.Add(label);
+            _stack.Children.Add(Caption(notice));
+        }
+
+        // What the schedule means for the battery: the verdict dot, the text, the detail.
+        var verdict = new StackPanel { Spacing = 3 };
+        var line = new Grid { ColumnSpacing = 6 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (info.Verdict is { } v)
+        {
+            var dot = new Ellipse
+            {
+                Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0),
+                Fill = Brush(v switch
+                {
+                    OutageVerdict.Short => "SystemFillColorCriticalBrush",
+                    OutageVerdict.Tight => "SystemFillColorCautionBrush",
+                    _ => "SystemFillColorSuccessBrush",
+                }),
+            };
+            AutomationProperties.SetName(dot, v switch
+            {
+                OutageVerdict.Short => "Not enough battery",
+                OutageVerdict.Tight => "Tight",
+                _ => "Enough battery",
+            });
+            line.Children.Add(dot);
+        }
+        var text = new TextBlock { Text = info.Text, Style = Style("BodyTextBlockStyle"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        Grid.SetColumn(text, 1);
+        line.Children.Add(text);
+        verdict.Children.Add(line);
+        if (info.Detail is { } detail)
+            verdict.Children.Add(new TextBlock
+            {
+                Text = detail, Style = Style("BodyTextBlockStyle"), TextWrapping = TextWrapping.Wrap,
+                Foreground = Brush("TextFillColorSecondaryBrush"),
+            });
+        _stack.Children.Add(verdict);
+
+        _stack.Children.Add(new Rectangle { Height = 1, Fill = Brush("DividerStrokeColorDefaultBrush") });
+
+        // The shown day's outages.
+        var day = new Grid { ColumnSpacing = 8 };
+        day.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        day.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        day.Children.Add(Caption(_tomorrow ? "Tomorrow" : "Today"));
+        var summary = Caption(OutageCard.Summary(slots, _tomorrow));
+        summary.HorizontalAlignment = HorizontalAlignment.Right;
+        summary.TextAlignment = TextAlignment.Right;
+        Grid.SetColumn(summary, 1);
+        day.Children.Add(summary);
+        _stack.Children.Add(day);
+        var shown = OutageCard.ShownDay(info, _tomorrow);
+        foreach (var p in OutageCard.DayPeriods(slots, shown))
+        {
+            var row = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, -6, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.Children.Add(new FontIcon
+            {
+                Glyph = "", FontSize = 12, Foreground = Brush("TextFillColorSecondaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            var period = new TextBlock { Text = OutageCard.PeriodText(p, shown), Style = Style("BodyTextBlockStyle") };
+            Grid.SetColumn(period, 1);
+            row.Children.Add(period);
+            if (OutageCard.BackBy(p, shown) is { } back)
+            {
+                var backBy = new TextBlock
+                {
+                    Text = back, Style = Style("BodyTextBlockStyle"), HorizontalAlignment = HorizontalAlignment.Right,
+                    Foreground = Brush("TextFillColorSecondaryBrush"),
+                };
+                Grid.SetColumn(backBy, 2);
+                row.Children.Add(backBy);
+            }
+            if (!_tomorrow && p.LatestEnd <= info.Now) row.Opacity = 0.45;
+            _stack.Children.Add(row);
+        }
+
+        if (_status.Length > 0) _stack.Children.Add(Caption(_status));
+    }
+
+    /// <summary>The day clockwise from midnight at the top: green with power, dark without, orange for maybe.</summary>
+    FrameworkElement Ring(Slot[]? slots, double? now, bool emergency, RingCenter center)
+    {
+        var canvas = new Canvas { Width = RingSize, Height = RingSize };
+        double c = RingSize / 2, r = RingSize / 2 - RingWidth / 2 - 2, step = 360.0 / 48;
+        Point At(double degrees, double radius)
+        {
+            var a = (degrees - 90) * Math.PI / 180;
+            return new Point(c + radius * Math.Cos(a), c + radius * Math.Sin(a));
+        }
+
+        // One block per state, with a 1° gap where the state changes.
+        foreach (var run in OutageCard.Runs(slots, now))
+        {
+            var from = run.From;
+            var to = run.To;
+            var gapBefore = from > 0 && slots?[(int)from - 1] != run.Slot && from == Math.Round(from) ? 1.0 : 0;
+            var gapAfter = to < 48 && slots?[Math.Min(47, (int)to)] != run.Slot && to == Math.Round(to) ? 1.0 : 0;
+            var start = from * step + gapBefore;
+            var end = to * step - gapAfter;
+            // A sliver shorter than its gaps would otherwise be drawn the long way round.
+            if (end <= start) continue;
+            if (end - start >= 359.99) end = start + 359.99; // a full circle needs two arcs; this is close enough
+            var figure = new PathFigure { StartPoint = At(start, r), IsClosed = false };
+            figure.Segments.Add(new ArcSegment
+            {
+                Point = At(end, r), Size = new Size(r, r),
+                IsLargeArc = end - start > 180, SweepDirection = SweepDirection.Clockwise,
+            });
+            var geometry = new PathGeometry();
+            geometry.Figures.Add(figure);
+            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+            {
+                Data = geometry, StrokeThickness = RingWidth, Stroke = SlotBrush(run.Slot, emergency, run.Past),
+            });
+        }
+
+        // Hour ticks inside the ring, longer every 6 hours, with labels.
+        var inner = r - RingWidth / 2 - 3;
+        var ink = Brush("TextFillColorPrimaryBrush") is SolidColorBrush b ? b.Color : Colors.Gray;
+        for (var h = 0; h < 24; h++)
+        {
+            var longTick = h % 6 == 0;
+            var len = longTick ? 5 : 2.5;
+            var p1 = At(h * 15, inner);
+            var p2 = At(h * 15, inner - len);
+            canvas.Children.Add(new Line
+            {
+                X1 = p1.X, Y1 = p1.Y, X2 = p2.X, Y2 = p2.Y, StrokeThickness = longTick ? 1.2 : 1,
+                Stroke = new SolidColorBrush(ink) { Opacity = longTick ? 0.45 : 0.25 },
+            });
+            if (!longTick) continue;
+            var at = At(h * 15, inner - 13);
+            var label = new TextBlock
+            {
+                Text = h.ToString("00"), FontSize = 9, FontWeight = FontWeights.Medium, Width = 20,
+                TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(ink) { Opacity = 0.45 },
+            };
+            Canvas.SetLeft(label, at.X - 10);
+            Canvas.SetTop(label, at.Y - 7);
+            canvas.Children.Add(label);
+        }
+
+        // Now: a hand across the ring.
+        if (now is >= 0 and < 48)
+        {
+            var p1 = At(now.Value * step, r - RingWidth / 2 - 4);
+            var p2 = At(now.Value * step, r + RingWidth / 2 + 2);
+            canvas.Children.Add(new Line
+            {
+                X1 = p1.X, Y1 = p1.Y, X2 = p2.X, Y2 = p2.Y, StrokeThickness = 3,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Stroke = new SolidColorBrush(Blue),
+            });
+        }
+
+        // The centre: how long until the power changes, or the day's total.
+        var middle = new StackPanel { Width = 118, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        middle.Children.Add(new FontIcon
+        {
+            Glyph = center.Symbol switch
+            {
+                RingSymbol.Emergency => "",
+                RingSymbol.Calendar => "",
+                _ => "",
+            },
+            FontSize = 15,
+            Foreground = center.Tint switch
+            {
+                RingTint.Green => Brush("SystemFillColorSuccessBrush"),
+                RingTint.Red => Brush("SystemFillColorCriticalBrush"),
+                _ => Brush("TextFillColorSecondaryBrush"),
+            },
+            Opacity = center.Symbol == RingSymbol.PowerOff ? 0.6 : 1,
+        });
+        middle.Children.Add(new Viewbox
+        {
+            StretchDirection = StretchDirection.DownOnly, MaxWidth = 118,
+            Child = new TextBlock { Text = center.Value, FontSize = 19, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center },
+        });
+        if (center.Caption.Length > 0)
+            middle.Children.Add(new TextBlock
+            {
+                Text = center.Caption, FontSize = 10, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                MaxLines = 2, Foreground = Brush("TextFillColorSecondaryBrush"),
+            });
+
+        var ring = new Grid { Width = RingSize, Height = RingSize, HorizontalAlignment = HorizontalAlignment.Center };
+        ring.Children.Add(canvas);
+        ring.Children.Add(middle);
+        AutomationProperties.SetName(ring, $"{(_tomorrow ? "Tomorrow" : "Today")}: {center.Value} {center.Caption}. " +
+            OutageCard.Summary(slots, _tomorrow));
+        return ring;
+    }
+
+    /// <summary>Today and tomorrow as two strips of half hours, like the operators' tables.</summary>
+    FrameworkElement Strips(OutageInfo info, double now, bool emergency)
+    {
+        var panel = new StackPanel { Spacing = 10, Padding = new Thickness(0, 2, 0, 2) };
+        panel.Children.Add(StripRow("Today", info.Today, now, emergency, !_tomorrow, () => { _tomorrow = false; Draw(); }));
+        var tomorrow = new StackPanel { Spacing = 3 };
+        tomorrow.Children.Add(StripRow("Tomorrow", info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }));
+        // The hour axis: 00 to 24 every 3 hours.
+        var axis = new Grid { Height = 14 };
+        for (var i = 0; i < 8; i++) axis.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var h = 0; h <= 24; h += 3)
+        {
+            var label = new TextBlock
+            {
+                Text = h.ToString("00"), FontSize = 10.5, FontWeight = FontWeights.Medium,
+                Foreground = Brush("TextFillColorSecondaryBrush"),
+                HorizontalAlignment = h == 24 ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            };
+            if (h is > 0 and < 24) label.RenderTransform = new TranslateTransform { X = -7 };
+            Grid.SetColumn(label, Math.Min(7, h / 3));
+            axis.Children.Add(label);
+        }
+        tomorrow.Children.Add(axis);
+        panel.Children.Add(tomorrow);
+
+        var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        foreach (var (slot, name) in new[] { (Slot.On, "Power on"), (Slot.Off, "Outage"), (Slot.Maybe, "Maybe") })
+        {
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            item.Children.Add(new Rectangle
+            {
+                Width = 12, Height = 12, RadiusX = 3, RadiusY = 3, VerticalAlignment = VerticalAlignment.Center,
+                Fill = SlotBrush(slot, false, false),
+            });
+            item.Children.Add(Caption(name));
+            legend.Children.Add(item);
+        }
+        panel.Children.Add(legend);
+        return panel;
+    }
+
+    FrameworkElement StripRow(string label, Slot[]? slots, double? now, bool emergency, bool selected, Action select)
+    {
+        var row = new StackPanel { Spacing = 3, Background = new SolidColorBrush(Colors.Transparent) };
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.Children.Add(new TextBlock
+        {
+            Text = label, Style = Style("BodyTextBlockStyle"),
+            FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = Brush(selected ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush"),
+        });
+        var total = Caption(OutageCard.StripTotal(slots));
+        Grid.SetColumn(total, 1);
+        head.Children.Add(total);
+        row.Children.Add(head);
+
+        // The bar, inset 5 px top and bottom so the "now" hand sticks out.
+        var bar = new Grid { Height = StripHeight - 10 };
+        var clip = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 5, 0, 5), Child = bar };
+        if (slots is null)
+        {
+            clip.Background = new SolidColorBrush(Ink()) { Opacity = 0.07 };
+            bar.Children.Add(new TextBlock
+            {
+                Text = "Not published yet", FontSize = 11, Foreground = Brush("TextFillColorSecondaryBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        else
+        {
+            var runs = OutageCard.Runs(slots, now);
+            foreach (var run in runs)
+            {
+                bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(run.To - run.From, GridUnitType.Star) });
+                // A 2 px gap where the state changes.
+                var changeBefore = run.From > 0 && run.From == Math.Round(run.From) && slots[(int)run.From - 1] != run.Slot;
+                var changeAfter = run.To < 48 && run.To == Math.Round(run.To) && slots[(int)run.To] != run.Slot;
+                var cell = new Rectangle
+                {
+                    Fill = SlotBrush(run.Slot, emergency, run.Past),
+                    Margin = new Thickness(changeBefore ? 1 : 0, 0, changeAfter ? 1 : 0, 0),
+                };
+                Grid.SetColumn(cell, bar.ColumnDefinitions.Count - 1);
+                bar.Children.Add(cell);
+            }
+            // Faint lines every 3 hours.
+            var lines = new Grid();
+            for (var i = 0; i < 8; i++) lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var i = 1; i < 8; i++)
+            {
+                if (slots[i * 6] != slots[i * 6 - 1]) continue; // a gap is there already
+                var tick = new Rectangle
+                {
+                    Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-0.5, 0, 0, 0),
+                    Fill = new SolidColorBrush(Ink()) { Opacity = 0.18 },
+                };
+                Grid.SetColumn(tick, i);
+                lines.Children.Add(tick);
+            }
+            Grid.SetColumnSpan(lines, Math.Max(1, bar.ColumnDefinitions.Count));
+            bar.Children.Add(lines);
+        }
+
+        var strip = new Grid { Height = StripHeight, Opacity = selected ? 1 : 0.85 };
+        strip.Children.Add(clip);
+        if (now is >= 0 and < 48)
+        {
+            // A hand across the strip, sticking out above and below.
+            var hand = new Grid();
+            hand.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(now.Value, GridUnitType.Star) });
+            hand.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48 - now.Value, GridUnitType.Star) });
+            hand.Children.Add(new Rectangle
+            {
+                Width = 3, RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(0, 1.5, -1.5, 1.5),
+                HorizontalAlignment = HorizontalAlignment.Right, Fill = new SolidColorBrush(Blue),
+            });
+            strip.Children.Add(hand);
+        }
+        row.Children.Add(strip);
+
+        row.Tapped += (_, _) => select();
+        AutomationProperties.SetName(row, $"{label}: {OutageCard.StripTotal(slots)}");
+        return row;
+    }
+
+    /// <summary>Green with power, the text colour at half strength without, orange for maybe; faded when past.</summary>
+    static Brush SlotBrush(Slot? slot, bool emergency, bool past)
+    {
+        var ink = Ink();
+        (Color color, double opacity) = emergency && slot is not null
+            ? (Colour("SystemFillColorCriticalBrush"), 0.45)
+            : slot switch
+            {
+                Slot.On => (Colour("SystemFillColorSuccessBrush"), 1.0),
+                Slot.Off => (ink, 0.5),
+                Slot.Maybe => (Orange, 1.0),
+                _ => (ink, 0.08),
+            };
+        return new SolidColorBrush(color) { Opacity = past ? opacity * 0.35 : opacity };
+    }
+
+    static Color Ink() => Colour("TextFillColorPrimaryBrush");
+
+    static Color Colour(string key) => Brush(key) is SolidColorBrush b ? b.Color : Colors.Gray;
+
+    /// <summary>A small segmented control: toggle buttons side by side, one of them on.</summary>
+    static FrameworkElement Segmented(string name, int selected, Action<int> pick, params (object Content, string Tip)[] items)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        AutomationProperties.SetName(panel, name);
+        for (var i = 0; i < items.Length; i++)
+        {
+            var index = i;
+            var button = new ToggleButton
+            {
+                Content = items[i].Content, IsChecked = i == selected, MinHeight = 28, MinWidth = 32,
+                Padding = new Thickness(8, 2, 8, 4), VerticalAlignment = VerticalAlignment.Center,
+            };
+            ToolTipService.SetToolTip(button, items[i].Tip);
+            AutomationProperties.SetName(button, items[i].Tip);
+            button.Click += (_, _) =>
+            {
+                if (index == selected) button.IsChecked = true; // stays on, like a segment
+                else pick(index);
+            };
+            panel.Children.Add(button);
+        }
+        return panel;
+    }
+
+    static TextBlock Text(string text) => new() { Text = text, Style = Style("CaptionTextBlockStyle") };
+
+    static FontIcon Glyph(string glyph) => new() { Glyph = glyph, FontSize = 14 };
+
+    static TextBlock Caption(string text) => new()
+    {
+        Text = text, Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap,
+        Foreground = Brush("TextFillColorSecondaryBrush"),
+    };
+
+    static Style? Style(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var s) ? s as Style : null;
+
+    static Brush Brush(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
+}
