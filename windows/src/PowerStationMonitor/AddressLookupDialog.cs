@@ -154,8 +154,11 @@ sealed class AddressLookupDialog
                 _resultMessage.Text = r.Message ?? "";
                 _dialog.IsPrimaryButtonEnabled = _queue is not null;
             }
-            catch (Exception e) when (!ct.IsCancellationRequested)
+            catch (Exception e)
             {
+                // A newer refresh or closing the dialog cancelled this one: nothing to show.
+                // Letting it escape this async void would take the whole app down.
+                if (ct.IsCancellationRequested) return;
                 _resultMessage.Text = Describe(e);
             }
             finally
@@ -183,8 +186,9 @@ sealed class AddressLookupDialog
             if (options.Count == 0)
                 _message.Text = query.Length == 0 && !_lookup.ListsAll(step) ? "Type a few letters" : "Nothing found";
         }
-        catch (Exception e) when (!ct.IsCancellationRequested)
+        catch (Exception e)
         {
+            if (ct.IsCancellationRequested) return; // see above
             _message.Text = Describe(e);
         }
         finally
