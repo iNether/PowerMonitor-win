@@ -379,12 +379,14 @@ sealed class FlyoutWindow : Window
             Row("Input", $"{Watts(r.TotalIn)}   (AC {Watts(r.AcIn)}, DC {Watts(r.DcIn)})");
             Row("Output", $"{Watts(r.TotalOut)}   (AC {Watts(r.AcOut)}, DC {Watts(r.DcOut)})");
             var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
-            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
-            {
-                VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
-                VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
-                _ => null,
-            });
+            // No row at all when the station is on the grid but reports 0 V (an AC500 over Wi-Fi).
+            if (!r.GridVoltageHidden)
+                Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
+                {
+                    VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
+                    VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
+                    _ => null,
+                });
             SwitchRow("AC output", Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
             SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
