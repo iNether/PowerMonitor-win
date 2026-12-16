@@ -91,6 +91,23 @@ sealed class TaskbarStrip : IDisposable
         Layout();
     }
 
+    string? _glyph;
+    bool _glyphLow;
+    string? _iconFamily;
+
+    /// <summary>
+    /// The battery icon left of the text, like the weather's icon: a Segoe Fluent Icons
+    /// glyph (null for none), in the critical colour when <paramref name="low"/>.
+    /// Takes effect with the next <see cref="Update"/>.
+    /// </summary>
+    public void SetBattery(string? glyph, bool low)
+    {
+        if (glyph == _glyph && low == _glyphLow) return;
+        _glyph = glyph;
+        _glyphLow = low;
+        _drawn = default;
+    }
+
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
     /// <param name="grid">The grid voltage at the end of <paramref name="bottom"/>, drawn in its level's colour; null for none.</param>
     public void Update(TaskbarText place, string top, string bottom, string? grid, VoltageLevel gridLevel, bool lightTaskbar)
@@ -196,10 +213,24 @@ sealed class TaskbarStrip : IDisposable
         return _bottom.Length > 0 ? _top + "\n" + _bottom : _top;
     }
 
+    // The icon box: as wide as the weather's icon, with a gap before the text.
+    const float IconSize = 20f, IconBox = 24f, IconGap = 2f;
+
+    float IconWidth(double scale) => _glyph is null ? 0 : (float)((IconBox + IconGap) * scale);
+
+    /// <summary>Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets otherwise (the same code points).</summary>
+    string IconFamily()
+    {
+        if (_iconFamily is not null) return _iconFamily;
+        using var fonts = DWriteFactory.GetSystemFontCollection(false);
+        _iconFamily = fonts.FindFamilyName("Segoe Fluent Icons", out _) ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+        return _iconFamily;
+    }
+
     int Measure(double scale)
     {
         using var layout = MakeLayout(scale, 10000, 1000);
-        return (int)Math.Ceiling(layout.Metrics.WidthIncludingTrailingWhitespace + 2 * Padding * scale);
+        return (int)Math.Ceiling(layout.Metrics.WidthIncludingTrailingWhitespace + IconWidth(scale) + 2 * Padding * scale);
     }
 
     void Draw(int width, int height, double scale)
@@ -228,7 +259,8 @@ sealed class TaskbarStrip : IDisposable
             target.BindDC(mem, new RawRect(0, 0, width, height));
             target.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
             var pad = (float)(Padding * scale);
-            using var layout = MakeLayout(scale, Math.Max(1, width - 2 * pad), height);
+            var iconWidth = IconWidth(scale);
+            using var layout = MakeLayout(scale, Math.Max(1, width - 2 * pad - iconWidth), height);
             // TextFillColorPrimary: white on a dark taskbar, black at 89.6% on a light one.
             using var brush = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.896f) : new Color4(1, 1, 1, 1));
             // The second line is secondary, like the weather's: TextFillColorSecondary, white at
@@ -260,7 +292,21 @@ sealed class TaskbarStrip : IDisposable
             target.BeginDraw();
             // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
             target.Clear(new Color4(0, 0, 0, 1 / 255f));
-            target.DrawTextLayout(new Vector2(pad, 0), layout, brush, DrawTextOptions.None);
+            if (_glyph is not null)
+            {
+                // Centred in its box, vertically like the text.
+                using var iconFormat = DWriteFactory.CreateTextFormat(IconFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
+                    FontStretch.Normal, (float)(IconSize * scale), "en-us");
+                iconFormat.TextAlignment = TextAlignment.Center;
+                iconFormat.ParagraphAlignment = ParagraphAlignment.Center;
+                using var icon = DWriteFactory.CreateTextLayout(_glyph, iconFormat, (float)(IconBox * scale), height);
+                // The Fluent critical colour when the battery is low and not charging.
+                using var iconBrush = _glyphLow
+                    ? target.CreateSolidColorBrush(_light ? new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1) : new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1))
+                    : null;
+                target.DrawTextLayout(new Vector2(pad, 0), icon, iconBrush ?? brush, DrawTextOptions.None);
+            }
+            target.DrawTextLayout(new Vector2(pad + iconWidth, 0), layout, brush, DrawTextOptions.None);
             if (target.EndDraw().Failure) return;
 
             var size = new SIZE { Width = width, Height = height };
