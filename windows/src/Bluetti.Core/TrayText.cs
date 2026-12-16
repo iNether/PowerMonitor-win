@@ -43,6 +43,18 @@ public static class TrayText
         return new TrayIconState(pct, r.TotalIn - r.TotalOut > PowerAverage.IdleWatts, !connected);
     }
 
+    /// <summary>
+    /// The battery beside the strip's text: a vertical battery glyph from Segoe Fluent
+    /// Icons (Battery0–Battery10, or BatteryCharging0–9 with a bolt), in tenths of the charge.
+    /// </summary>
+    public static string StripBatteryGlyph(TrayIconState s)
+    {
+        if (s.Percent is not { } pct) return "\uE996"; // BatteryUnknown
+        var tenth = (int)Math.Clamp(Math.Round(pct / 10.0, MidpointRounding.AwayFromZero), 0, 10);
+        if (s.Charging) return tenth >= 9 ? "\uE83E" : ((char)(0xE85A + tenth)).ToString(); // BatteryCharging9 is the fullest
+        return tenth == 10 ? "\uE83F" : ((char)(0xE850 + tenth)).ToString(); // Battery10 sits apart from Battery0–9
+    }
+
     /// <summary>Between the numbers on the strip's first line: wider than one space, no dot.</summary>
     public const string StripGap = "   ";
 

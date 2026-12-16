@@ -35,6 +35,9 @@ public sealed record AppSettings
     /// <summary>While the station charges from the grid, the taskbar text shows the grid voltage instead of power out.</summary>
     public bool TaskbarGridVoltage { get; set; } = true;
 
+    /// <summary>A battery icon left of the taskbar text, filled to the charge.</summary>
+    public bool TaskbarBatteryIcon { get; set; } = true;
+
     /// <summary>Grid voltage outside this range shows yellow or red.</summary>
     public GridRange GridRange { get; set; } = new();
 

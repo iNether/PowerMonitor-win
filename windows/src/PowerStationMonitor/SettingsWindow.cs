@@ -50,6 +50,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
     readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new() { Header = "While charging, show grid voltage in the taskbar text instead of power out" };
+    readonly ToggleSwitch _batteryOnStrip = new() { Header = "Show a battery icon left of the taskbar text" };
     readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = "Use the defaults" };
     readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -192,6 +193,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Section("Windows"));
         root.Children.Add(_strip);
         root.Children.Add(_stripNote);
+        root.Children.Add(_batteryOnStrip);
         root.Children.Add(_startup);
         root.Children.Add(Section("Grid voltage"));
         root.Children.Add(_gridOnStrip);
@@ -244,6 +246,7 @@ sealed class SettingsWindow : Window
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
+        _batteryOnStrip.IsOn = _draft.TaskbarBatteryIcon;
         ShowRange(_draft.GridRange);
         _outagesOn.IsOn = _draft.OutagesOn;
         _outagePanel.Visibility = _draft.OutagesOn ? Visibility.Visible : Visibility.Collapsed;
@@ -487,6 +490,7 @@ sealed class SettingsWindow : Window
             ScheduleStyle = now.ScheduleStyle,
             ScheduleCollapsed = now.ScheduleCollapsed,
             TaskbarGridVoltage = _gridOnStrip.IsOn,
+            TaskbarBatteryIcon = _batteryOnStrip.IsOn,
             GridRange = range,
             Connection = wifi ? Connection.Wifi : Connection.Bluetooth,
             WifiHost = host.Length == 0 ? null : host,
