@@ -65,6 +65,7 @@ sealed class SettingsWindow : Window
     readonly ComboBox _queue = new() { Header = "Your queue", Width = 140 };
     readonly Button _findAddress = new() { Content = "Find by address…" };
     readonly ToggleSwitch _keepAddress = new();
+    readonly Button _updateQueue = new() { Content = "Update queue now" };
     readonly TextBlock _addressNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     // The address last found with Find by address; saved only while Keep my address is on.
     SavedAddress? _address;
@@ -126,8 +127,9 @@ sealed class SettingsWindow : Window
         };
         _findAddress.Click += (_, _) => _ = FindAddressAsync();
         Describe(_keepAddress, "Keep my address to update the queue",
-            "Looks your address up again once a day and switches the queue if the operator moves it. The address stays in the settings file on this PC.");
+            "Looks your address up again every 1 to 5 hours and switches the queue if the operator moves it. The address stays in the settings file on this PC.");
         _keepAddress.Toggled += (_, _) => ShowAddress();
+        _updateQueue.Click += (_, _) => _ = UpdateQueueAsync();
         Describe(_outagesOn, "Planned outages",
             "Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not.");
         _outageNote.Text = "During an outage, the time to its planned end shows beside the time left: " +
@@ -141,6 +143,7 @@ sealed class SettingsWindow : Window
         lookupRow.Children.Add(_lookup);
         _outagePanel.Children.Add(lookupRow);
         _outagePanel.Children.Add(Pair(_keepAddress, _addressNote));
+        _outagePanel.Children.Add(_updateQueue);
         _outagePanel.Children.Add(_queueStatus);
         _outagePanel.Children.Add(_outageCredit);
 
@@ -400,9 +403,38 @@ sealed class SettingsWindow : Window
         var r = ChosenRegion;
         _keepAddress.Visibility = r?.Address is null ? Visibility.Collapsed : Visibility.Visible;
         _addressNote.Visibility = _keepAddress.Visibility;
+        var saved = _keepAddress.IsOn && _address is { } a && a.Region == r?.Id ? _address : null;
         _addressNote.Text = !_keepAddress.IsOn ? "Off: no address is saved, only the region and queue."
-            : _address is { } a && a.Region == r?.Id ? $"Saved: {a.Text}."
+            : saved is not null ? $"Saved: {saved.Text}."
             : "Use Find by address to choose the address to keep.";
+        _updateQueue.Visibility = saved is not null && _keepAddress.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Looks the saved address up now and picks the queue it's in (saved with Save).</summary>
+    async Task UpdateQueueAsync()
+    {
+        if (ChosenRegion is not { Address: not null } r || _address is not { } a || a.Region != r.Id) return;
+        _updateQueue.IsEnabled = false;
+        _addressNote.Text = "Looking up the queue…";
+        try
+        {
+            var found = await AddressLookup.For(r.Address).QueueAsync(a.Items, CancellationToken.None);
+            if (found.Queue is { } q)
+            {
+                var before = PickedQueue;
+                FillQueues(_queue.Items.OfType<string>().ToList(), q);
+                _addressNote.Text = q == before ? $"Saved: {a.Text}. Still queue {q}." : $"Saved: {a.Text}. Now queue {q}, was {before}; Save to keep it.";
+            }
+            else _addressNote.Text = $"Saved: {a.Text}. {found.Message ?? "The operator gave no queue for it."}";
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or LookupNotFoundException or System.Text.Json.JsonException)
+        {
+            _addressNote.Text = $"Saved: {a.Text}. The operator's service didn't answer; try again later.";
+        }
+        finally
+        {
+            _updateQueue.IsEnabled = true;
+        }
     }
 
     void ShowConnection()

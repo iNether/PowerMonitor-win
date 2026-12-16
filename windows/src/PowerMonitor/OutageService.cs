@@ -14,10 +14,13 @@ sealed class OutageService : IDisposable
     readonly DispatcherQueue _ui;
     CancellationTokenSource? _cts;
     string? _region;
-    // Looks the saved address up again once a day, when Settings keeps it.
+    // Looks the saved address up again every 1 to 5 hours, when Settings keeps it.
     CancellationTokenSource? _addressCts;
     string? _address;
-    static readonly TimeSpan AddressFirst = TimeSpan.FromMinutes(5), AddressEvery = TimeSpan.FromDays(1), AddressRetry = TimeSpan.FromHours(1);
+    static readonly TimeSpan AddressRetry = TimeSpan.FromHours(1);
+
+    /// <summary>A new random wait of 1 to 5 hours before each look-up, as the user asked.</summary>
+    static TimeSpan AddressEvery() => TimeSpan.FromMinutes(Random.Shared.Next(60, 5 * 60 + 1));
 
     public OutageService(DispatcherQueue ui) => _ui = ui;
 
@@ -162,7 +165,7 @@ sealed class OutageService : IDisposable
 
     async Task AddressLoopAsync(OutageRegion region, SavedAddress address, CancellationToken ct)
     {
-        var wait = AddressFirst;
+        var wait = AddressEvery();
         while (!ct.IsCancellationRequested)
         {
             try { await Task.Delay(wait, ct); }
@@ -171,7 +174,7 @@ sealed class OutageService : IDisposable
             {
                 var lookup = AddressLookup.For(region.Address!);
                 var found = await Task.Run(() => lookup.QueueAsync(address.Items, ct), ct);
-                wait = found.Queue is null ? AddressRetry : AddressEvery;
+                wait = found.Queue is null ? AddressRetry : AddressEvery();
                 if (found.Queue is { } queue)
                     _ui.TryEnqueue(() =>
                     {
