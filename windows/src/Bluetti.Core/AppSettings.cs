@@ -60,6 +60,14 @@ public sealed record AppSettings
     public string OutageRegion { get; set; } = OutageSources.DefaultRegion;
     /// <summary>The sub-queue, "1.1" to "6.2" (some operators have more).</summary>
     public string OutageQueue { get; set; } = "1.1";
+    /// <summary>
+    /// Keep the address picked in Find by address, to look its queue up again once a day
+    /// and follow the operator when it moves the house to another queue. Off by default:
+    /// then no address is saved, only the region and queue.
+    /// </summary>
+    public bool KeepOutageAddress { get; set; }
+    /// <summary>That address, step by step as the operator's service named it; only while <see cref="KeepOutageAddress"/> is on.</summary>
+    public SavedAddress? OutageAddress { get; set; }
     /// <summary>How the window draws the outage schedule: a 24-hour ring or strips for today and tomorrow.</summary>
     public ScheduleStyle ScheduleStyle { get; set; } = ScheduleStyle.Ring;
     /// <summary>The outage card shows only today's bar, so the window stays small.</summary>
@@ -98,6 +106,8 @@ public sealed record AppSettings
             var s = JsonSerializer.Deserialize(json, CoreJson.Default.AppSettings);
             // A missing, null or nonsensical range goes back to the defaults.
             if (s is not null && (s.GridRange is null || s.GridRange.Check() is not null)) s = s with { GridRange = new() };
+            // An address is kept only while the switch for it is on.
+            if (s is not null && !s.KeepOutageAddress && s.OutageAddress is not null) s = s with { OutageAddress = null };
             if (s is not null && OutageSources.Region(s.OutageRegion) is null) s = s with { OutageRegion = OutageSources.DefaultRegion };
             if (s is not null && string.IsNullOrWhiteSpace(s.OutageQueue)) s = s with { OutageQueue = "1.1" };
             return s;
@@ -122,4 +132,12 @@ public sealed record AppSettings
     }
 
     public void Save(string? path = null) => Files.WriteAtomic(path ?? Files.SettingsPath, ToJson());
+}
+
+/// <summary>An address found by Find by address: its region and the place picked at each step.</summary>
+public sealed record SavedAddress(string Region, List<LookupItem> Items)
+{
+    /// <summary>"Kyiv, Khreshchatyk, 1": the steps' names.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Text => string.Join(", ", Items.Select(i => i.Name));
 }

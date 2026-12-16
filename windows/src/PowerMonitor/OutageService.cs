@@ -14,6 +14,10 @@ sealed class OutageService : IDisposable
     readonly DispatcherQueue _ui;
     CancellationTokenSource? _cts;
     string? _region;
+    // Looks the saved address up again once a day, when Settings keeps it.
+    CancellationTokenSource? _addressCts;
+    string? _address;
+    static readonly TimeSpan AddressFirst = TimeSpan.FromMinutes(5), AddressEvery = TimeSpan.FromDays(1), AddressRetry = TimeSpan.FromHours(1);
 
     public OutageService(DispatcherQueue ui) => _ui = ui;
 
@@ -32,7 +36,18 @@ sealed class OutageService : IDisposable
     /// <summary>The sub-queues the operator publishes, or the usual 1.1–6.2 before anything is loaded.</summary>
     public IReadOnlyList<string> Queues => OutageSchedule.QueuesIn(Days);
 
-    public string Status => OutageText.Status(Days, Updated, Error, DateTimeOffset.Now);
+    public string Status => Moved is { } m && DateTimeOffset.Now - m.At < TimeSpan.FromDays(1)
+        ? $"{m.Text}\n{OutageText.Status(Days, Updated, Error, DateTimeOffset.Now)}"
+        : OutageText.Status(Days, Updated, Error, DateTimeOffset.Now);
+
+    /// <summary>The operator moved the saved address to another queue: shown under the schedule for a day.</summary>
+    public (string Text, DateTimeOffset At)? Moved { get; private set; }
+
+    /// <summary>The saved address is now in this queue, not the one in Settings. Raised on the UI thread.</summary>
+    public event Action<string>? QueueFound;
+
+    public void NoteMove(string from, string to) =>
+        Moved = ($"The operator moved your address from queue {from} to {to}.", DateTimeOffset.Now);
 
     /// <summary>Follows the settings: starts, stops, or switches region or queue.</summary>
     public void Apply(AppSettings s)
@@ -51,6 +66,7 @@ sealed class OutageService : IDisposable
             Emergency = null;
         }
         Periods = Outages.OffPeriods(Days, Queue);
+        WatchAddress(region, s);
         if (restart)
         {
             Stop();
@@ -128,6 +144,45 @@ sealed class OutageService : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>Starts or stops the daily look-up of the saved address.</summary>
+    void WatchAddress(OutageRegion region, AppSettings s)
+    {
+        var address = On && s.KeepOutageAddress && s.OutageAddress is { } a && a.Region == region.Id
+            && region.Address is not null && a.Items.Count > 0 ? a : null;
+        var key = address is null ? null : $"{region.Id}|{string.Join("|", address.Items.Select(i => i.Id))}";
+        if (key == _address) return;
+        _address = key;
+        _addressCts?.Cancel();
+        _addressCts?.Dispose();
+        _addressCts = null;
+        if (address is null) return;
+        _addressCts = new CancellationTokenSource();
+        _ = AddressLoopAsync(region, address, _addressCts.Token);
+    }
+
+    async Task AddressLoopAsync(OutageRegion region, SavedAddress address, CancellationToken ct)
+    {
+        var wait = AddressFirst;
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(wait, ct); }
+            catch (OperationCanceledException) { return; }
+            try
+            {
+                var lookup = AddressLookup.For(region.Address!);
+                var found = await Task.Run(() => lookup.QueueAsync(address.Items, ct), ct);
+                wait = found.Queue is null ? AddressRetry : AddressEvery;
+                if (found.Queue is { } queue)
+                    _ui.TryEnqueue(() =>
+                    {
+                        if (!ct.IsCancellationRequested && queue != Queue) QueueFound?.Invoke(queue);
+                    });
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception) { wait = AddressRetry; } // offline or the service is down: try again later
+        }
+    }
+
     void Stop()
     {
         _cts?.Cancel();
@@ -135,5 +190,9 @@ sealed class OutageService : IDisposable
         _cts = null;
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _addressCts?.Cancel();
+    }
 }

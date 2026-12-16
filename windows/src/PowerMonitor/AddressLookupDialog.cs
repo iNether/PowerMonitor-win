@@ -75,6 +75,9 @@ sealed class AddressLookupDialog
         Show();
     }
 
+    /// <summary>The address as picked, a place per step, once <see cref="PickAsync"/> returned a queue.</summary>
+    public IReadOnlyList<LookupItem> Chosen => _chosen.ToList();
+
     /// <summary>The queue the person picked, or null.</summary>
     public async Task<string?> PickAsync()
     {

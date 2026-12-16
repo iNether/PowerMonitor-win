@@ -106,4 +106,18 @@ public class OutageSourceTests
         Assert.Equal(OutageSources.DefaultRegion, AppSettings.FromJson("""{"outageRegion":"atlantis"}""")!.OutageRegion);
         Assert.False(AppSettings.FromJson("{}")!.OutagesOn);
     }
+
+    [Fact]
+    public void AddressIsKeptOnlyWhileItsSwitchIsOn()
+    {
+        var address = new SavedAddress("kyiv", [new("1", "Street A"), new("2", "1")]);
+        var on = AppSettings.FromJson(new AppSettings { KeepOutageAddress = true, OutageAddress = address }.ToJson())!;
+        Assert.Equal("Street A, 1", on.OutageAddress!.Text);
+        Assert.Equal("kyiv", on.OutageAddress.Region);
+        Assert.DoesNotContain("\"text\"", new AppSettings { KeepOutageAddress = true, OutageAddress = address }.ToJson());
+
+        var off = AppSettings.FromJson(new AppSettings { KeepOutageAddress = false, OutageAddress = address }.ToJson())!;
+        Assert.Null(off.OutageAddress);
+        Assert.False(AppSettings.FromJson("{}")!.KeepOutageAddress);
+    }
 }

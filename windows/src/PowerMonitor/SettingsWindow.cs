@@ -64,6 +64,10 @@ sealed class SettingsWindow : Window
     readonly ComboBox _region = new() { Header = "Region", Width = 300 };
     readonly ComboBox _queue = new() { Header = "Your queue", Width = 140 };
     readonly Button _findAddress = new() { Content = "Find by address…" };
+    readonly ToggleSwitch _keepAddress = new();
+    readonly TextBlock _addressNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    // The address last found with Find by address; saved only while Keep my address is on.
+    SavedAddress? _address;
     readonly HyperlinkButton _lookup = new() { Content = "Operator's site" };
     readonly TextBlock _queueStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
     readonly TextBlock _outageNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -83,7 +87,7 @@ sealed class SettingsWindow : Window
         Title = "Power Monitor settings";
         SystemBackdrop = new MicaBackdrop();
 
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _queueStatus, _nameNote })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _queueStatus, _nameNote, _addressNote })
             _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
@@ -121,6 +125,9 @@ sealed class SettingsWindow : Window
             if (_outagesOn.IsOn) ShowRegion(); // now it may load the region's queues
         };
         _findAddress.Click += (_, _) => _ = FindAddressAsync();
+        Describe(_keepAddress, "Keep my address to update the queue",
+            "Looks your address up again once a day and switches the queue if the operator moves it. The address stays in the settings file on this PC.");
+        _keepAddress.Toggled += (_, _) => ShowAddress();
         Describe(_outagesOn, "Planned outages",
             "Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not.");
         _outageNote.Text = "During an outage, the time to its planned end shows beside the time left: " +
@@ -133,6 +140,7 @@ sealed class SettingsWindow : Window
         lookupRow.Children.Add(_findAddress);
         lookupRow.Children.Add(_lookup);
         _outagePanel.Children.Add(lookupRow);
+        _outagePanel.Children.Add(Pair(_keepAddress, _addressNote));
         _outagePanel.Children.Add(_queueStatus);
         _outagePanel.Children.Add(_outageCredit);
 
@@ -260,6 +268,8 @@ sealed class SettingsWindow : Window
         _batteryOnStrip.IsOn = _draft.TaskbarBatteryIcon;
         ShowRange(_draft.GridRange);
         _outagesOn.IsOn = _draft.OutagesOn;
+        _keepAddress.IsOn = _draft.KeepOutageAddress;
+        _address = _draft.OutageAddress;
         _outagePanel.Visibility = _draft.OutagesOn ? Visibility.Visible : Visibility.Collapsed;
         var region = OutageSources.Regions.ToList().FindIndex(r => r.Id == _draft.OutageRegion);
         _region.SelectedIndex = region >= 0 ? region : OutageSources.Regions.ToList().FindIndex(r => r.Id == OutageSources.DefaultRegion);
@@ -319,6 +329,7 @@ sealed class SettingsWindow : Window
         _lookup.NavigateUri = r.LookupPage;
         ToolTipService.SetToolTip(_lookup, $"{r.OperatorName}: {r.LookupPage.Host}");
         _findAddress.Visibility = r.Address is null ? Visibility.Collapsed : Visibility.Visible;
+        ShowAddress();
         _outageCredit.Content = r.Attribution?.Text ?? $"Schedule data: {r.OperatorName}";
         _outageCredit.NavigateUri = r.Attribution?.Url ?? r.LookupPage;
         _queueStatus.Text = "";
@@ -374,8 +385,24 @@ sealed class SettingsWindow : Window
     async Task FindAddressAsync()
     {
         if (ChosenRegion is not { Address: not null } r || Content.XamlRoot is not { } root) return;
-        if (await new AddressLookupDialog(root, r).PickAsync() is { } q)
+        var dialog = new AddressLookupDialog(root, r);
+        if (await dialog.PickAsync() is { } q)
+        {
             FillQueues(_queue.Items.OfType<string>().ToList(), q);
+            _address = new SavedAddress(r.Id, dialog.Chosen.ToList());
+            ShowAddress();
+        }
+    }
+
+    /// <summary>The note under Keep my address: the address kept, or how to get one.</summary>
+    void ShowAddress()
+    {
+        var r = ChosenRegion;
+        _keepAddress.Visibility = r?.Address is null ? Visibility.Collapsed : Visibility.Visible;
+        _addressNote.Visibility = _keepAddress.Visibility;
+        _addressNote.Text = !_keepAddress.IsOn ? "Off: no address is saved, only the region and queue."
+            : _address is { } a && a.Region == r?.Id ? $"Saved: {a.Text}."
+            : "Use Find by address to choose the address to keep.";
     }
 
     void ShowConnection()
@@ -519,6 +546,9 @@ sealed class SettingsWindow : Window
             OutagesOn = _outagesOn.IsOn,
             OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
             OutageQueue = queue,
+            // The address is saved only while its switch is on, and only for its own region.
+            KeepOutageAddress = _keepAddress.IsOn,
+            OutageAddress = _keepAddress.IsOn && _address is { } a && a.Region == ChosenRegion?.Id ? _address : null,
             // The window may have been detached or moved while Settings was open.
             WindowDetached = now.WindowDetached,
             WindowX = now.WindowX,

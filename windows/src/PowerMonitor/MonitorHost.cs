@@ -26,6 +26,15 @@ sealed class MonitorHost : IAsyncDisposable
         _history = History.Load(Files.HistoryPath, DateTimeOffset.Now);
         Outages = new OutageService(ui);
         Outages.Changed += () => Changed?.Invoke();
+        // The saved address is in another queue now: follow it, and say so under the schedule.
+        Outages.QueueFound += queue =>
+        {
+            var from = _settings.OutageQueue;
+            _settings = _settings with { OutageQueue = queue };
+            TrySave(() => _settings.Save());
+            Outages.NoteMove(from, queue);
+            Outages.Apply(_settings);
+        };
         Outages.Apply(_settings);
     }
 
