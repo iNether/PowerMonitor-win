@@ -43,15 +43,18 @@ public static class TrayText
         return new TrayIconState(pct, r.TotalIn - r.TotalOut > PowerAverage.IdleWatts, !connected);
     }
 
-    /// <summary>The taskbar strip: "62% · 3:20" draining, "62% · ↑0:45" charging, or "62%".</summary>
+    /// <summary>Between the numbers on the strip's first line: wider than one space, no dot.</summary>
+    public const string StripGap = "   ";
+
+    /// <summary>The taskbar strip: "62%   3:20" draining, "62%   ↑0:45" charging, or "62%".</summary>
     public static string Strip(Reading? r, Eta? eta)
     {
         if (r is null) return "—";
         var soc = r.Soc is { } s ? $"{s:0}%" : "?";
         return eta switch
         {
-            Eta.ToEmpty e => $"{soc} · {Format.Clock(e.Minutes)}",
-            Eta.ToFull f => $"{soc} · ↑{Format.Clock(f.Minutes)}",
+            Eta.ToEmpty e => $"{soc}{StripGap}{Format.Clock(e.Minutes)}",
+            Eta.ToFull f => $"{soc}{StripGap}↑{Format.Clock(f.Minutes)}",
             _ => soc,
         };
     }
