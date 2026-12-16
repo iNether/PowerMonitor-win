@@ -87,29 +87,35 @@ public sealed record Reading
 
     public bool? IsOn(Output output) => output == Output.Ac ? AcOn : DcOn;
 
-    /// <summary>Rough time to full or empty. Ignores inverter losses and charge tapering.</summary>
-    public Eta? Eta
+    /// <summary>Rough time to full or empty from this reading alone. Ignores inverter losses and charge tapering.</summary>
+    public Eta? Eta => EtaFor(TotalIn - TotalOut);
+
+    /// <summary>
+    /// Time to full or empty at <paramref name="netWatts"/> (input minus output), from this
+    /// reading's battery level. The monitor passes the 5-minute average (<see cref="PowerAverage"/>),
+    /// so the estimate does not jump with every reading.
+    /// </summary>
+    public Eta? EtaFor(double netWatts)
     {
-        get
+        if (Soc is not { } soc || CapacityWhNow is not { } cap || AcIn is null || AcOut is null) return null;
+        if (soc >= 100 && TotalIn > 0) return new Eta.Charged();
+        // Small differences are measurement noise or grid passthrough, where the
+        // grid feeds the load and the battery is idle.
+        if (netWatts > PowerAverage.IdleWatts && soc < 100)
         {
-            if (Soc is not { } soc || CapacityWhNow is not { } cap || AcIn is null || AcOut is null) return null;
-            var net = TotalIn - TotalOut;
-            if (soc >= 100 && TotalIn > 0) return new Eta.Charged();
-            // Small differences are measurement noise or grid passthrough, where the
-            // grid feeds the load and the battery is idle.
-            if (net > 30 && soc < 100)
-            {
-                var minutes = (100 - soc) / 100 * cap / net * 60;
-                return minutes > 99 * 60 ? null : new Eta.ToFull((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
-            }
-            if (net < -30 && soc > 0)
-            {
-                var minutes = soc / 100 * cap / -net * 60;
-                return minutes > 99 * 60 ? null : new Eta.ToEmpty((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
-            }
-            return null;
+            var minutes = (100 - soc) / 100 * cap / netWatts * 60;
+            return minutes > MaxEtaMinutes ? null : new Eta.ToFull((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
         }
+        if (netWatts < -PowerAverage.IdleWatts && soc > 0)
+        {
+            var minutes = soc / 100 * cap / -netWatts * 60;
+            return minutes > MaxEtaMinutes ? null : new Eta.ToEmpty((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
+        }
+        return null;
     }
+
+    /// <summary>Longer estimates are hidden, as in the Mac app.</summary>
+    public const int MaxEtaMinutes = 99 * 60;
 
     /// <summary>Drops values that cannot be a mains voltage (a misread register or a wrong scale).</summary>
     public static double? PlausibleVoltage(double? v) => v is { } x && x >= 0 && x <= 300 ? x : null;

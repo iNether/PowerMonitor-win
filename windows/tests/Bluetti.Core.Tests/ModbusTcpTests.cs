@@ -130,7 +130,11 @@ sealed class FakeStation : IAsyncDisposable
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public int Connections { get; private set; }
     /// <summary>A request for this address gets no answer, as on a station that does not serve it.</summary>
-    public int? SilentAt { get; init; }
+    public int? SilentAt { get; set; }
+    /// <summary>Writes received (address, value), in order.</summary>
+    public List<(int Addr, int Value)> Writes { get; } = [];
+    /// <summary>The address a write's answer echoes instead of its own.</summary>
+    public Dictionary<int, int> WriteEchoes { get; } = [];
 
     public FakeStation(Dictionary<int, ushort> regs)
     {
@@ -168,7 +172,16 @@ sealed class FakeStation : IAsyncDisposable
                     var count = BinaryPrimitives.ReadUInt16BigEndian(req.AsSpan(10));
                     if (addr == SilentAt) continue;
                     byte[] pdu;
-                    if (Enumerable.Range(addr, count).All(_regs.ContainsKey))
+                    if (req[7] == 0x06)
+                    {
+                        // Write single register: echo address and value, or the internal
+                        // address the real station echoes (3008 for 57005).
+                        Writes.Add((addr, count));
+                        _regs[addr] = count;
+                        var echo = WriteEchoes.GetValueOrDefault(addr, addr);
+                        pdu = [0x06, (byte)(echo >> 8), (byte)echo, req[10], req[11]];
+                    }
+                    else if (Enumerable.Range(addr, count).All(_regs.ContainsKey))
                     {
                         pdu = new byte[2 + 2 * count];
                         pdu[0] = 0x03;

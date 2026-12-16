@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Text for values, as the Mac app shows them. Translated from the formatting
+// functions in Sources/BluettiCore/Station.swift. English only for now; the
+// translations come with the UI (milestone 7).
+
+using System.Globalization;
+
+namespace Bluetti.Core;
+
+public static class Format
+{
+    static readonly CultureInfo C = CultureInfo.InvariantCulture;
+
+    /// <summary>"546 W", "1.8 kW", "12 kW", or "—" when unknown.</summary>
+    public static string Power(double? w)
+    {
+        if (w is not { } v) return "—";
+        if (Math.Abs(v) >= 1000) return (v / 1000).ToString(Math.Abs(v) >= 10000 ? "0" : "0.0", C) + " kW";
+        return ((long)Math.Round(v, MidpointRounding.AwayFromZero)).ToString(C) + " W";
+    }
+
+    public static string Voltage(double v) => v.ToString("0", C) + " V";
+
+    /// <summary>"45 min", "3 h", "3 h 20 min".</summary>
+    public static string Minutes(int minutes)
+    {
+        if (minutes < 60) return $"{minutes} min";
+        int h = minutes / 60, m = minutes % 60;
+        return m > 0 ? $"{h} h {m} min" : $"{h} h";
+    }
+
+    /// <summary>Hours and minutes like a clock, "3:20", for the taskbar strip.</summary>
+    public static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
+
+    /// <summary>"empty in 3 h 20 min", "full in 45 min", "charged", or null.</summary>
+    public static string? Eta(Eta? eta) => eta switch
+    {
+        Core.Eta.ToFull f => $"full in {Minutes(f.Minutes)}",
+        Core.Eta.ToEmpty e => $"empty in {Minutes(e.Minutes)}",
+        Core.Eta.Charged => "charged",
+        _ => null,
+    };
+
+    /// <summary>Bluetooth AC output modes, as the Mac app names them.</summary>
+    public static readonly IReadOnlyDictionary<string, string> AcModeNames = new Dictionary<string, string>
+    {
+        ["STOP"] = "Off",
+        ["INVERTER_OUTPUT"] = "Inverter (from battery)",
+        ["BYPASS_OUTPUT_C"] = "Grid passthrough",
+        ["BYPASS_OUTPUT_D"] = "Grid passthrough",
+        ["LOAD_MATCHING"] = "Load matching",
+    };
+
+    public static string? AcMode(string? mode) =>
+        mode is null ? null : AcModeNames.TryGetValue(mode, out var name) ? name : mode;
+}

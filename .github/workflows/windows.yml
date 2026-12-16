@@ -1,4 +1,4 @@
-# Windows port (windows/ folder). The Swift CI in docs/DEVELOPMENT.md §9 is separate.
+# Windows app (windows/ folder). bluetti-win is Windows-only; the upstream Swift code isn't built here.
 name: Windows
 
 on:
@@ -12,15 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  core-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - run: dotnet test windows/tests/Bluetti.Core.Tests -c Release
-
   windows:
     runs-on: windows-latest
     steps:

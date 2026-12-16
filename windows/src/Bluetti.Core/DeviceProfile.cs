@@ -29,6 +29,7 @@ public static class AppFields
     public const string AcSwitch = "ac_o_switch";
     public const string DcSwitch = "dc_o_switch";
     public const string DeviceType = "d_inverter_type";
+    public const string Serial = "d_serial";
 
     // Modbus TCP names (AC300/AC500 family): grid power is signed and solar is the DC input.
     public const string GridPower = "g_i_p_total";
