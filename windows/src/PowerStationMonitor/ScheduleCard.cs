@@ -20,7 +20,7 @@ namespace PowerStationMonitor;
 
 sealed class ScheduleCard
 {
-    const double RingSize = 210, RingWidth = 18, StripHeight = 38;
+    const double RingSize = 210, RingWidth = 18, MiniSize = 84, MiniWidth = 10, StripHeight = 38;
     // The Mac app's colours: blue for the "now" hand, orange for the half hours that may go either way.
     static readonly Color Blue = Color.FromArgb(255, 0x0A, 0x84, 0xFF);
     static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
@@ -33,6 +33,11 @@ sealed class ScheduleCard
     OutageInfo? _info;
     string _status = "";
     bool _tomorrow;
+    // What the card was last drawn from: redrawing on every reading would replace the
+    // part under the mouse, and its hover label with it.
+    string _drawn = "";
+    // Where the hover label is, so a redraw (once a minute, for the "now" hand) keeps it.
+    (string Key, Point At)? _hover;
 
     public Border View { get; } = new() { Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
 
@@ -51,6 +56,7 @@ sealed class ScheduleCard
         View.Background = Brush("CardBackgroundFillColorDefaultBrush");
         View.BorderBrush = Brush("CardStrokeColorDefaultBrush");
         View.Child = _stack;
+        View.PointerExited += (_, _) => _hover = null;
     }
 
     /// <summary>The countdown for a screen reader.</summary>
@@ -63,12 +69,23 @@ sealed class ScheduleCard
     {
         _info = info;
         _status = status;
-        Draw();
+        if (Signature() != _drawn) Draw();
+    }
+
+    /// <summary>Everything Draw shows, with now to the minute.</summary>
+    string Signature()
+    {
+        if (_info is not { } i) return "";
+        static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
+        return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Day(i.Today), Day(i.Tomorrow), i.DayStart,
+            Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme);
     }
 
     void Draw()
     {
         if (_info is not { } info) return;
+        _drawn = Signature();
         var style = _style();
         var slots = _tomorrow ? info.Tomorrow : info.Today;
         var now = OutageCard.NowSlot(info);
@@ -120,11 +137,14 @@ sealed class ScheduleCard
         head.Children.Add(fold);
         _stack.Children.Add(head);
 
-        // Collapsed: today's bar alone, so the window stays small.
+        // Collapsed, so the window stays small: a small clock in the ring view, today's
+        // bar in the strips view.
         if (collapsed)
         {
             _tomorrow = false;
-            _stack.Children.Add(StripRow("Today", info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6));
+            _drawn = Signature();
+            if (style == ScheduleStyle.Ring) _stack.Children.Add(MiniClock(info, now));
+            else _stack.Children.Add(StripRow("Today", info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6));
             return;
         }
 
@@ -232,10 +252,11 @@ sealed class ScheduleCard
     }
 
     /// <summary>The day clockwise from midnight at the top: green with power, dark without, orange for maybe.</summary>
-    FrameworkElement Ring(Slot[]? slots, double? now, bool emergency, RingCenter center)
+    FrameworkElement Ring(Slot[]? slots, double? now, bool emergency, RingCenter center, bool mini = false)
     {
-        var canvas = new Canvas { Width = RingSize, Height = RingSize };
-        double c = RingSize / 2, r = RingSize / 2 - RingWidth / 2 - 2, step = 360.0 / 48;
+        double size = mini ? MiniSize : RingSize, width = mini ? MiniWidth : RingWidth;
+        var canvas = new Canvas { Width = size, Height = size };
+        double c = size / 2, r = size / 2 - width / 2 - 2, step = 360.0 / 48;
         Point At(double degrees, double radius)
         {
             var a = (degrees - 90) * Math.PI / 180;
@@ -243,6 +264,7 @@ sealed class ScheduleCard
         }
 
         // One block per state, with a 1° gap where the state changes.
+        var arcs = new List<UIElement>();
         foreach (var run in OutageCard.Runs(slots, now))
         {
             var from = run.From;
@@ -264,19 +286,20 @@ sealed class ScheduleCard
             geometry.Figures.Add(figure);
             var arc = new Microsoft.UI.Xaml.Shapes.Path
             {
-                Data = geometry, StrokeThickness = RingWidth, Stroke = SlotBrush(run.Slot, emergency, run.Past),
+                Data = geometry, StrokeThickness = width, Stroke = SlotBrush(run.Slot, emergency, run.Past),
             };
-            if (slots is not null) ToolTipService.SetToolTip(arc, OutageCard.RangeText(slots, Math.Min(47, (int)from)));
             canvas.Children.Add(arc);
+            arcs.Add(arc);
         }
 
         // Hour ticks inside the ring, longer every 6 hours, with labels.
-        var inner = r - RingWidth / 2 - 3;
+        var inner = r - width / 2 - 3;
         var ink = Brush("TextFillColorPrimaryBrush") is SolidColorBrush b ? b.Color : Colors.Gray;
         for (var h = 0; h < 24; h++)
         {
             var longTick = h % 6 == 0;
-            var len = longTick ? 5 : 2.5;
+            if (mini && !longTick) continue;
+            var len = longTick ? (mini ? 3 : 5) : 2.5;
             var p1 = At(h * 15, inner);
             var p2 = At(h * 15, inner - len);
             canvas.Children.Add(new Line
@@ -284,7 +307,7 @@ sealed class ScheduleCard
                 X1 = p1.X, Y1 = p1.Y, X2 = p2.X, Y2 = p2.Y, StrokeThickness = longTick ? 1.2 : 1,
                 Stroke = new SolidColorBrush(ink) { Opacity = longTick ? 0.45 : 0.25 },
             });
-            if (!longTick) continue;
+            if (!longTick || mini) continue;
             var at = At(h * 15, inner - 13);
             var label = new TextBlock
             {
@@ -299,14 +322,27 @@ sealed class ScheduleCard
         // Now: a hand across the ring.
         if (now is >= 0 and < 48)
         {
-            var p1 = At(now.Value * step, r - RingWidth / 2 - 4);
-            var p2 = At(now.Value * step, r + RingWidth / 2 + 2);
+            var p1 = At(now.Value * step, r - width / 2 - (mini ? 2 : 4));
+            var p2 = At(now.Value * step, r + width / 2 + (mini ? 1.5 : 2));
             canvas.Children.Add(new Line
             {
-                X1 = p1.X, Y1 = p1.Y, X2 = p2.X, Y2 = p2.Y, StrokeThickness = 3,
+                X1 = p1.X, Y1 = p1.Y, X2 = p2.X, Y2 = p2.Y, StrokeThickness = mini ? 2.5 : 3,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Stroke = new SolidColorBrush(Blue),
             });
         }
+
+        var ring = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
+        ring.Children.Add(canvas);
+        AutomationProperties.SetName(ring, $"{(_tomorrow ? "Tomorrow" : "Today")}: {center.Value} {center.Caption}. " +
+            OutageCard.Summary(slots, _tomorrow));
+        // Hovering the ring shows the exact times of the stretch under the mouse.
+        if (slots is not null)
+            Hover(ring, arcs, (_tomorrow ? "ring tomorrow" : "ring today") + (mini ? " mini" : ""), slots, p =>
+            {
+                var degrees = (Math.Atan2(p.Y - c, p.X - c) * 180 / Math.PI + 90 + 360) % 360;
+                return (int)(degrees / 7.5);
+            });
+        if (mini) return ring;
 
         // The centre: how long until the power changes, or the day's total.
         var middle = new StackPanel { Width = 118, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -339,13 +375,95 @@ sealed class ScheduleCard
                 MaxLines = 2, Foreground = Brush("TextFillColorSecondaryBrush"),
             });
 
-        var ring = new Grid { Width = RingSize, Height = RingSize, HorizontalAlignment = HorizontalAlignment.Center };
-        ring.Children.Add(canvas);
-        ring.Children.Add(middle);
-        AutomationProperties.SetName(ring, $"{(_tomorrow ? "Tomorrow" : "Today")}: {center.Value} {center.Caption}. " +
-            OutageCard.Summary(slots, _tomorrow));
+        ring.Children.Insert(1, middle);
         return ring;
     }
+
+    /// <summary>
+    /// The collapsed card in the ring view: today's clock, small, with how long until the
+    /// power changes and the day's total beside it.
+    /// </summary>
+    FrameworkElement MiniClock(OutageInfo info, double now)
+    {
+        var center = OutageCard.Center(info, false);
+        var row = new Grid { ColumnSpacing = 14 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(Ring(info.Today, now, info.Emergency is not null, center, mini: true));
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock
+        {
+            Text = center.Value, Style = Style("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap,
+            Foreground = center.Tint switch
+            {
+                RingTint.Green => Brush("SystemFillColorSuccessBrush"),
+                RingTint.Red => Brush("SystemFillColorCriticalBrush"),
+                _ => Brush("TextFillColorPrimaryBrush"),
+            },
+        });
+        if (center.Caption.Length > 0) text.Children.Add(Caption(center.Caption));
+        text.Children.Add(Caption(OutageCard.Summary(info.Today, false)));
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        return row;
+    }
+
+    /// <summary>
+    /// A label like a tooltip with the exact times of the stretch under the mouse, drawn
+    /// in the card itself: it shows whether or not the window has the focus.
+    /// </summary>
+    void Hover(Panel host, IEnumerable<UIElement> targets, string key, Slot[] slots, Func<Point, int?> slotAt)
+    {
+        var text = new TextBlock { FontSize = 12, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
+        var label = new Border
+        {
+            Child = text, Padding = new Thickness(8, 5, 8, 7), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
+            Background = ThemeBrush("ToolTipBackground", "SolidBackgroundFillColorQuarternaryBrush"),
+            BorderBrush = ThemeBrush("ToolTipBorderBrush", "SurfaceStrokeColorFlyoutBrush"),
+            Visibility = Visibility.Collapsed,
+        };
+        var layer = new Canvas { IsHitTestVisible = false };
+        Canvas.SetZIndex(layer, 100);
+        layer.Children.Add(label);
+        host.Children.Add(layer);
+
+        bool Place(Point at)
+        {
+            if (slotAt(at) is not { } slot) return false;
+            slot = Math.Clamp(slot, 0, slots.Length - 1);
+            text.Text = OutageCard.RangeText(slots, slot);
+            label.Visibility = Visibility.Visible;
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var size = label.DesiredSize;
+            // Above the mouse, kept over the bar or ring where it fits.
+            var room = host.ActualWidth > 0 ? host.ActualWidth : host.Width;
+            Canvas.SetLeft(label, Math.Max(0, Math.Min(at.X - size.Width / 2, room - size.Width)));
+            Canvas.SetTop(label, at.Y - size.Height - 14);
+            return true;
+        }
+        void Hide() => label.Visibility = Visibility.Collapsed;
+
+        foreach (var target in targets)
+        {
+            target.PointerMoved += (_, e) =>
+            {
+                var at = e.GetCurrentPoint(host).Position;
+                if (Place(at)) _hover = (key, at);
+                else { Hide(); _hover = null; }
+            };
+            target.PointerExited += (_, _) =>
+            {
+                Hide();
+                if (_hover?.Key == key) _hover = null;
+            };
+        }
+        // Redrawn while the mouse is on it: put the label back where it was.
+        if (_hover is { } h && h.Key == key)
+            host.Loaded += (_, _) => { if (_hover is { } still && still.Key == key) Place(still.At); };
+    }
+
+    static Brush ThemeBrush(string key, string fallback) =>
+        Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : Brush(fallback);
 
     /// <summary>Today and tomorrow as two strips of half hours, like the operators' tables.</summary>
     FrameworkElement Strips(OutageInfo info, double now, bool emergency)
@@ -434,8 +552,6 @@ sealed class ScheduleCard
                     Fill = SlotBrush(run.Slot, emergency, run.Past),
                     Margin = new Thickness(changeBefore ? 1 : 0, 0, changeAfter ? 1 : 0, 0),
                 };
-                // Hovering shows the exact times of the stretch.
-                ToolTipService.SetToolTip(cell, OutageCard.RangeText(slots, Math.Min(47, (int)run.From)));
                 Grid.SetColumn(cell, bar.ColumnDefinitions.Count - 1);
                 bar.Children.Add(cell);
             }
@@ -459,6 +575,13 @@ sealed class ScheduleCard
 
         var strip = new Grid { Height = StripHeight, Opacity = selected ? 1 : 0.85 };
         strip.Children.Add(clip);
+        // Hovering the bar shows the exact times of the stretch under the mouse.
+        if (slots is not null)
+        {
+            bar.Background = new SolidColorBrush(Colors.Transparent);
+            Hover(strip, [bar], "bar " + label, slots,
+                p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null);
+        }
         if (now is >= 0 and < 48)
         {
             // A hand across the strip, sticking out above and below.
