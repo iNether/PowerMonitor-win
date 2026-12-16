@@ -10,6 +10,7 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -39,17 +40,17 @@ sealed class SettingsWindow : Window
     readonly Button _test = new() { Content = "Test" };
     readonly TextBlock _testStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
-    readonly NumberBox _interval = new() { Header = "Read every (seconds)", Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
+    readonly NumberBox _interval = new() { Header = "Update every (seconds)", Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _intervalNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly ToggleSwitch _keepConnected = new() { Header = "Stay connected between readings" };
+    readonly ToggleSwitch _keepConnected = new();
     readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
     readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
-    readonly ToggleSwitch _gridOnStrip = new() { Header = "While charging, show grid voltage in the taskbar text instead of power out" };
-    readonly ToggleSwitch _batteryOnStrip = new() { Header = "Show a battery icon left of the taskbar text" };
+    readonly ToggleSwitch _gridOnStrip = new();
+    readonly ToggleSwitch _batteryOnStrip = new();
     readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = "Use the defaults" };
     readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -73,6 +74,15 @@ sealed class SettingsWindow : Window
         foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote }) t.Foreground = secondary;
         _error.Foreground = Brush("SystemFillColorCriticalBrush");
 
+        // Each switch gets a short line under its name saying what it does, as in
+        // the Mac app and Windows' own Settings.
+        Describe(_keepConnected, "Stay connected",
+            "Faster and lighter. The BLUETTI phone app cannot connect while this is on.");
+        Describe(_batteryOnStrip, "Battery icon on the taskbar",
+            "Left of the text, like the weather's icon. Red below 20 % unless charging.");
+        Describe(_gridOnStrip, "Show grid voltage while charging",
+            "e.g. 229 V, in place of power out on the taskbar. Not every model reports it.");
+
         _connection.Header = "Connect over";
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
@@ -81,16 +91,12 @@ sealed class SettingsWindow : Window
         _strip.Items.Add("Off");
         _strip.Items.Add("Left side of the taskbar");
         _strip.Items.Add("Next to the tray icons");
-        _stripNote.Text = "Shows the battery and the time left, with power in and out, on the taskbar itself. " +
-            "It sits beside the weather, not on it. With the taskbar icons aligned left, the left side is the Start " +
-            "button's, so it goes next to the tray icons instead. The tray icon stays either way.";
+        _stripNote.Text = "Battery, time left and power, e.g. 62%   3:20, beside the weather. " +
+            "With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way.";
 
-        _gridWifiNote.Text = "While the station sends no grid voltage (the AC300 and AC500 don't over Wi-Fi today), " +
-            "the taskbar text keeps showing power out, and the window shows --.";
-        _gridNote.Text = "Green is the range between the yellow limits. The grid voltage shows yellow or red outside these limits, in the taskbar text and the window. " +
-            "Drag a handle, or select it and use the arrow keys; double-click it or press Enter to type a value. " +
-            "The defaults are for 230 V grids: red outside 176-253 V, the AC input range in Bluetti's AC500 manual, " +
-            "and yellow below 207 V, the lower limit of the European standard EN 50160 (230 V ± 10 %).";
+        _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi, so power out stays and the window shows --.";
+        _gridNote.Text = "Yellow or red outside these limits, on the taskbar and in the window. Double-click a handle to type a value. " +
+            "Defaults for 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160).";
         _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
 
         // Bluetooth
@@ -108,6 +114,7 @@ sealed class SettingsWindow : Window
         _bluetoothPanel.Children.Add(btButtons);
         _bluetoothPanel.Children.Add(_scanStatus);
         _bluetoothPanel.Children.Add(_found);
+        _bluetoothPanel.Children.Add(Caption("The station accepts one Bluetooth connection at a time. Close its phone app before scanning."));
 
         // Wi-Fi
         _test.Click += (_, _) => _ = TestAsync();
@@ -146,29 +153,13 @@ sealed class SettingsWindow : Window
             Translation = new System.Numerics.Vector3(0, 0, 16),
         };
 
-        var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 14 };
+        // Sections sit on cards, as in Windows 11 Settings.
+        var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
-        root.Children.Add(Section("Station"));
-        root.Children.Add(_connection);
-        root.Children.Add(_bluetoothPanel);
-        root.Children.Add(_wifiPanel);
-        root.Children.Add(Section("Readings"));
-        root.Children.Add(_interval);
-        root.Children.Add(_intervalNote);
-        root.Children.Add(_keepConnected);
-        root.Children.Add(_packs);
-        root.Children.Add(_packsNote);
-        root.Children.Add(Section("Windows"));
-        root.Children.Add(_strip);
-        root.Children.Add(_stripNote);
-        root.Children.Add(_batteryOnStrip);
-        root.Children.Add(_startup);
-        root.Children.Add(Section("Grid voltage"));
-        root.Children.Add(_gridOnStrip);
-        root.Children.Add(_gridWifiNote);
-        root.Children.Add(_limits);
-        root.Children.Add(_gridDefaults);
-        root.Children.Add(_gridNote);
+        root.Children.Add(Group("Station", _connection, _bluetoothPanel, _wifiPanel));
+        root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote)));
+        root.Children.Add(Group("Windows", Pair(_strip, _stripNote), _batteryOnStrip, _startup));
+        root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults, _gridNote));
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
         shadow.Receivers.Add(scroll);
@@ -217,7 +208,7 @@ sealed class SettingsWindow : Window
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
         {
             _packs.Value = _draft.PacksFor(serial) ?? 1;
-            _packsNote.Text = $"For {_host.Station.Model} {serial}. Each pack holds 3072 Wh; the time until empty or full uses this.";
+            _packsNote.Text = $"{_host.Station.Model} {serial}. 3072 Wh each, for the time until empty or full.";
         }
         else
         {
@@ -382,8 +373,52 @@ sealed class SettingsWindow : Window
         await _host.ApplyAsync(s);
     }
 
-    static TextBlock Section(string text) =>
-        new() { Text = text, Style = Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 8, 0, 0) };
+    /// <summary>A section: its name, then its settings on a card.</summary>
+    static StackPanel Group(string title, params UIElement[] items)
+    {
+        var body = new StackPanel { Spacing = 16 };
+        foreach (var i in items) body.Children.Add(i);
+        var group = new StackPanel { Spacing = 8 };
+        group.Children.Add(new TextBlock { Text = title, Style = Style("BodyStrongTextBlockStyle") });
+        group.Children.Add(new Border
+        {
+            Child = body,
+            Padding = new Thickness(16),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Background = Brush("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = Brush("CardStrokeColorDefaultBrush"),
+        });
+        return group;
+    }
+
+    /// <summary>A setting with its note close under it.</summary>
+    static StackPanel Pair(UIElement setting, UIElement note)
+    {
+        var pair = new StackPanel { Spacing = 4 };
+        pair.Children.Add(setting);
+        pair.Children.Add(note);
+        return pair;
+    }
+
+    static TextBlock Caption(string text) => new()
+    {
+        Text = text,
+        Style = Style("CaptionTextBlockStyle"),
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = Brush("TextFillColorSecondaryBrush"),
+    };
+
+    /// <summary>A switch named in the body text with a caption under it.</summary>
+    static void Describe(ToggleSwitch toggle, string title, string caption)
+    {
+        var header = new StackPanel { Spacing = 2 };
+        header.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
+        header.Children.Add(Caption(caption));
+        toggle.Header = header;
+        AutomationProperties.SetName(toggle, title);
+        AutomationProperties.SetHelpText(toggle, caption);
+    }
 
     static Style? Style(string key) =>
         Application.Current.Resources.TryGetValue(key, out var s) ? s as Style : null;
