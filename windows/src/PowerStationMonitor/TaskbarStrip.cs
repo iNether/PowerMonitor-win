@@ -28,6 +28,11 @@ sealed class TaskbarStrip : IDisposable
     static readonly Dictionary<IntPtr, TaskbarStrip> Strips = [];
 
     readonly DispatcherQueueTimer _timer;
+    // Watches for an auto-hiding taskbar sliding away. Hidden, the taskbar keeps a
+    // sliver at the screen edge, and the strip, as its child, would sit on that sliver
+    // and take the mouse, so hovering there didn't bring the taskbar back.
+    readonly DispatcherQueueTimer _edge;
+    bool _barHidden;
     readonly TaskbarParts _parts = new();
     IntPtr _hwnd;
     IntPtr _taskbar;
@@ -67,6 +72,9 @@ sealed class TaskbarStrip : IDisposable
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(2);
         _timer.Tick += (_, _) => Layout();
+        _edge = ui.CreateTimer();
+        _edge.Interval = TimeSpan.FromMilliseconds(150);
+        _edge.Tick += (_, _) => WatchEdge();
         // The weather moved, appeared or went: place the strip again.
         _parts.Changed += () => ui.TryEnqueue(() =>
         {
@@ -99,10 +107,12 @@ sealed class TaskbarStrip : IDisposable
         if (place == TaskbarText.Off)
         {
             _timer.Stop();
+            _edge.Stop();
             DestroyStrip();
             return;
         }
         if (!_timer.IsRunning) _timer.Start();
+        if (!_edge.IsRunning) _edge.Start();
         if (changed) _drawn = default;
         Layout();
     }
@@ -142,7 +152,7 @@ sealed class TaskbarStrip : IDisposable
         ScreenToClient(taskbar, ref p);
         if (_drawn == (p.X, p.Y, width, height, dpi)) return;
         _drawn = (p.X, p.Y, width, height, dpi);
-        SetWindowPos(_hwnd, HWND_TOP, p.X, p.Y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SetWindowPos(_hwnd, HWND_TOP, p.X, p.Y, width, height, SWP_NOACTIVATE | (_barHidden ? 0 : SWP_SHOWWINDOW));
         Draw(width, height, scale);
     }
 
@@ -262,6 +272,25 @@ sealed class TaskbarStrip : IDisposable
         }
     }
 
+    /// <summary>
+    /// Hides the strip while the taskbar has slid off the screen, so the sliver it leaves
+    /// at the edge gets the mouse and brings it back, and shows it again as it returns.
+    /// </summary>
+    void WatchEdge()
+    {
+        if (_hwnd == IntPtr.Zero || _taskbar == IntPtr.Zero || !GetWindowRect(_taskbar, out var bar)) return;
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfoW(MonitorFromWindow(_taskbar, MONITOR_DEFAULTTONEAREST), ref info)) return;
+        var m = info.rcMonitor;
+        // Windows 11 keeps the taskbar at the bottom; the side checks cover older layouts.
+        var shownHeight = Math.Min(bar.Bottom, m.Bottom) - Math.Max(bar.Top, m.Top);
+        var shownWidth = Math.Min(bar.Right, m.Right) - Math.Max(bar.Left, m.Left);
+        var hidden = shownHeight < (bar.Bottom - bar.Top) / 2 || shownWidth < (bar.Right - bar.Left) / 2;
+        if (hidden == _barHidden) return;
+        _barHidden = hidden;
+        ShowWindow(_hwnd, hidden ? SW_HIDE : SW_SHOWNA);
+    }
+
     void Create(IntPtr taskbar)
     {
         DestroyStrip();
@@ -278,6 +307,7 @@ sealed class TaskbarStrip : IDisposable
         _hwnd = hwnd;
         _taskbar = taskbar;
         _drawn = default;
+        _barHidden = false;
         Strips[hwnd] = this;
     }
 
@@ -342,6 +372,7 @@ sealed class TaskbarStrip : IDisposable
     public void Dispose()
     {
         _timer.Stop();
+        _edge.Stop();
         DestroyStrip();
         _d2d?.Dispose();
         _dwrite?.Dispose();
