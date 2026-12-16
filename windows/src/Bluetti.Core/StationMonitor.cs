@@ -267,7 +267,7 @@ public sealed class StationMonitor : IAsyncDisposable
         var text = e.Message.Trim();
         var cut = text.IndexOfAny(['\r', '\n']);
         if (cut > 0) text = text[..cut];
-        return text.Length > 120 ? text[..117] + "..." : text;
+        return text.Length > 300 ? text[..297] + "..." : text;
     }
 
     public async ValueTask DisposeAsync()

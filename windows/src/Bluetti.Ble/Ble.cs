@@ -176,10 +176,21 @@ public sealed class BleLink : IAsyncDisposable
     }
 
     /// <param name="encrypted">The scan's encryption marker; null if unknown (then the station's challenge decides).</param>
-    public static async Task<BleLink> OpenAsync(ulong address, bool? encrypted, Action<string> log, Action<string> trace)
+    /// <param name="waitForDrop">The last connection failed or was closed just now: give Windows time to drop it first.</param>
+    public static async Task<BleLink> OpenAsync(ulong address, bool? encrypted, Action<string> log, Action<string> trace,
+        bool waitForDrop = false)
     {
         var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
             ?? throw new InvalidOperationException($"Station {Found.FormatAddress(address)} not found. Is it in range and switched on?");
+        // Windows drops a link a few seconds after its last handle goes. Reopened before
+        // that, the station sees no new connection and may send no key-exchange challenge.
+        if (waitForDrop && device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+        {
+            log("Windows still holds the last connection; waiting up to 10 s for it to drop...");
+            for (var i = 0; i < 20 && device.ConnectionStatus == BluetoothConnectionStatus.Connected; i++)
+                await Task.Delay(500);
+            log($"  now {device.ConnectionStatus}");
+        }
         GattSession? session = null;
         GattDeviceService? service = null;
         try
@@ -239,7 +250,18 @@ public sealed class BleLink : IAsyncDisposable
             {
                 try
                 {
-                    await link.WaitForHandshakeAsync();
+                    try
+                    {
+                        await link.WaitForHandshakeAsync();
+                    }
+                    catch (ModbusException) when (!link.HeardAnything)
+                    {
+                        // Not a byte from the station: it may not have noticed notifications
+                        // going on, as when Windows kept the last connection. Ask once more.
+                        log("  no challenge from the station; turning notifications off and on to ask again");
+                        await link.RenotifyAsync();
+                        await link.WaitForHandshakeAsync();
+                    }
                 }
                 catch
                 {
@@ -287,6 +309,8 @@ public sealed class BleLink : IAsyncDisposable
                 var r = await device.GetGattServicesForUuidAsync(BluettiUuid.Service, mode);
                 log($"  service FF00 ({mode}): {r.Status}, {r.Services.Count} found{Protocol(r.ProtocolError)}");
                 if (r.Status == GattCommunicationStatus.Success && r.Services.Count > 0) found = r.Services[0];
+                // Every service handle left open keeps the station connected.
+                foreach (var other in r.Services.Skip(1)) other.Dispose();
             });
             if (found is not null) return found;
         }
@@ -296,6 +320,7 @@ public sealed class BleLink : IAsyncDisposable
             var r = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
             log($"  all services: {r.Status}, {string.Join(" ", r.Services.Select(x => x.Uuid.ToString()[4..8].ToUpperInvariant()))}{Protocol(r.ProtocolError)}");
             any = r.Services.FirstOrDefault(x => x.Uuid == BluettiUuid.Service);
+            foreach (var other in r.Services.Where(x => !ReferenceEquals(x, any))) other.Dispose();
         });
         return any;
     }
@@ -319,7 +344,29 @@ public sealed class BleLink : IAsyncDisposable
         throw new InvalidOperationException($"Characteristic {name} not found.");
     }
 
-    async Task WaitForHandshakeAsync()
+    /// <summary>The station has sent at least one notification since the link opened.</summary>
+    public bool HeardAnything { get { lock (_gate) return _heard; } }
+    bool _heard;
+
+    /// <summary>Turns notifications off and on again, which makes the station start the key exchange anew.</summary>
+    public async Task RenotifyAsync()
+    {
+        try
+        {
+            await _notify.WriteClientCharacteristicConfigurationDescriptorAsync(
+                GattClientCharacteristicConfigurationDescriptorValue.None);
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _log($"  notifications off: {Describe(e)}");
+        }
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        var status = await _notify.WriteClientCharacteristicConfigurationDescriptorAsync(
+            GattClientCharacteristicConfigurationDescriptorValue.Notify);
+        _log($"  notifications on again: {status}");
+    }
+
+    internal async Task WaitForHandshakeAsync()
     {
         if (_handshake.Task.IsCompleted) { await _handshake.Task; return; }
         _log("The station encrypts its Bluetooth traffic; doing the key exchange...");
@@ -425,6 +472,7 @@ public sealed class BleLink : IAsyncDisposable
         List<byte[]> sends = [];
         lock (_gate)
         {
+            _heard = true;
             var partialReply = _command is not null && _buffer.Count > 0;
             if (_crypto is null && _encrypted != false && EncryptedSession.IsChallenge(bytes, partialReply))
             {
