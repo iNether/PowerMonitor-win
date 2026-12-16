@@ -388,8 +388,8 @@ public class ModbusTcpSourceTests
             [50002] = 315, [50004] = 0, [50006] = 0, [50022] = 1, [51004] = 42, [57001] = 1, [57005] = 1,
         };
         Text(regs, 50200, "AC500", 6);
-        // 2300000000001 = 0x0219_5F9B_CBC0: four registers, low word first.
-        foreach (var (i, w) in new[] { (0, 0xCBC0), (1, 0x5F9B), (2, 0x0219), (3, 0) }) regs[50206 + i] = (ushort)w;
+        // 2300000000001 = 0x0217_82AE_D801: four registers, low word first.
+        foreach (var (i, w) in new[] { (0, 0xD801), (1, 0x82AE), (2, 0x0217), (3, 0) }) regs[50206 + i] = (ushort)w;
         await using var station = new FakeStation(regs);
         station.WriteEchoes[57005] = 3008;
 
