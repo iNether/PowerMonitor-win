@@ -505,7 +505,9 @@ sealed class FlyoutWindow : Window
         _asking = true;
         try
         {
-            if (!on && !await ConfirmOffAsync(output))
+            // Turning an output off while it powers something asks first, here in the window.
+            // With nothing drawing from it, it switches right away.
+            if (!on && InUse(output) && !await ConfirmOffAsync(output))
                 return;
             _asking = false;
             if (!await _host.SetOutputAsync(output, on))
@@ -522,6 +524,10 @@ sealed class FlyoutWindow : Window
             Update();
         }
     }
+
+    /// <summary>The output powers something, or the station doesn't say how much it gives.</summary>
+    bool InUse(Output output) =>
+        (output == Output.Ac ? _host.Latest?.AcOut : _host.Latest?.DcOut) is not { } watts || watts >= 1;
 
     async Task<bool> ConfirmOffAsync(Output output)
     {
