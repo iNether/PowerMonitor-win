@@ -115,7 +115,11 @@ sealed class SettingsWindow : Window
         // Planned outages (Ukrainian build)
         foreach (var r in OutageSources.Regions) _region.Items.Add(r.Name);
         _region.SelectionChanged += (_, _) => ShowRegion();
-        _outagesOn.Toggled += (_, _) => _outagePanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _outagesOn.Toggled += (_, _) =>
+        {
+            _outagePanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            if (_outagesOn.IsOn) ShowRegion(); // now it may load the region's queues
+        };
         _findAddress.Click += (_, _) => _ = FindAddressAsync();
         Describe(_outagesOn, "Planned outages",
             "Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not.");
@@ -301,7 +305,8 @@ sealed class SettingsWindow : Window
     /// <summary>
     /// The chosen region's site, credit and address lookup, and the queues its operator
     /// publishes: from the schedule the app has (the current region's, or one saved
-    /// earlier), otherwise downloaded now, as the Mac app does when the region changes.
+    /// earlier), otherwise downloaded now, as the Mac app does when the region changes,
+    /// but only once outages are turned on.
     /// </summary>
     async void ShowRegion()
     {
@@ -321,7 +326,8 @@ sealed class SettingsWindow : Window
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         FillQueues(OutageSchedule.QueuesIn(days));
-        if (days.Count > 0) return;
+        // Nothing is downloaded until outages are turned on here.
+        if (days.Count > 0 || !_outagesOn.IsOn) return;
 
         _queueStatus.Text = "Loading the queues from the operator…";
         try
