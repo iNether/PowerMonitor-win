@@ -53,7 +53,6 @@ sealed class FlyoutWindow : Window
     bool _detached;
     bool _fromBottom; // shown above a bottom taskbar: grows upward
     Grid? _root;
-    FrameworkElement? _body, _header, _footer;
     // Detached, the header (left of the buttons) is the window's title bar: Windows
     // itself moves the window when it's pressed and dragged, as with any title bar.
     FrameworkElement _names = null!;
@@ -158,7 +157,7 @@ sealed class FlyoutWindow : Window
         Grid.SetRow(footer, 2);
         root.Children.Add(footer);
         Content = root;
-        (_root, _body, _header, _footer) = (root, body, header, footer);
+        _root = root;
 
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(true, false);
@@ -273,10 +272,12 @@ sealed class FlyoutWindow : Window
         var area = DisplayArea.GetFromPoint(new PointInt32(anchor.X, anchor.Y), DisplayAreaFallback.Nearest).WorkArea;
         var scale = Native.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
-        var height = HeightDip + (_host.Outages.On ? OutageHeightDip : 0);
+        // As tall as the content (so a collapsed schedule opens collapsed, with no frame
+        // at full height first), or a guess if it can't be measured yet.
+        var height = ContentHeight() ?? HeightDip + (_host.Outages.On ? OutageHeightDip : 0);
         int w = (int)(WidthDip * scale), m = (int)(Margin * scale);
         // On a small screen the window is as tall as fits; the rest scrolls.
-        var h = Math.Min((int)(height * scale), area.Height - 2 * m);
+        var h = Math.Min((int)Math.Ceiling(height * scale) + Chrome(), area.Height - 2 * m);
         // Next to the icon, inside the work area (which leaves out the taskbar,
         // wherever it is). Detached, where it was put, if that's still on a screen.
         var x = Math.Clamp(anchor.X - w / 2, area.X + m, area.X + area.Width - w - m);
@@ -304,15 +305,24 @@ sealed class FlyoutWindow : Window
     /// Above a bottom taskbar the bottom edge stays put; otherwise the top does. On a
     /// small screen it stops at the work area and the middle scrolls.
     /// </summary>
+    /// <summary>How tall the content wants to be, in DIPs, at the window's width; null if it can't be measured yet.</summary>
+    double? ContentHeight()
+    {
+        if (_root is null) return null;
+        var width = _root.ActualWidth > 0 ? _root.ActualWidth : WidthDip;
+        // With unlimited height the scrolling middle asks for all of its content.
+        _root.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+        return _root.DesiredSize.Height is var h && h > 0 ? h : null;
+    }
+
+    /// <summary>The thin border around the content, in pixels.</summary>
+    int Chrome() => Math.Max(0, AppWindow.Size.Height - AppWindow.ClientSize.Height);
+
     void Fit()
     {
-        if (!AppWindow.IsVisible || _root is null || _body is null || _header is null || _footer is null) return;
-        var width = _root.ActualWidth > 0 ? _root.ActualWidth : WidthDip;
-        _body.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-        var content = _header.DesiredSize.Height + _body.DesiredSize.Height + _footer.DesiredSize.Height;
-        if (content <= 0) return;
+        if (!AppWindow.IsVisible || _root is null || ContentHeight() is not { } content) return;
         var scale = _root.XamlRoot?.RasterizationScale ?? 1;
-        var chrome = AppWindow.Size.Height - AppWindow.ClientSize.Height; // the thin border
+        var chrome = Chrome();
         var pos = AppWindow.Position;
         var area = DisplayArea.GetFromPoint(new PointInt32(pos.X + AppWindow.Size.Width / 2, pos.Y), DisplayAreaFallback.Nearest).WorkArea;
         var m = _detached ? 0 : (int)(Margin * scale);

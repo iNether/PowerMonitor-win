@@ -216,7 +216,7 @@ public class OutageTests
         Assert.Equal("−0:40", late.Countdown!.Text);
         Assert.Equal("Outage planned until 13:30 (−0:40)", OutageText.TooltipLine(late.Countdown));
         Assert.Equal("Outage ends 13:30 (+1:30)", OutageText.TooltipLine(now.Countdown));
-        Assert.Equal("80% · 2:00  −0:40", TrayText.StripCountdown("80% · 2:00", late.Countdown));
+        Assert.Equal("80%   2:00   −0:40", TrayText.StripCountdown("80%   2:00", late.Countdown));
 
         // No reading: the schedule alone, no countdown.
         var none = Info(At(12), null, null);

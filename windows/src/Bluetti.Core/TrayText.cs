@@ -73,7 +73,7 @@ public static class TrayText
     /// The first line during a planned outage: the battery and its time left, then the
     /// countdown to the planned end of the outage, which the strip colours green or red.
     /// </summary>
-    public static string StripCountdown(string top, OutageCountdown c) => $"{top}  {c.Text}";
+    public static string StripCountdown(string top, OutageCountdown c) => $"{top}{StripGap}{c.Text}";
 
     /// <summary>
     /// The grid voltage for the strip, "229 V", while the station charges from the grid
