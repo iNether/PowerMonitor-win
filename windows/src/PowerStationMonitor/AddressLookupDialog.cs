@@ -40,7 +40,11 @@ sealed class AddressLookupDialog
         _query.TextChanged += (_, _) => Refresh();
         _options.ItemClick += (_, e) =>
         {
-            if (e.ClickedItem is ListViewItem { Tag: LookupItem item }) Choose(item);
+            // For a ListViewItem added as is, WinUI reports its Content as the clicked
+            // item, not the ListViewItem, so find the row that holds it.
+            var row = e.ClickedItem as ListViewItem
+                ?? _options.Items.OfType<ListViewItem>().FirstOrDefault(i => ReferenceEquals(i.Content, e.ClickedItem));
+            if (row?.Tag is LookupItem item) Choose(item);
         };
         _list.Children.Add(_options);
         _list.Children.Add(_message);
