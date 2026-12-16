@@ -137,13 +137,28 @@ sealed class SettingsWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(cancel);
         buttons.Children.Add(save);
+        // The data folder (settings.json, history, logs) opens from here.
+        var folder = new Button
+        {
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children = { new FontIcon { Glyph = "\uE838", FontSize = 16 }, new TextBlock { Text = "Open settings folder" } },
+            },
+        };
+        ToolTipService.SetToolTip(folder, Files.Folder);
+        folder.Click += (_, _) => OpenFolder(Files.Folder);
         // Problems with what was typed show here, next to Save, where they're seen.
         var bar = new Grid { ColumnSpacing = 16 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.Children.Add(folder);
         _error.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_error, 1);
         bar.Children.Add(_error);
-        Grid.SetColumn(buttons, 1);
+        Grid.SetColumn(buttons, 2);
         bar.Children.Add(buttons);
         var footer = new Border
         {
@@ -345,6 +360,16 @@ sealed class SettingsWindow : Window
             await source.DisposeAsync();
             _test.IsEnabled = true;
         }
+    }
+
+    static void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
     }
 
     async Task SaveAsync()
