@@ -105,13 +105,13 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         var values = await reader.ReadAsync((addr, count, _) => link.RequestAsync(Command.Read(addr, count)), ct);
         var reading = Reading.From(reader.Profile, values);
         if (link.IsEncrypted) _encrypted = true; // the next connect expects the key exchange
-        // Switching on encrypted stations comes later, as on the Mac.
-        return link.IsEncrypted ? reading with { CanSwitch = new HashSet<Output>() } : reading;
+        // Unlike the Mac app, outputs switch on encrypted stations too: the write goes
+        // through the same encrypted link that the pack selection uses on the AC500.
+        return reading;
     }
 
     public string? CannotSwitch(Output output)
     {
-        if (_link?.IsEncrypted == true) return "Output switching is not supported on encrypted stations yet";
         return _reader?.Profile.Switches.ContainsKey(output) == true ? null
             : $"{output.ToString().ToUpperInvariant()} output cannot be switched on this model";
     }

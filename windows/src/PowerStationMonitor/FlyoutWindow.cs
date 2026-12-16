@@ -39,6 +39,11 @@ sealed class FlyoutWindow : Window
     // The battery ring: a determinate ProgressRing, like the battery in Windows' quick settings.
     readonly ProgressRing _level = new() { IsIndeterminate = false, Minimum = 0, Maximum = 100, Width = 72, Height = 72 };
     readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 8 };
+    readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
+    readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
+    // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
+    bool _showing;
+    bool _asking;
     readonly TextBlock _status = new()
     {
         Style = Style("CaptionTextBlockStyle"),
@@ -73,6 +78,8 @@ sealed class FlyoutWindow : Window
         _level.Background = Brush("ControlStrongFillColorDefaultBrush"); // the ring's track
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _acSwitch.Toggled += (_, _) => _ = FlipAsync(Output.Ac, _acSwitch);
+        _dcSwitch.Toggled += (_, _) => _ = FlipAsync(Output.Dc, _dcSwitch);
 
         // Header: name and connection on the left; Detach and Close in the top-right
         // corner. Close only hides the window: the app stays in the tray (and on the
@@ -316,8 +323,8 @@ sealed class FlyoutWindow : Window
                 VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
                 _ => null,
             });
-            Row("AC output", OnOff(r.AcOn) + (Format.AcMode(r.AcMode) is { } mode ? $", {mode}" : ""));
-            Row("DC output", OnOff(r.DcOn));
+            SwitchRow("AC output", Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
+            SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
         UpdateStatus();
@@ -350,6 +357,127 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(v, 1);
         _rows.Children.Add(l);
         _rows.Children.Add(v);
+    }
+
+    /// <summary>
+    /// An output's row: its state in words, and a switch on the right edge when the
+    /// station reports the state and the model can switch it, as in the Mac app.
+    /// </summary>
+    void SwitchRow(string label, string? detail, ToggleSwitch toggle, bool? on, bool canSwitch)
+    {
+        var text = OnOff(on) + (detail is { } d ? $", {d}" : "");
+        if (on is not { } isOn || !canSwitch)
+        {
+            Row(label, text);
+            return;
+        }
+        var row = _rows.RowDefinitions.Count;
+        _rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var l = new TextBlock
+        {
+            Text = label,
+            Style = Style("BodyTextBlockStyle"),
+            Foreground = Brush("TextFillColorSecondaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var cell = new Grid();
+        cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cell.Children.Add(new TextBlock
+        {
+            Text = text,
+            Style = Style("BodyTextBlockStyle"),
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (toggle.Parent is Panel old) old.Children.Remove(toggle);
+        _showing = true;
+        toggle.IsOn = isOn;
+        _showing = false;
+        toggle.IsEnabled = _host.Connected && !_host.Switching && !_asking;
+        Grid.SetColumn(toggle, 1);
+        cell.Children.Add(toggle);
+        Grid.SetRow(l, row);
+        Grid.SetRow(cell, row);
+        Grid.SetColumn(cell, 1);
+        _rows.Children.Add(l);
+        _rows.Children.Add(cell);
+    }
+
+    static ToggleSwitch OutputSwitch(string name)
+    {
+        var toggle = new ToggleSwitch
+        {
+            OnContent = null,
+            OffContent = null,
+            MinWidth = 0,
+            Margin = new Thickness(8, -6, -4, -6), // the switch alone, without the label space
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(toggle, name);
+        return toggle;
+    }
+
+    /// <summary>
+    /// The user flipped an output's switch. Turning one off cuts power to whatever is
+    /// plugged in (maybe this PC, or the Wi-Fi router), so that asks first.
+    /// </summary>
+    async Task FlipAsync(Output output, ToggleSwitch toggle)
+    {
+        if (_showing || _asking) return;
+        var on = toggle.IsOn;
+        var name = output == Output.Ac ? "AC" : "DC";
+        _asking = true;
+        try
+        {
+            if (!on && !await ConfirmOffAsync(output))
+                return;
+            _asking = false;
+            if (!await _host.SetOutputAsync(output, on))
+                await TellAsync($"The station didn't confirm switching {name} {(on ? "on" : "off")}.");
+        }
+        catch (Exception e)
+        {
+            _asking = false;
+            await TellAsync($"Could not switch the {name} output: {StationMonitor.ShortMessage(e)}");
+        }
+        finally
+        {
+            _asking = false;
+            Update();
+        }
+    }
+
+    async Task<bool> ConfirmOffAsync(Output output)
+    {
+        var r = _host.Latest;
+        var now = Watts(output == Output.Ac ? r?.AcOut : r?.DcOut);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = output == Output.Ac ? "Turn off AC output?" : "Turn off DC output?",
+            Content = output == Output.Ac
+                ? $"Everything plugged into the AC sockets loses power (now {now})."
+                : $"Everything plugged into the 12 V and USB ports loses power (now {now}).",
+            PrimaryButtonText = "Turn off",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    async Task TellAsync(string message)
+    {
+        if (Content.XamlRoot is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Power Station Monitor",
+            Content = message,
+            CloseButtonText = "OK",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        await dialog.ShowAsync();
     }
 
     /// <summary>A borderless 32x32 icon button, like the ones in Windows' own flyouts.</summary>

@@ -153,6 +153,29 @@ sealed class MonitorHost : IAsyncDisposable
         await m.DisposeAsync();
     }
 
+    /// <summary>An output is being switched; the window's switches wait meanwhile.</summary>
+    public bool Switching { get; private set; }
+
+    /// <summary>
+    /// Switches the AC or DC output, when the user flips its switch in the window.
+    /// True once the station reports the new state. Ask before turning one off.
+    /// </summary>
+    public async Task<bool> SetOutputAsync(Output output, bool on)
+    {
+        var monitor = _monitor ?? throw new InvalidOperationException("Not connected to the station.");
+        Switching = true;
+        Changed?.Invoke();
+        try
+        {
+            return await monitor.SetOutputAsync(output, on);
+        }
+        finally
+        {
+            Switching = false;
+            Changed?.Invoke();
+        }
+    }
+
     /// <summary>Reads now instead of waiting for the next poll.</summary>
     public void Refresh() => _monitor?.Refresh();
 
