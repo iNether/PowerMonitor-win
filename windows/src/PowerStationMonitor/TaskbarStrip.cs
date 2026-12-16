@@ -231,6 +231,15 @@ sealed class TaskbarStrip : IDisposable
             using var layout = MakeLayout(scale, Math.Max(1, width - 2 * pad), height);
             // TextFillColorPrimary: white on a dark taskbar, black at 89.6% on a light one.
             using var brush = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.896f) : new Color4(1, 1, 1, 1));
+            // The second line is secondary, like the weather's: TextFillColorSecondary, white at
+            // 78.6% on a dark taskbar, black at 60.6% on a light one. A status colour still wins.
+            ID2D1SolidColorBrush? secondary = null;
+            if (_bottom.Length > 0)
+            {
+                secondary = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.606f) : new Color4(1, 1, 1, 0.786f));
+                layout.SetDrawingEffect(secondary, new TextRange((uint)_top.Length + 1, (uint)_bottom.Length));
+            }
+            using var secondaryOwner = secondary;
             ID2D1SolidColorBrush? gridBrush = null;
             if (_grid.Length > 0 && _gridLevel != VoltageLevel.Normal && Text().EndsWith(_grid, StringComparison.Ordinal))
             {
