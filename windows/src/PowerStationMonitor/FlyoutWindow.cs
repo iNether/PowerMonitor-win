@@ -129,17 +129,23 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(refresh, 2);
         footer.Children.Add(refresh);
 
-        var body = new StackPanel { Padding = new Thickness(16, 12, 12, 0), Spacing = 16 };
-        body.Children.Add(header);
+        // The header stays at the top (it's the title bar when detached) and the footer at
+        // the bottom; what's between them scrolls when the outage card makes it too tall.
+        header.Margin = new Thickness(16, 12, 12, 0);
+        var body = new StackPanel { Padding = new Thickness(16, 16, 12, 0), Spacing = 16 };
         body.Children.Add(battery);
         body.Children.Add(_rows);
         body.Children.Add(_outage.View);
         footer.Margin = new Thickness(4);
         var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.Children.Add(new ScrollViewer { Content = body });
-        Grid.SetRow(footer, 1);
+        root.Children.Add(header);
+        var scroll = new ScrollViewer { Content = body };
+        Grid.SetRow(scroll, 1);
+        root.Children.Add(scroll);
+        Grid.SetRow(footer, 2);
         root.Children.Add(footer);
         Content = root;
 
