@@ -204,7 +204,9 @@ sealed class TaskbarStrip : IDisposable
     {
         using var format = DWriteFactory.CreateTextFormat(FontFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
             FontStretch.Normal, (float)(FontSize * scale), "en-us");
-        format.TextAlignment = _place == TaskbarText.Right ? TextAlignment.Trailing : TextAlignment.Leading;
+        // Both lines line up on the battery icon, or on the strip's left edge; only by the
+        // tray with no icon do they line up on the right edge, next to the tray icons.
+        format.TextAlignment = _place == TaskbarText.Right && _battery is null ? TextAlignment.Trailing : TextAlignment.Leading;
         format.ParagraphAlignment = ParagraphAlignment.Center;
         format.WordWrapping = WordWrapping.NoWrap;
         return DWriteFactory.CreateTextLayout(Text(), format, width, height);
