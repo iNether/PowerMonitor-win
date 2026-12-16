@@ -36,7 +36,7 @@ sealed class VoltageLimitsSlider : Grid
     readonly LinearGradientBrush _gradient = new() { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
     readonly LimitHandle[] _handles;
     readonly TextBlock[] _labels;
-    readonly Color _red, _yellow, _green;
+    Color _red, _yellow, _green;
     double _redLow, _yellowLow, _yellowHigh, _redHigh;
 
     /// <summary>A limit moved.</summary>
@@ -49,9 +49,7 @@ sealed class VoltageLimitsSlider : Grid
         // left-aligned it would shrink to nothing.
         HorizontalAlignment = HorizontalAlignment.Stretch;
         MinWidth = 280;
-        _red = ColorOf("SystemFillColorCriticalBrush", Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
-        _yellow = ColorOf("SystemFillColorCautionBrush", Color.FromArgb(255, 0x9D, 0x5D, 0x00));
-        _green = ColorOf("SystemFillColorSuccessBrush", Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
+        TakeColours();
         _track.Fill = _gradient;
         _canvas.Children.Add(_track);
 
@@ -169,6 +167,21 @@ sealed class VoltageLimitsSlider : Grid
         }
     }
 
+    void TakeColours()
+    {
+        _red = ColorOf("SystemFillColorCriticalBrush", Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
+        _yellow = ColorOf("SystemFillColorCautionBrush", Color.FromArgb(255, 0x9D, 0x5D, 0x00));
+        _green = ColorOf("SystemFillColorSuccessBrush", Color.FromArgb(255, 0x0F, 0x7B, 0x0F));
+    }
+
+    /// <summary>Light or dark mode switched: the theme's red, yellow and green differ.</summary>
+    public void Recolour()
+    {
+        TakeColours();
+        for (var i = 0; i < _handles.Length; i++) _handles[i].Paint(i < 2 ? _yellow : _red);
+        Arrange();
+    }
+
     static Color ColorOf(string key, Color fallback) =>
         Application.Current.Resources.TryGetValue(key, out var b) && b is SolidColorBrush brush ? brush.Color : fallback;
 
@@ -214,6 +227,14 @@ sealed class VoltageLimitsSlider : Grid
         public string Label { get; }
         public bool Above { get; }
 
+        Polygon _triangle = null!;
+
+        public void Paint(Color color)
+        {
+            _triangle.Fill = new SolidColorBrush(color);
+            _triangle.Stroke = Application.Current.Resources.TryGetValue("ControlStrokeColorDefaultBrush", out var b) ? b as Brush : null;
+        }
+
         public LimitHandle(VoltageLimitsSlider owner, int index, string name, bool above, Color color)
         {
             _owner = owner;
@@ -227,12 +248,9 @@ sealed class VoltageLimitsSlider : Grid
             UseSystemFocusVisuals = true;
             HorizontalContentAlignment = HorizontalAlignment.Center;
             VerticalContentAlignment = above ? VerticalAlignment.Bottom : VerticalAlignment.Top;
-            var triangle = new Polygon
-            {
-                Fill = new SolidColorBrush(color),
-                Stroke = Application.Current.Resources.TryGetValue("ControlStrokeColorDefaultBrush", out var b) ? b as Brush : null,
-                StrokeThickness = 1,
-            };
+            var triangle = new Polygon { StrokeThickness = 1 };
+            _triangle = triangle;
+            Paint(color);
             // Pointing at the track: down from above, up from below.
             foreach (var p in above ? new[] { (0.0, 0.0), (14.0, 0.0), (7.0, 12.0) } : [(7.0, 0.0), (14.0, 12.0), (0.0, 12.0)])
                 triangle.Points.Add(new Point(p.Item1, p.Item2));

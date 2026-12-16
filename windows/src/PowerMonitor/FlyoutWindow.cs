@@ -54,6 +54,7 @@ sealed class FlyoutWindow : Window
     };
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
     DateTimeOffset _hiddenAt;
+    readonly ThemeBrushes _theme = new();
     bool _detached;
     // Detached, the header (left of the buttons) is the window's title bar: Windows
     // itself moves the window when it's pressed and dragged, as with any title bar.
@@ -71,11 +72,9 @@ sealed class FlyoutWindow : Window
         Title = "Power Monitor";
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
-        var secondary = Brush("TextFillColorSecondaryBrush");
-        _source.Foreground = secondary;
-        _average.Foreground = secondary;
-        _status.Foreground = secondary;
-        _level.Background = Brush("ControlStrongFillColorDefaultBrush"); // the ring's track
+        foreach (var t in new[] { _source, _average, _status })
+            _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        _theme.Set(_level, Control.BackgroundProperty, "ControlStrongFillColorDefaultBrush"); // the ring's track
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _acSwitch.Toggled += (_, _) => _ = FlipAsync(Output.Ac, _acSwitch);
@@ -149,6 +148,9 @@ sealed class FlyoutWindow : Window
         Grid.SetRow(footer, 1);
         root.Children.Add(footer);
         Content = root;
+        // Light or dark mode switched: look the brushes up again and redraw the rest.
+        _theme.Watch(root);
+        _theme.Changed += Update;
 
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(true, false);
@@ -294,7 +296,8 @@ sealed class FlyoutWindow : Window
     {
         var r = _host.Latest;
         _title.Text = _host.StationName ?? r?.Model ?? "Power station";
-        _source.Text = _host.Station?.Serial is { } serial ? $"{_host.SourceText} · {serial}" : _host.SourceText;
+        // No serial number on the window: it would be in every screenshot (it's in Settings).
+        _source.Text = _host.SourceText;
         _percent.Inlines.Clear();
         if (r?.Soc is { } soc)
         {
@@ -335,10 +338,12 @@ sealed class FlyoutWindow : Window
     void UpdateStatus()
     {
         var now = DateTimeOffset.Now;
-        _status.Text = _host.Problem is { } p ? p
+        // A few words beside Refresh; the whole error is in the tooltip.
+        _status.Text = _host.Problem is { } p ? Format.Problem(p)
             : _host.LastReading is { } t ? Format.Ago(now - t) ?? ""
             : Format.Connecting(now - (_host.ConnectingSince ?? now));
-        ToolTipService.SetToolTip(_status, _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
+        ToolTipService.SetToolTip(_status, _host.Problem is { } full ? full
+            : _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
     }
 
     const string NoData = "--";
@@ -513,6 +518,5 @@ sealed class FlyoutWindow : Window
     static Style? Style(string key) =>
         Application.Current.Resources.TryGetValue(key, out var s) ? s as Style : null;
 
-    static Brush Brush(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
+    static Brush Brush(string key) => ThemeBrushes.Brush(key);
 }
