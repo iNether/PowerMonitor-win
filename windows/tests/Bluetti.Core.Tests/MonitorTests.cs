@@ -143,6 +143,14 @@ public class SettingsAndFormatTests
         Assert.Equal(3, back.Interval);
         Assert.Null(AppSettings.FromJson("[1,2"));
 
+        // One name per station, by serial, whichever way it is reached.
+        var named = AppSettings.FromJson(s.WithName("2308001483712", "  Kitchen AC500 ").ToJson())!;
+        Assert.Equal("Kitchen AC500", named.NameFor("2308001483712"));
+        Assert.Null(named.NameFor("other"));
+        Assert.Null(named.NameFor(null));
+        Assert.Null(named.WithName("2308001483712", " ").NameFor("2308001483712"));
+        Assert.Null(AppSettings.FromJson("{\"Names\":null}")!.NameFor("2308001483712"));
+
         var path = Path.Combine(Path.GetTempPath(), $"bluetti-settings-{Guid.NewGuid():N}", "settings.json");
         try
         {

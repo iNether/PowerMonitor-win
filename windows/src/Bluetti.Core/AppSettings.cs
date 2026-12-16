@@ -60,6 +60,24 @@ public sealed record AppSettings
     public AppSettings WithPacks(string serial, int packs) =>
         this with { Packs = new Dictionary<string, int>(Packs) { [serial] = packs } };
 
+    /// <summary>
+    /// Names the user gave stations, by serial number, so one name holds over Bluetooth
+    /// and Wi-Fi alike. Kept on this PC; nothing is written to the station.
+    /// </summary>
+    public Dictionary<string, string> Names { get; set; } = [];
+
+    public string? NameFor(string? serial) =>
+        serial is not null && Names is not null && Names.TryGetValue(serial, out var n) && !string.IsNullOrWhiteSpace(n) ? n.Trim() : null;
+
+    /// <summary>Names the station; an empty name goes back to the station's own.</summary>
+    public AppSettings WithName(string serial, string? name)
+    {
+        var names = new Dictionary<string, string>(Names ?? []);
+        if (string.IsNullOrWhiteSpace(name)) names.Remove(serial);
+        else names[serial] = name.Trim();
+        return this with { Names = names };
+    }
+
     public string ToJson() => JsonSerializer.Serialize(this, CoreJson.Default.AppSettings);
 
     public static AppSettings? FromJson(string json)

@@ -29,6 +29,8 @@ sealed class SettingsWindow : Window
     readonly StackPanel _wifiPanel = new() { Spacing = 8 };
 
     readonly TextBlock _station = new() { TextWrapping = TextWrapping.Wrap };
+    readonly TextBox _name = new() { Header = "Name", Width = 320, MaxLength = 60, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBlock _nameNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ListView _found = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 180 };
     readonly Button _scan = new() { Content = "Scan" };
     readonly Button _forget = new() { Content = "Forget" };
@@ -156,7 +158,7 @@ sealed class SettingsWindow : Window
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
-        root.Children.Add(Group("Station", _connection, _bluetoothPanel, _wifiPanel));
+        root.Children.Add(Group("Station", Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel));
         root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote)));
         root.Children.Add(Group("Windows", Pair(_strip, _stripNote), _batteryOnStrip, _startup));
         root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults, _gridNote));
@@ -205,6 +207,18 @@ sealed class SettingsWindow : Window
         ShowRange(_draft.GridRange);
 
         var serial = _host.Station?.Serial;
+        // One name for the station over Bluetooth and Wi-Fi, kept by its serial number.
+        if (_host.Station is { Serial: { } named } station)
+        {
+            _name.Text = _draft.NameFor(named) ?? "";
+            _name.PlaceholderText = station.Name ?? station.Model;
+            _nameNote.Text = "Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the station's own name.";
+        }
+        else
+        {
+            _name.IsEnabled = false;
+            _nameNote.Text = "The station can be named once the app has read it.";
+        }
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
         {
             _packs.Value = _draft.PacksFor(serial) ?? 1;
@@ -367,6 +381,8 @@ sealed class SettingsWindow : Window
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
             s = s.WithPacks(serial, (int)Math.Clamp(_packs.Value, 1, 6));
+        if (_host.Station?.Serial is { } named && _name.IsEnabled)
+            s = s.WithName(named, _name.Text);
         if (_startup.IsOn != Startup.IsOn) Startup.Set(_startup.IsOn);
         _error.Text = "";
         Close();
