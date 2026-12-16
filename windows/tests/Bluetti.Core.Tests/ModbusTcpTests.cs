@@ -43,13 +43,33 @@ public class ModbusTcpTests
         return b;
     }
 
+    [Theory]
+    // An AC500 over Wi-Fi on 16 December 2026: 293 W from the grid, 0 at 50236.
+    [InlineData(293, "GridConnectedOperation", true)]
+    [InlineData(0, "GridConnectedOperation", true)]
+    // Off the grid, 0 V is true, so it stays.
+    [InlineData(0, "OffGrid", false)]
+    public void ZeroGridVoltageOnTheGridIsHidden(double gridWatts, string status, bool hidden)
+    {
+        var p = DeviceProfile.For("AC500", Transport.ModbusTcp)!;
+        var values = new Dictionary<string, FieldValue?>
+        {
+            ["g_i_p_total"] = new FieldValue.Number(gridWatts),
+            ["d_inverter_status"] = new FieldValue.Text(status),
+            ["g_1_i_v"] = new FieldValue.Number(0),
+        };
+        var r = Reading.From(p, values);
+        Assert.Equal(hidden, r.GridVoltageHidden);
+        Assert.Equal(hidden ? null : 0, r.GridVoltage);
+    }
+
     [Fact]
     public async Task Ac300OverWifi()
     {
         var regs = new Dictionary<int, ushort>
         {
             [50002] = 450, [50004] = 300, [50006] = unchecked((ushort)-5), [50022] = 1,
-            [51004] = 87, [57001] = 1, [57005] = 0,
+            [50236] = 2291, [51004] = 87, [57001] = 1, [57005] = 0,
         };
         var type = Swapped("AC300", 6);
         for (var i = 0; i < 6; i++) regs[50200 + i] = BinaryPrimitives.ReadUInt16BigEndian(type.AsSpan(2 * i));
@@ -60,7 +80,7 @@ public class ModbusTcpTests
         var p = DeviceProfile.For("AC300", Transport.ModbusTcp)!;
         // One field per request, never a block across addresses the station may not serve.
         Assert.All(p.Reads, g => Assert.Single(g.Fields));
-        Assert.Equal([50002, 50004, 50006, 50022, 51004, 57001, 57005], p.Reads.Select(g => g.Addr));
+        Assert.Equal([50002, 50004, 50006, 50022, 50236, 51004, 57001, 57005], p.Reads.Select(g => g.Addr));
 
         var values = new Dictionary<string, FieldValue?>();
         foreach (var g in p.Reads)
@@ -75,7 +95,7 @@ public class ModbusTcpTests
         Assert.Equal(300, r.DcIn);
         Assert.Equal(0, r.AcIn); // signed grid power; only input is shown
         Assert.Null(r.DcOut); // not on the Wi-Fi register list
-        Assert.Null(r.GridVoltage); // the AC500 answers 0 at 50236, so it isn't read
+        Assert.Equal(229.1, r.GridVoltage!.Value, 3); // 50236, tenths of a volt
         Assert.Equal("OffGrid", r.AcMode);
         Assert.True(r.AcOn);
         Assert.False(r.DcOn);

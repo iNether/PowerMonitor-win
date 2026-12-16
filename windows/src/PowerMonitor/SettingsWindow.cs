@@ -96,7 +96,7 @@ sealed class SettingsWindow : Window
         _stripNote.Text = "Battery, time left and power, e.g. 62%   3:20, beside the weather. " +
             "With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way.";
 
-        _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi, so power out stays and the window shows --.";
+        _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi, so power out stays on the taskbar.";
         _gridNote.Text = "Yellow or red outside these limits, on the taskbar and in the window. Double-click a handle to type a value. " +
             "Defaults for 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160).";
         _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
