@@ -192,14 +192,15 @@ sealed class FlyoutWindow : Window
 
     public bool IsOpen => AppWindow.IsVisible;
 
-    /// <summary>Detached: an ordinary window that stays open where it's put. Attached: back above the tray icon.</summary>
+    /// <summary>Detached: an ordinary window that stays open where it's put. Attached: it closes, and opens above the tray icon next time.</summary>
     void SetDetached(bool detached)
     {
         _detached = detached;
         ShowDetached();
         _host.Remember(s => s with { WindowDetached = detached });
+        // Attaching closes the window; the next click on the tray icon opens it there.
         if (detached) RememberPlace();
-        else if (Native.GetCursorPos(out var p)) Show(p);
+        else Hide();
     }
 
     void ShowDetached()
