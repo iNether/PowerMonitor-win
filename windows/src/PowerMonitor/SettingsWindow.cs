@@ -23,6 +23,7 @@ sealed class SettingsWindow : Window
     const int WidthDip = 520, HeightDip = 720;
 
     readonly MonitorHost _host;
+    readonly ThemeBrushes _theme = new();
     readonly DispatcherQueue _ui;
 
     readonly RadioButtons _connection = new() { MaxColumns = 2 };
@@ -37,7 +38,7 @@ sealed class SettingsWindow : Window
     readonly Button _forget = new() { Content = "Forget" };
     readonly TextBlock _scanStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
-    readonly TextBox _wifiHost = new() { Header = "Station IP address", PlaceholderText = "192.168.1.150", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBox _wifiHost = new() { Header = "Station IP address", PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
     readonly NumberBox _port = new() { Header = "Port", Minimum = 1, Maximum = 65535, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
     readonly Button _test = new() { Content = "Test" };
@@ -82,10 +83,9 @@ sealed class SettingsWindow : Window
         Title = "Power Monitor settings";
         SystemBackdrop = new MicaBackdrop();
 
-        var secondary = Brush("TextFillColorSecondaryBrush");
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _queueStatus })
-            t.Foreground = secondary;
-        _error.Foreground = Brush("SystemFillColorCriticalBrush");
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _queueStatus, _nameNote })
+            _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
         // Each switch gets a short line under its name saying what it does, as in
         // the Mac app and Windows' own Settings.
@@ -199,11 +199,11 @@ sealed class SettingsWindow : Window
         {
             Child = bar,
             Padding = new Thickness(24, 16, 24, 16),
-            Background = Brush("SolidBackgroundFillColorBaseBrush"),
-            BorderBrush = Brush("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(0, 1, 0, 0),
             Translation = new System.Numerics.Vector3(0, 0, 16),
         };
+        _theme.Set(footer, Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+        _theme.Set(footer, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
 
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
@@ -224,6 +224,9 @@ sealed class SettingsWindow : Window
         Grid.SetRow(footer, 1);
         page.Children.Add(footer);
         Content = page;
+        // Light or dark mode switched while Settings is open.
+        _theme.Watch(page);
+        _theme.Changed += _limits.Recolour;
 
         Load();
 
@@ -267,8 +270,9 @@ sealed class SettingsWindow : Window
         if (_host.Station is { Serial: { } named } station)
         {
             _name.Text = _draft.NameFor(named) ?? "";
-            _name.PlaceholderText = station.Name ?? station.Model;
-            _nameNote.Text = "Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the station's own name.";
+            _name.PlaceholderText = station.Model ?? station.Name;
+            // The serial number shows only here, not on the window: it's in every screenshot of that.
+            _nameNote.Text = $"Serial number {named}. Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model.";
         }
         else
         {
@@ -278,7 +282,7 @@ sealed class SettingsWindow : Window
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
         {
             _packs.Value = _draft.PacksFor(serial) ?? 1;
-            _packsNote.Text = $"{_host.Station.Model} {serial}. 3072 Wh each, for the time until empty or full.";
+            _packsNote.Text = "3072 Wh each, for the time until empty or full.";
         }
         else
         {
@@ -465,7 +469,7 @@ sealed class SettingsWindow : Window
         {
             await source.ConnectAsync(ct);
             var r = await source.ReadAsync(ct);
-            var who = source.Station is { } s ? $"{s.Model}{(s.Serial is null ? "" : $" {s.Serial}")}" : "The station";
+            var who = source.Station?.Model ?? "The station";
             _testStatus.Text = $"{who} answered: {(r.Soc is { } soc ? $"{soc:0}%" : "no battery level")}.";
         }
         catch (OperationCanceledException)
@@ -542,21 +546,22 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>A section: its name, then its settings on a card.</summary>
-    static StackPanel Group(string title, params UIElement[] items)
+    StackPanel Group(string title, params UIElement[] items)
     {
         var body = new StackPanel { Spacing = 16 };
         foreach (var i in items) body.Children.Add(i);
         var group = new StackPanel { Spacing = 8 };
         group.Children.Add(new TextBlock { Text = title, Style = Style("BodyStrongTextBlockStyle") });
-        group.Children.Add(new Border
+        var card = new Border
         {
             Child = body,
             Padding = new Thickness(16),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
-            Background = Brush("CardBackgroundFillColorDefaultBrush"),
-            BorderBrush = Brush("CardStrokeColorDefaultBrush"),
-        });
+        };
+        _theme.Set(card, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+        _theme.Set(card, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+        group.Children.Add(card);
         return group;
     }
 
@@ -569,16 +574,15 @@ sealed class SettingsWindow : Window
         return pair;
     }
 
-    static TextBlock Caption(string text) => new()
+    TextBlock Caption(string text)
     {
-        Text = text,
-        Style = Style("CaptionTextBlockStyle"),
-        TextWrapping = TextWrapping.Wrap,
-        Foreground = Brush("TextFillColorSecondaryBrush"),
-    };
+        var caption = new TextBlock { Text = text, Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+        _theme.Set(caption, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        return caption;
+    }
 
     /// <summary>A switch named in the body text with a caption under it.</summary>
-    static void Describe(ToggleSwitch toggle, string title, string caption)
+    void Describe(ToggleSwitch toggle, string title, string caption)
     {
         var header = new StackPanel { Spacing = 2 };
         header.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
@@ -591,6 +595,5 @@ sealed class SettingsWindow : Window
     static Style? Style(string key) =>
         Application.Current.Resources.TryGetValue(key, out var s) ? s as Style : null;
 
-    static Brush Brush(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
+    static Brush Brush(string key) => ThemeBrushes.Brush(key);
 }

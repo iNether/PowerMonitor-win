@@ -37,8 +37,8 @@ sealed class MonitorHost : IAsyncDisposable
 
     public AppSettings Settings => _settings;
 
-    /// <summary>The name the user gave the station in Settings, else its Bluetooth name, else its model.</summary>
-    public string? StationName => Station is { } s ? _settings.NameFor(s.Serial) ?? s.Name ?? s.Model : null;
+    /// <summary>The name the user gave the station in Settings, else its model (the Bluetooth name holds the serial number).</summary>
+    public string? StationName => Station is { } s ? _settings.NameFor(s.Serial) ?? s.Model ?? s.Name : null;
     public Reading? Latest => _monitor?.Latest;
     public Eta? Estimate => _monitor?.Estimate;
     public PowerAverage? Average => _monitor?.Average;

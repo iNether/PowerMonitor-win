@@ -26,4 +26,13 @@ public class FormatTests
     [InlineData(40, "Connecting... taking longer than usual")]
     public void ConnectingCountsDown(double seconds, string text) =>
         Assert.Equal(text, Format.Connecting(TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData("the encryption key exchange did not finish in 15 s. The station may not have sent its challenge.", "Bluetooth handshake timed out")]
+    [InlineData("no answer from 192.168.1.10:502", "No answer over Wi-Fi")]
+    [InlineData("timed out after 4 bytes: 01030C", "No answer from the station")]
+    [InlineData("No Wi-Fi address set", "No Wi-Fi address set")]
+    [InlineData("something odd happened while reading the registers of the station. More here.", "Something odd happened while reading…")]
+    public void ProblemIsShort(string message, string text) =>
+        Assert.Equal(text, Format.Problem(message));
 }

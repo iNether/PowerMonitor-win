@@ -77,4 +77,40 @@ public static class Format
 
     public static string? AcMode(string? mode) =>
         mode is null ? null : AcModeNames.TryGetValue(mode, out var name) ? name : mode;
+    // Known connection errors and the few words for them beside Refresh. The whole
+    // message stays in the tooltip.
+    static readonly (string Contains, string Short)[] Problems =
+    [
+        ("encryption key exchange", "Bluetooth handshake timed out"),
+        ("Service FF00 not found", "Station busy or out of reach"),
+        ("No Bluetooth adapter", "No Bluetooth adapter"),
+        ("Bluetooth is turned off", "Bluetooth is off"),
+        ("does not support Bluetooth LE", "Adapter has no Bluetooth LE"),
+        ("not found", "Station not found"),
+        ("no answer from", "No answer over Wi-Fi"),
+        ("timed out", "No answer from the station"),
+        ("connection closed", "Station closed the connection"),
+        ("refused", "Station refused the request"),
+        ("Unsupported model", "Unsupported model"),
+    ];
+
+    /// <summary>
+    /// An error short enough for the line beside Refresh: "Bluetooth handshake timed out"
+    /// for the known ones, else its first sentence cut to about 40 characters.
+    /// </summary>
+    public static string Problem(string message)
+    {
+        foreach (var (contains, text) in Problems)
+            if (message.Contains(contains, StringComparison.OrdinalIgnoreCase)) return text;
+        var first = message.Trim();
+        var stop = first.IndexOf(". ", StringComparison.Ordinal);
+        if (stop > 0) first = first[..stop];
+        first = first.TrimEnd('.');
+        if (first.Length > 40)
+        {
+            var space = first.LastIndexOf(' ', 39);
+            first = first[..(space > 20 ? space : 39)] + "…";
+        }
+        return first.Length > 0 ? char.ToUpperInvariant(first[0]) + first[1..] : first;
+    }
 }
