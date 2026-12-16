@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The PowerStationMonitor.exe at the top of the download: a small native launcher
+    The PowerMonitor.exe at the top of the download: a small native launcher
     (Native AOT, no .NET or Windows App SDK files of its own) that starts the real app
     from the Resource folder, so the download holds just this .exe and that folder.
     WinUI and .NET need the app's own .exe beside its DLLs and resource files, so the
@@ -9,8 +9,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>PowerStationMonitor</AssemblyName>
-    <RootNamespace>PowerStationMonitor.Launcher</RootNamespace>
+    <AssemblyName>PowerMonitor</AssemblyName>
+    <RootNamespace>PowerMonitor.Launcher</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
@@ -20,7 +20,7 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <StackTraceSupport>false</StackTraceSupport>
     <OptimizationPreference>Size</OptimizationPreference>
-    <Product>Power Station Monitor</Product>
-    <AssemblyTitle>Power Station Monitor</AssemblyTitle>
+    <Product>Power Monitor</Product>
+    <AssemblyTitle>Power Monitor</AssemblyTitle>
   </PropertyGroup>
 </Project>

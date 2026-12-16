@@ -11,7 +11,7 @@ using System.Runtime.InteropServices;
 using Bluetti.Core;
 using Interop.UIAutomationClient;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class TaskbarParts
 {

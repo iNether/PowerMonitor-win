@@ -4,19 +4,19 @@
 
 using Microsoft.Win32;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 static class Startup
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string Name = "PowerStationMonitor";
-    /// <summary>The entry's name in builds from before the rename.</summary>
-    const string OldName = "ChargingStationMonitor";
+    const string Name = "PowerMonitor";
+    /// <summary>The entry's names in builds from before the renames, newest first.</summary>
+    static readonly string[] OldNames = ["PowerStationMonitor", "ChargingStationMonitor"];
 
     static string Command => $"\"{Launcher ?? Environment.ProcessPath}\"";
 
     /// <summary>
-    /// The PowerStationMonitor.exe one folder up, when the app runs from the download's
+    /// The PowerMonitor.exe one folder up, when the app runs from the download's
     /// Resource folder: that's the file the user sees, and the one an older entry names.
     /// </summary>
     static string? Launcher
@@ -25,7 +25,7 @@ static class Startup
         {
             var dir = Path.GetDirectoryName(Environment.ProcessPath);
             if (dir is null || !string.Equals(Path.GetFileName(dir), "Resource", StringComparison.OrdinalIgnoreCase)) return null;
-            var launcher = Path.Combine(Path.GetDirectoryName(dir) ?? dir, "PowerStationMonitor.exe");
+            var launcher = Path.Combine(Path.GetDirectoryName(dir) ?? dir, "PowerMonitor.exe");
             return File.Exists(launcher) ? launcher : null;
         }
     }
@@ -58,17 +58,24 @@ static class Startup
     }
 
     /// <summary>
-    /// Carries "Start with Windows" over from a build named Charging Station Monitor:
-    /// if its entry is there, it is removed and this app's entry takes its place.
+    /// Carries "Start with Windows" over from a build named Power Station Monitor or
+    /// Charging Station Monitor: if such an entry is there, it is removed and this app's
+    /// entry takes its place.
     /// </summary>
     public static void MoveOldEntry()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            if (key?.GetValue(OldName) is null) return;
-            key.DeleteValue(OldName, false);
-            key.SetValue(Name, Command);
+            if (key is null) return;
+            var found = false;
+            foreach (var old in OldNames)
+            {
+                if (key.GetValue(old) is null) continue;
+                key.DeleteValue(old, false);
+                found = true;
+            }
+            if (found) key.SetValue(Name, Command);
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }
