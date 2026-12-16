@@ -59,6 +59,8 @@ public sealed record AppSettings
     public string OutageQueue { get; set; } = "1.1";
     /// <summary>How the window draws the outage schedule: a 24-hour ring or strips for today and tomorrow.</summary>
     public ScheduleStyle ScheduleStyle { get; set; } = ScheduleStyle.Ring;
+    /// <summary>The outage card shows only today's bar, so the window stays small.</summary>
+    public bool ScheduleCollapsed { get; set; }
 
     public int? PacksFor(string? serial) =>
         serial is not null && Packs.TryGetValue(serial, out var n) && n is >= 1 and <= 6 ? n : null;

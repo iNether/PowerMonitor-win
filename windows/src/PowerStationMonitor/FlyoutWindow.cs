@@ -47,6 +47,9 @@ sealed class FlyoutWindow : Window
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
     DateTimeOffset _hiddenAt;
     bool _detached;
+    bool _fromBottom; // shown above a bottom taskbar: grows upward
+    Grid? _root;
+    FrameworkElement? _body, _header, _footer;
     // Detached, the header (left of the buttons) is the window's title bar: Windows
     // itself moves the window when it's pressed and dragged, as with any title bar.
     FrameworkElement _names = null!;
@@ -68,7 +71,10 @@ sealed class FlyoutWindow : Window
         _average.Foreground = secondary;
         _status.Foreground = secondary;
         _outage = new ScheduleCard(() => _host.Settings.ScheduleStyle,
-            style => _host.Remember(x => x with { ScheduleStyle = style }));
+            style => _host.Remember(x => x with { ScheduleStyle = style }),
+            () => _host.Settings.ScheduleCollapsed,
+            collapsed => _host.Remember(x => x with { ScheduleCollapsed = collapsed }));
+        _outage.HeightChanged += FitLater;
         _level.Background = Brush("ControlStrongFillColorDefaultBrush"); // the ring's track
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -148,6 +154,7 @@ sealed class FlyoutWindow : Window
         Grid.SetRow(footer, 2);
         root.Children.Add(footer);
         Content = root;
+        (_root, _body, _header, _footer) = (root, body, header, footer);
 
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(true, false);
@@ -269,7 +276,8 @@ sealed class FlyoutWindow : Window
         // Next to the icon, inside the work area (which leaves out the taskbar,
         // wherever it is). Detached, where it was put, if that's still on a screen.
         var x = Math.Clamp(anchor.X - w / 2, area.X + m, area.X + area.Width - w - m);
-        var y = anchor.Y > area.Y + area.Height / 2 ? area.Y + area.Height - h - m : area.Y + m;
+        _fromBottom = anchor.Y > area.Y + area.Height / 2;
+        var y = _fromBottom ? area.Y + area.Height - h - m : area.Y + m;
         if (_detached && _host.Settings is { WindowX: { } sx, WindowY: { } sy }
             && DisplayArea.GetFromPoint(new PointInt32(sx + w / 2, sy + h / 2), DisplayAreaFallback.None) is { } there)
         {
@@ -281,6 +289,34 @@ sealed class FlyoutWindow : Window
         AppWindow.Show(true);
         Activate();
         _clock.Start();
+        FitLater();
+    }
+
+    /// <summary>Fits the height to the content once layout has run.</summary>
+    void FitLater() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
+
+    /// <summary>
+    /// Makes the window as tall as its content, so a collapsed schedule leaves no gap.
+    /// Above a bottom taskbar the bottom edge stays put; otherwise the top does. On a
+    /// small screen it stops at the work area and the middle scrolls.
+    /// </summary>
+    void Fit()
+    {
+        if (!AppWindow.IsVisible || _root is null || _body is null || _header is null || _footer is null) return;
+        var width = _root.ActualWidth > 0 ? _root.ActualWidth : WidthDip;
+        _body.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+        var content = _header.DesiredSize.Height + _body.DesiredSize.Height + _footer.DesiredSize.Height;
+        if (content <= 0) return;
+        var scale = _root.XamlRoot?.RasterizationScale ?? 1;
+        var chrome = AppWindow.Size.Height - AppWindow.ClientSize.Height; // the thin border
+        var pos = AppWindow.Position;
+        var area = DisplayArea.GetFromPoint(new PointInt32(pos.X + AppWindow.Size.Width / 2, pos.Y), DisplayAreaFallback.Nearest).WorkArea;
+        var m = _detached ? 0 : (int)(Margin * scale);
+        var h = Math.Min((int)Math.Ceiling(content * scale) + chrome, area.Height - 2 * m);
+        if (Math.Abs(h - AppWindow.Size.Height) <= 2) return;
+        var y = !_detached && _fromBottom ? pos.Y + AppWindow.Size.Height - h : pos.Y;
+        y = Math.Clamp(y, area.Y + m, Math.Max(area.Y + m, area.Y + area.Height - h - m));
+        AppWindow.MoveAndResize(new RectInt32(pos.X, y, AppWindow.Size.Width, h));
     }
 
     public void Hide()
@@ -324,6 +360,7 @@ sealed class FlyoutWindow : Window
 
         UpdateOutage();
         UpdateStatus();
+        FitLater();
     }
 
     void UpdateOutage()

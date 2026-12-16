@@ -27,6 +27,8 @@ sealed class ScheduleCard
 
     readonly Func<ScheduleStyle> _style;
     readonly Action<ScheduleStyle> _setStyle;
+    readonly Func<bool> _collapsed;
+    readonly Action<bool> _setCollapsed;
     readonly StackPanel _stack = new() { Spacing = 10 };
     OutageInfo? _info;
     string _status = "";
@@ -37,10 +39,15 @@ sealed class ScheduleCard
     /// <summary>The countdown to the planned end of the outage, beside the title (Windows only, as the user asked).</summary>
     public OutageCountdown? Countdown { get; set; }
 
-    public ScheduleCard(Func<ScheduleStyle> style, Action<ScheduleStyle> setStyle)
+    /// <summary>The card got taller or shorter: collapsed, expanded, or another view.</summary>
+    public event Action? HeightChanged;
+
+    public ScheduleCard(Func<ScheduleStyle> style, Action<ScheduleStyle> setStyle, Func<bool> collapsed, Action<bool> setCollapsed)
     {
         _style = style;
         _setStyle = setStyle;
+        _collapsed = collapsed;
+        _setCollapsed = setCollapsed;
         View.Background = Brush("CardBackgroundFillColorDefaultBrush");
         View.BorderBrush = Brush("CardStrokeColorDefaultBrush");
         View.Child = _stack;
@@ -61,10 +68,11 @@ sealed class ScheduleCard
         var now = OutageCard.NowSlot(info);
         _stack.Children.Clear();
 
-        // Title and countdown, then the day and the view.
-        var head = new Grid { ColumnSpacing = 8 };
+        // Title, then in the top-right corner the countdown, the view and collapse.
+        var collapsed = _collapsed();
+        var head = new Grid { ColumnSpacing = 6 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var i = 0; i < 3; i++) head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.Children.Add(new TextBlock
         {
             Text = info.Title, Style = Style("BodyStrongTextBlockStyle"),
@@ -84,21 +92,40 @@ sealed class ScheduleCard
             Grid.SetColumn(countdown, 1);
             head.Children.Add(countdown);
         }
+        if (!collapsed)
+        {
+            var views = Segmented("View", style == ScheduleStyle.Ring ? 0 : 1,
+                i => { _setStyle(i == 0 ? ScheduleStyle.Ring : ScheduleStyle.Strips); Draw(); HeightChanged?.Invoke(); },
+                (Glyph("\uE823"), "24-hour ring"), (Glyph("\uE8A9"), "Strips for today and tomorrow"));
+            Grid.SetColumn(views, 2);
+            head.Children.Add(views);
+        }
+        var fold = new Button
+        {
+            Content = new FontIcon { Glyph = collapsed ? "\uE70D" : "\uE70E", FontSize = 12 },
+            Width = 28, Height = 28, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
+        };
+        var foldTip = collapsed ? "Show the whole schedule" : "Show only today's bar";
+        ToolTipService.SetToolTip(fold, foldTip);
+        AutomationProperties.SetName(fold, foldTip);
+        fold.Click += (_, _) => { _setCollapsed(!collapsed); Draw(); HeightChanged?.Invoke(); };
+        Grid.SetColumn(fold, 3);
+        head.Children.Add(fold);
         _stack.Children.Add(head);
 
-        var controls = new Grid();
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Collapsed: today's bar alone, so the window stays small.
+        if (collapsed)
+        {
+            _tomorrow = false;
+            _stack.Children.Add(StripRow("Today", info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6));
+            return;
+        }
+
         // The strips show both days; tapping one picks the day listed below.
         if (style == ScheduleStyle.Ring)
-            controls.Children.Add(Segmented("Day", _tomorrow ? 1 : 0, i => { _tomorrow = i == 1; Draw(); },
+            _stack.Children.Add(Segmented("Day", _tomorrow ? 1 : 0, i => { _tomorrow = i == 1; Draw(); },
                 (Text("Today"), "Today"), (Text("Tomorrow"), "Tomorrow")));
-        var views = Segmented("View", style == ScheduleStyle.Ring ? 0 : 1,
-            i => { _setStyle(i == 0 ? ScheduleStyle.Ring : ScheduleStyle.Strips); Draw(); },
-            (Glyph(""), "24-hour ring"), (Glyph(""), "Strips for today and tomorrow"));
-        Grid.SetColumn(views, 1);
-        controls.Children.Add(views);
-        _stack.Children.Add(controls);
 
         var emergency = info.Emergency is not null;
         if (style == ScheduleStyle.Ring)
@@ -229,10 +256,12 @@ sealed class ScheduleCard
             });
             var geometry = new PathGeometry();
             geometry.Figures.Add(figure);
-            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+            var arc = new Microsoft.UI.Xaml.Shapes.Path
             {
                 Data = geometry, StrokeThickness = RingWidth, Stroke = SlotBrush(run.Slot, emergency, run.Past),
-            });
+            };
+            if (slots is not null) ToolTipService.SetToolTip(arc, OutageCard.RangeText(slots, Math.Min(47, (int)from)));
+            canvas.Children.Add(arc);
         }
 
         // Hour ticks inside the ring, longer every 6 hours, with labels.
@@ -316,26 +345,8 @@ sealed class ScheduleCard
     FrameworkElement Strips(OutageInfo info, double now, bool emergency)
     {
         var panel = new StackPanel { Spacing = 10, Padding = new Thickness(0, 2, 0, 2) };
-        panel.Children.Add(StripRow("Today", info.Today, now, emergency, !_tomorrow, () => { _tomorrow = false; Draw(); }));
-        var tomorrow = new StackPanel { Spacing = 3 };
-        tomorrow.Children.Add(StripRow("Tomorrow", info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }));
-        // The hour axis: 00 to 24 every 3 hours.
-        var axis = new Grid { Height = 14 };
-        for (var i = 0; i < 8; i++) axis.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var h = 0; h <= 24; h += 3)
-        {
-            var label = new TextBlock
-            {
-                Text = h.ToString("00"), FontSize = 10.5, FontWeight = FontWeights.Medium,
-                Foreground = Brush("TextFillColorSecondaryBrush"),
-                HorizontalAlignment = h == 24 ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            };
-            if (h is > 0 and < 24) label.RenderTransform = new TranslateTransform { X = -7 };
-            Grid.SetColumn(label, Math.Min(7, h / 3));
-            axis.Children.Add(label);
-        }
-        tomorrow.Children.Add(axis);
-        panel.Children.Add(tomorrow);
+        panel.Children.Add(StripRow("Today", info.Today, now, emergency, !_tomorrow, () => { _tomorrow = false; Draw(); }, axisStep: 6));
+        panel.Children.Add(StripRow("Tomorrow", info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }, axisStep: 3));
 
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         foreach (var (slot, name) in new[] { (Slot.On, "Power on"), (Slot.Off, "Outage"), (Slot.Maybe, "Maybe") })
@@ -353,7 +364,28 @@ sealed class ScheduleCard
         return panel;
     }
 
-    FrameworkElement StripRow(string label, Slot[]? slots, double? now, bool emergency, bool selected, Action select)
+    /// <summary>The hour axis under a bar: 00 to 24 every <paramref name="step"/> hours.</summary>
+    static FrameworkElement Axis(int step)
+    {
+        var columns = 24 / step;
+        var axis = new Grid { Height = 14 };
+        for (var i = 0; i < columns; i++) axis.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var h = 0; h <= 24; h += step)
+        {
+            var label = new TextBlock
+            {
+                Text = h.ToString("00"), FontSize = 10.5, FontWeight = FontWeights.Medium,
+                Foreground = Brush("TextFillColorSecondaryBrush"),
+                HorizontalAlignment = h == 24 ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            };
+            if (h is > 0 and < 24) label.RenderTransform = new TranslateTransform { X = -7 };
+            Grid.SetColumn(label, Math.Min(columns - 1, h / step));
+            axis.Children.Add(label);
+        }
+        return axis;
+    }
+
+    FrameworkElement StripRow(string label, Slot[]? slots, double? now, bool emergency, bool selected, Action select, int axisStep = 0)
     {
         var row = new StackPanel { Spacing = 3, Background = new SolidColorBrush(Colors.Transparent) };
         var head = new Grid();
@@ -396,6 +428,8 @@ sealed class ScheduleCard
                     Fill = SlotBrush(run.Slot, emergency, run.Past),
                     Margin = new Thickness(changeBefore ? 1 : 0, 0, changeAfter ? 1 : 0, 0),
                 };
+                // Hovering shows the exact times of the stretch.
+                ToolTipService.SetToolTip(cell, OutageCard.RangeText(slots, Math.Min(47, (int)run.From)));
                 Grid.SetColumn(cell, bar.ColumnDefinitions.Count - 1);
                 bar.Children.Add(cell);
             }
@@ -433,6 +467,7 @@ sealed class ScheduleCard
             strip.Children.Add(hand);
         }
         row.Children.Add(strip);
+        if (axisStep > 0) row.Children.Add(Axis(axisStep));
 
         row.Tapped += (_, _) => select();
         AutomationProperties.SetName(row, $"{label}: {OutageCard.StripTotal(slots)}");

@@ -485,6 +485,7 @@ sealed class SettingsWindow : Window
             WindowX = now.WindowX,
             WindowY = now.WindowY,
             ScheduleStyle = now.ScheduleStyle,
+            ScheduleCollapsed = now.ScheduleCollapsed,
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             GridRange = range,
             Connection = wifi ? Connection.Wifi : Connection.Bluetooth,

@@ -96,6 +96,21 @@ public static class OutageCard
     static (int Off, int Maybe) Minutes(Slot[] slots) =>
         (slots.Count(s => s == Slot.Off) * 30, slots.Count(s => s == Slot.Maybe) * 30);
 
+    /// <summary>
+    /// What a stretch of the bar is, for its tooltip: "Outage 08:00–11:30". The whole
+    /// stretch of equal half hours around <paramref name="slot"/>, not split at now.
+    /// </summary>
+    public static string RangeText(Slot[] slots, int slot)
+    {
+        var s = slots[slot];
+        int from = slot, to = slot + 1;
+        while (from > 0 && slots[from - 1] == s) from--;
+        while (to < slots.Length && slots[to] == s) to++;
+        static string At(int i) => $"{i / 2:00}:{(i % 2) * 30:00}";
+        var what = s switch { Slot.Off => "Outage", Slot.Maybe => "Maybe", _ => "Power on" };
+        return $"{what} {At(from)}–{At(to)}";
+    }
+
     /// <summary>Stretches of equal slots, split at now so the past part can be dimmed.</summary>
     public static IReadOnlyList<SlotRun> Runs(Slot[]? slots, double? now)
     {

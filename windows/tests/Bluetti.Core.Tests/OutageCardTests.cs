@@ -179,4 +179,16 @@ public class OutageCardTests
         Assert.True(AddressLookup.For(OutageSources.Region("ternopil")!.Address!).ListsAll(2));
         Assert.False(AddressLookup.For(OutageSources.Region("lviv")!.Address!).ListsAll(2));
     }
+
+    [Fact]
+    public void RangeTextCoversTheWholeStretch()
+    {
+        var slots = Enumerable.Repeat(Slot.On, 48).ToArray();
+        for (var i = 16; i < 23; i++) slots[i] = Slot.Off;
+        slots[23] = Slot.Maybe;
+        Assert.Equal("Outage 08:00–11:30", OutageCard.RangeText(slots, 20));
+        Assert.Equal("Maybe 11:30–12:00", OutageCard.RangeText(slots, 23));
+        Assert.Equal("Power on 12:00–24:00", OutageCard.RangeText(slots, 47));
+        Assert.Equal("Power on 00:00–08:00", OutageCard.RangeText(slots, 0));
+    }
 }
