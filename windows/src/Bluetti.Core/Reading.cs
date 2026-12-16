@@ -80,7 +80,7 @@ public sealed record Reading
             AcOn = Flag(AppFields.AcSwitch),
             DcOn = Flag(AppFields.DcSwitch),
             AcMode = tcp ? Text(AppFields.InverterStatus) : Text(AppFields.AcMode),
-            GridVoltage = PlausibleVoltage(Num(AppFields.GridVoltage)),
+            GridVoltage = PlausibleVoltage(Num(AppFields.GridVoltage) ?? Num(AppFields.TcpGridVoltage)),
             CanSwitch = profile.Switches.Keys.ToHashSet(),
         };
     }
