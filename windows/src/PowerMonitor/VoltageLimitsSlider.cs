@@ -22,7 +22,7 @@ using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class VoltageLimitsSlider : Grid
 {

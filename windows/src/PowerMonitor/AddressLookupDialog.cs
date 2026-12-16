@@ -8,7 +8,7 @@ using Bluetti.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class AddressLookupDialog
 {

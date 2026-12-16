@@ -76,7 +76,7 @@ public class FilesTests
                 File.WriteAllText(Path.Combine(root, old, "settings.json"), old);
             }
             foreach (var old in Files.OldFolderNames) Files.CopyOldFiles(Path.Combine(root, old), newFolder);
-            Assert.Equal("ChargingStationMonitor", File.ReadAllText(Path.Combine(newFolder, "settings.json")));
+            Assert.Equal("PowerStationMonitor", File.ReadAllText(Path.Combine(newFolder, "settings.json")));
         }
         finally
         {

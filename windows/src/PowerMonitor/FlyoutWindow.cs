@@ -14,7 +14,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class FlyoutWindow : Window
 {
@@ -73,7 +73,7 @@ sealed class FlyoutWindow : Window
     public FlyoutWindow(MonitorHost host)
     {
         _host = host;
-        Title = "Power Station Monitor";
+        Title = "Power Monitor";
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");
@@ -553,7 +553,7 @@ sealed class FlyoutWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Power Station Monitor",
+            Title = "Power Monitor",
             Content = message,
             CloseButtonText = "OK",
             DefaultButton = ContentDialogButton.Close,

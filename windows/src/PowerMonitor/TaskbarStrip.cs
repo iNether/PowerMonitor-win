@@ -17,9 +17,9 @@ using Vortice.DirectWrite;
 using Vortice.Mathematics;
 using DWriteFactoryType = Vortice.DirectWrite.FactoryType;
 using DWriteFontStyle = Vortice.DirectWrite.FontStyle;
-using static PowerStationMonitor.Native;
+using static PowerMonitor.Native;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 /// <summary>The colour of the end of the strip's second line: the grid voltage, or the outage countdown.</summary>
 enum StripTone { Normal, Success, Caution, Critical }
@@ -29,7 +29,7 @@ readonly record struct StripPart(string Text, StripTone Tone);
 
 sealed class TaskbarStrip : IDisposable
 {
-    const string ClassName = "PowerStationMonitorStrip";
+    const string ClassName = "PowerMonitorStrip";
     static readonly WndProc Proc = StaticProc;
     static readonly Dictionary<IntPtr, TaskbarStrip> Strips = [];
 
@@ -419,7 +419,7 @@ sealed class TaskbarStrip : IDisposable
     void Create(IntPtr taskbar)
     {
         DestroyStrip();
-        var hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "Power Station Monitor strip",
+        var hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "Power Monitor strip",
             WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
         if (hwnd == IntPtr.Zero) return;
         // A child of the taskbar, so it stays on it, in its z-order, and hides with it.

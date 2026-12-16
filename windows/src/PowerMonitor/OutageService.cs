@@ -7,7 +7,7 @@
 using Bluetti.Core;
 using Microsoft.UI.Dispatching;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class OutageService : IDisposable
 {

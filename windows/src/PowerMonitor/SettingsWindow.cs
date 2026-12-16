@@ -16,7 +16,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class SettingsWindow : Window
 {
@@ -79,7 +79,7 @@ sealed class SettingsWindow : Window
         _host = host;
         _ui = DispatcherQueue.GetForCurrentThread();
         _draft = host.Settings;
-        Title = "Power Station Monitor settings";
+        Title = "Power Monitor settings";
         SystemBackdrop = new MicaBackdrop();
 
         var secondary = Brush("TextFillColorSecondaryBrush");

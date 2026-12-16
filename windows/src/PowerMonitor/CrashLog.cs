@@ -5,7 +5,7 @@
 using System.Runtime.InteropServices;
 using Bluetti.Core;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 static partial class CrashLog
 {
@@ -14,7 +14,7 @@ static partial class CrashLog
         get
         {
             try { return System.IO.Path.Combine(Files.Folder, "crash.log"); }
-            catch { return System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PowerStationMonitor-crash.log"); }
+            catch { return System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PowerMonitor-crash.log"); }
         }
     }
 
@@ -37,8 +37,8 @@ static partial class CrashLog
         try
         {
             MessageBoxW(IntPtr.Zero,
-                $"Power Station Monitor stopped: {error.GetType().Name}: {error.Message}\n\nThe details are in {path}",
-                "Power Station Monitor", MB_OK | MB_ICONERROR);
+                $"Power Monitor stopped: {error.GetType().Name}: {error.Message}\n\nThe details are in {path}",
+                "Power Monitor", MB_OK | MB_ICONERROR);
         }
         catch { }
     }

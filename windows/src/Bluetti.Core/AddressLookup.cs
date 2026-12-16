@@ -45,7 +45,7 @@ public abstract class AddressLookup
     static readonly Lazy<HttpClient> Shared = new(() =>
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("PowerStationMonitor");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PowerMonitor");
         return http;
     });
 

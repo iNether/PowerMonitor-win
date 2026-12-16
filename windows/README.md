@@ -1,4 +1,4 @@
-# Power Station Monitor for Windows (work in progress)
+# Power Monitor for Windows (work in progress)
 
 The Windows port of the Mac app in this repository, in C# on .NET 10. The Swift
 sources stay untouched as the specification, so merges from
@@ -8,7 +8,7 @@ Windows 11 only.
 Where it stands: milestones 1 to 5 of the port plan. The protocol core, history,
 the station monitor (the polling loop the tray app will run, over Bluetooth or
 Wi-Fi) and a console tool, `bluetti-probe`, that reads a station once or keeps
-watching it, plus a first cut of the tray app, Power Station Monitor
+watching it, plus a first cut of the tray app, Power Monitor
 (milestone 6). The app has a brand-neutral name so it can take other brands
 later; Bluetti is the only one it reads for now, and the Bluetti libraries and
 `bluetti-probe` keep their names.
@@ -21,8 +21,8 @@ later; Bluetti is the only one it reads for now, and the Bluetti libraries and
 | `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, and the Bluetooth source for the monitor. |
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
-| `src/PowerStationMonitor` | `PowerStationMonitor.exe`, the tray app (WinUI 3): tray icon, flyout and menu. It only reads. |
-| `src/Launcher` | The `PowerStationMonitor.exe` at the top of the download: a small native launcher that starts `Resource\PowerStationMonitor.exe`, so the download holds just that `.exe` and the `Resource` folder. |
+| `src/PowerMonitor` | `PowerMonitor.exe`, the tray app (WinUI 3): tray icon, flyout and menu. It only reads. |
+| `src/Launcher` | The `PowerMonitor.exe` at the top of the download: a small native launcher that starts `Resource\PowerMonitor.exe`, so the download holds just that `.exe` and the `Resource` folder. |
 | `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against `Devices.swift`, and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock. |
 
 ## Getting bluetti-probe
@@ -98,8 +98,8 @@ To save the output to a file: `.\bluetti-probe.exe read --all > probe-ble.txt`.
 ### Files
 
 `watch`, `packs` and the tray app keep their files in
-`%LOCALAPPDATA%\PowerStationMonitor`. Earlier builds used
-`%LOCALAPPDATA%\ChargingStationMonitor` or `%LOCALAPPDATA%\BluettiMonitor`; the
+`%LOCALAPPDATA%\PowerMonitor`. Earlier builds used
+`%LOCALAPPDATA%\PowerStationMonitor`, `ChargingStationMonitor` or `BluettiMonitor`; the
 first start of a newer build copies `settings.json` and `history.json` from the
 newest of those when the new folder lacks them,
 and leaves the old folder in place:

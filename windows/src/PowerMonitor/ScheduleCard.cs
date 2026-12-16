@@ -16,7 +16,7 @@ using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.UI;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class ScheduleCard
 {

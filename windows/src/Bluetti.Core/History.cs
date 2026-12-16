@@ -202,17 +202,17 @@ public static class HistoryMath
 }
 
 /// <summary>
-/// Where the app keeps its files: %LOCALAPPDATA%\PowerStationMonitor. Earlier builds used
-/// %LOCALAPPDATA%\ChargingStationMonitor and, before that, %LOCALAPPDATA%\BluettiMonitor; the
+/// Where the app keeps its files: %LOCALAPPDATA%\PowerMonitor. Earlier builds used
+/// %LOCALAPPDATA%\PowerStationMonitor, ChargingStationMonitor and BluettiMonitor; the
 /// first use copies settings.json and history.json from the newest of those that has them,
 /// when the new folder doesn't have them yet. It copies rather than moves, so an older
 /// bluetti-probe that is still running keeps working.
 /// </summary>
 public static class Files
 {
-    public const string FolderName = "PowerStationMonitor";
+    public const string FolderName = "PowerMonitor";
     /// <summary>Folders of earlier builds, newest first.</summary>
-    public static readonly string[] OldFolderNames = ["ChargingStationMonitor", "BluettiMonitor"];
+    public static readonly string[] OldFolderNames = ["PowerStationMonitor", "ChargingStationMonitor", "BluettiMonitor"];
     public static readonly string[] Names = ["settings.json", "history.json"];
 
     static readonly Lazy<string> _folder = new(() =>

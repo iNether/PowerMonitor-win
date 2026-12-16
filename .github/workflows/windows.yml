@@ -28,25 +28,25 @@ jobs:
               -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "out/$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: Publish Power Station Monitor (tray app)
+      - name: Publish Power Monitor (tray app)
         shell: pwsh
         run: |
-          # The download holds PowerStationMonitor.exe (a small native launcher) and a
+          # The download holds PowerMonitor.exe (a small native launcher) and a
           # Resource folder with the app itself and everything it needs.
           foreach ($rid in 'win-x64', 'win-arm64') {
-            dotnet publish windows/src/PowerStationMonitor -c Release -r $rid -o "out/monitor-$rid/Resource"
+            dotnet publish windows/src/PowerMonitor -c Release -r $rid -o "out/monitor-$rid/Resource"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             dotnet publish windows/src/Launcher -c Release -r $rid -o "out/launcher-$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Copy-Item "out/launcher-$rid/PowerStationMonitor.exe" "out/monitor-$rid/"
+            Copy-Item "out/launcher-$rid/PowerMonitor.exe" "out/monitor-$rid/"
           }
       - name: Check the download's layout
         shell: pwsh
         run: |
           foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
             $top = Get-ChildItem $dir.FullName | ForEach-Object Name | Sort-Object
-            if (($top -join ',') -ne 'PowerStationMonitor.exe,Resource') { Write-Error "$($dir.Name) holds: $($top -join ', ')"; exit 1 }
-            foreach ($f in 'PowerStationMonitor.exe', 'Resource/PowerStationMonitor.exe') {
+            if (($top -join ',') -ne 'PowerMonitor.exe,Resource') { Write-Error "$($dir.Name) holds: $($top -join ', ')"; exit 1 }
+            foreach ($f in 'PowerMonitor.exe', 'Resource/PowerMonitor.exe') {
               "$($dir.Name)/${f}: $((Get-Item (Join-Path $dir.FullName $f)).Length) bytes"
             }
           }
@@ -54,11 +54,11 @@ jobs:
         shell: pwsh
         run: |
           # With no Resource folder beside it, the launcher must say so and stop, not crash.
-          $p = Start-Process out/launcher-win-x64/PowerStationMonitor.exe -PassThru
+          $p = Start-Process out/launcher-win-x64/PowerMonitor.exe -PassThru
           Start-Sleep -Seconds 3
           if ($p.HasExited -and $p.ExitCode -ne 1) { Write-Error "Launcher exited with $($p.ExitCode)"; exit 1 }
           Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
-          "Launcher ran ($([math]::Round((Get-Item out/launcher-win-x64/PowerStationMonitor.exe).Length / 1KB)) KB)"
+          "Launcher ran ($([math]::Round((Get-Item out/launcher-win-x64/PowerMonitor.exe).Length / 1KB)) KB)"
       - name: Check the resource languages
         shell: pwsh
         run: |
@@ -71,17 +71,17 @@ jobs:
         run: |
           # WinUI loads its control styles from the .pri file; without it the app crashes at startup.
           foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
-            $pri = Join-Path $dir.FullName 'Resource/PowerStationMonitor.pri'
-            if (-not (Test-Path $pri)) { Write-Error "No PowerStationMonitor.pri in $($dir.Name)"; exit 1 }
-            "$($dir.Name): PowerStationMonitor.pri $((Get-Item $pri).Length) bytes"
+            $pri = Join-Path $dir.FullName 'Resource/PowerMonitor.pri'
+            if (-not (Test-Path $pri)) { Write-Error "No PowerMonitor.pri in $($dir.Name)"; exit 1 }
+            "$($dir.Name): PowerMonitor.pri $((Get-Item $pri).Length) bytes"
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: PowerStationMonitor-win-x64
+          name: PowerMonitor-win-x64
           path: out/monitor-win-x64/
       - uses: actions/upload-artifact@v4
         with:
-          name: PowerStationMonitor-win-arm64
+          name: PowerMonitor-win-arm64
           path: out/monitor-win-arm64/
       - uses: actions/upload-artifact@v4
         with:

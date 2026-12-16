@@ -8,7 +8,7 @@ using Bluetti.Ble;
 using Bluetti.Core;
 using Microsoft.UI.Dispatching;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed class MonitorHost : IAsyncDisposable
 {

@@ -9,7 +9,7 @@ using System.Drawing.Imaging;
 using Bluetti.Core;
 using Microsoft.Win32;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 static class IconArt
 {

@@ -11,7 +11,7 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.XamlTypeInfo;
 using Microsoft.Windows.System.Power;
 
-namespace PowerStationMonitor;
+namespace PowerMonitor;
 
 sealed partial class App : Application, IXamlMetadataProvider
 {
@@ -148,7 +148,7 @@ sealed partial class App : Application, IXamlMetadataProvider
             (MenuStartup, "Start with Windows", true, Startup.IsOn),
             (MenuSettingsFolder, "Open settings folder", true, false),
             (0, null, true, false),
-            (MenuQuit, "Quit Power Station Monitor", true, false),
+            (MenuQuit, "Quit Power Monitor", true, false),
         ]);
         switch (chosen)
         {
