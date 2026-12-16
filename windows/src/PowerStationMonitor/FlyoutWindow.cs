@@ -47,6 +47,12 @@ sealed class FlyoutWindow : Window
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
     DateTimeOffset _hiddenAt;
     bool _detached;
+    // Detached, the header (left of the buttons) is the window's title bar: Windows
+    // itself moves the window when it's pressed and dragged, as with any title bar.
+    FrameworkElement _names = null!;
+    RectInt32? _caption;
+    // Saves where the window was moved to once it has stopped moving.
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _moved;
     // Ticks once a second while the window is open, for "Updated 12 s ago" and the
     // connecting countdown.
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clock;
@@ -80,14 +86,7 @@ sealed class FlyoutWindow : Window
         };
         names.Children.Add(_title);
         names.Children.Add(_source);
-        names.PointerPressed += (_, e) =>
-        {
-            if (!_detached || !e.GetCurrentPoint(names).Properties.IsLeftButtonPressed) return;
-            // Moves the window as its title bar would. Returns when the drag ends.
-            Native.ReleaseCapture();
-            Native.SendMessageW(Hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, 2 /* HTCAPTION */, IntPtr.Zero);
-            RememberPlace();
-        };
+        _names = names;
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -162,6 +161,15 @@ sealed class FlyoutWindow : Window
             // Attached to the taskbar it closes when it loses focus; detached it stays open.
             if (e.WindowActivationState == WindowActivationState.Deactivated && !_detached) Hide();
         };
+        _moved = DispatcherQueue.CreateTimer();
+        _moved.Interval = TimeSpan.FromSeconds(1);
+        _moved.IsRepeating = false;
+        _moved.Tick += (_, _) => RememberPlace();
+        AppWindow.Changed += (_, e) =>
+        {
+            if (_detached && e.DidPositionChange) _moved.Start(); // restarts while it moves
+        };
+        root.LayoutUpdated += (_, _) => UpdateCaption();
         _detached = host.Settings.WindowDetached;
         ShowDetached();
 
@@ -177,8 +185,6 @@ sealed class FlyoutWindow : Window
     public event Action? SettingsRequested;
 
     public bool IsOpen => AppWindow.IsVisible;
-
-    IntPtr Hwnd => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
     /// <summary>Detached: an ordinary window that stays open where it's put. Attached: back above the tray icon.</summary>
     void SetDetached(bool detached)
@@ -199,6 +205,25 @@ sealed class FlyoutWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = !_detached;
         // Detached, it's an ordinary window, so it's in Alt+Tab and on the taskbar.
         AppWindow.IsShownInSwitchers = _detached;
+        UpdateCaption();
+    }
+
+    /// <summary>Makes the header the title bar while detached, and nothing while attached.</summary>
+    void UpdateCaption()
+    {
+        RectInt32? caption = null;
+        if (_detached && _names.XamlRoot is { } xamlRoot && _names.ActualWidth > 0)
+        {
+            var scale = xamlRoot.RasterizationScale;
+            var b = _names.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, _names.ActualWidth, _names.ActualHeight));
+            // From the window's top-left corner to the end of the names, so the padding above counts too.
+            caption = new RectInt32(0, 0, (int)Math.Round(b.Right * scale), (int)Math.Round(b.Bottom * scale));
+        }
+        if (caption.Equals(_caption)) return;
+        _caption = caption;
+        var source = Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        if (caption is { } rect) source.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption, [rect]);
+        else source.ClearRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption);
     }
 
     /// <summary>Keeps where the detached window is, for the next time it opens.</summary>
