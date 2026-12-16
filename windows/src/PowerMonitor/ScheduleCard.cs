@@ -53,8 +53,6 @@ sealed class ScheduleCard
         _setStyle = setStyle;
         _collapsed = collapsed;
         _setCollapsed = setCollapsed;
-        View.Background = Brush("CardBackgroundFillColorDefaultBrush");
-        View.BorderBrush = Brush("CardStrokeColorDefaultBrush");
         View.Child = _stack;
         View.PointerExited += (_, _) => _hover = null;
     }
@@ -86,6 +84,9 @@ sealed class ScheduleCard
     {
         if (_info is not { } info) return;
         _drawn = Signature();
+        // Here and not once at the start, so the card follows a switch to light or dark mode.
+        View.Background = Brush("CardBackgroundFillColorDefaultBrush");
+        View.BorderBrush = Brush("CardStrokeColorDefaultBrush");
         var style = _style();
         var slots = _tomorrow ? info.Tomorrow : info.Today;
         var now = OutageCard.NowSlot(info);
