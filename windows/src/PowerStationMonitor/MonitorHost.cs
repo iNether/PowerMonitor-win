@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Runs the station monitor for the app: picks the source from settings, keeps
+// the history file, remembers a scanned station, and reports every change on
+// the UI thread. Read-only for now: the flyout shows the outputs but doesn't
+// switch them yet.
+
+using Bluetti.Ble;
+using Bluetti.Core;
+using Microsoft.UI.Dispatching;
+
+namespace PowerStationMonitor;
+
+sealed class MonitorHost : IAsyncDisposable
+{
+    readonly DispatcherQueue _ui;
+    readonly History _history;
+    AppSettings _settings;
+    StationMonitor? _monitor;
+    DateTimeOffset _savedAt = DateTimeOffset.Now;
+
+    public MonitorHost(DispatcherQueue ui)
+    {
+        _ui = ui;
+        _settings = AppSettings.Load();
+        _history = History.Load(Files.HistoryPath, DateTimeOffset.Now);
+    }
+
+    /// <summary>Something shown changed: a reading, a connection or an error. Raised on the UI thread.</summary>
+    public event Action? Changed;
+
+    public AppSettings Settings => _settings;
+    public Reading? Latest => _monitor?.Latest;
+    public Eta? Estimate => _monitor?.Estimate;
+    public PowerAverage? Average => _monitor?.Average;
+    public StationInfo? Station { get; private set; }
+    public string? Problem { get; private set; }
+    public bool Connected { get; private set; }
+    public string SourceText { get; private set; } = "";
+    public DateTimeOffset? LastReading { get; private set; }
+    /// <summary>When the current connection attempt started; null once a reading has arrived.</summary>
+    public DateTimeOffset? ConnectingSince { get; private set; }
+
+    /// <summary>The Settings window saved new settings and the monitor started over with them.</summary>
+    public event Action? SettingsApplied;
+
+    public void Start()
+    {
+        ConnectingSince = DateTimeOffset.Now;
+        IStationSource source;
+        if (_settings.Connection == Connection.Wifi)
+        {
+            if (string.IsNullOrWhiteSpace(_settings.WifiHost))
+            {
+                Problem = "No Wi-Fi address set";
+                Post();
+                return;
+            }
+            source = new ModbusTcpSource(_settings.WifiHost, _settings.WifiPort);
+            SourceText = $"Wi-Fi, {_settings.WifiHost}";
+        }
+        else
+        {
+            var ble = new BleSource(_settings.BluetoothAddress, _settings.BluetoothName);
+            ble.StationFound += f =>
+            {
+                _settings = _settings with { BluetoothAddress = f.Address, BluetoothName = f.Name };
+                TrySave(() => _settings.Save());
+            };
+            source = ble;
+            SourceText = "Bluetooth";
+        }
+
+        _monitor = new StationMonitor(source, new MonitorOptions
+        {
+            Interval = _settings.Connection == Connection.Wifi
+                ? Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds)
+                : _settings.Interval,
+            KeepConnected = _settings.KeepConnected,
+            PacksFor = _settings.PacksFor,
+        });
+        _monitor.Connected += station =>
+        {
+            Station = station;
+            Connected = true;
+            _history.SetDevice($"{station.Model}/{station.Serial}");
+            Post();
+        };
+        _monitor.ReadingReceived += r =>
+        {
+            Connected = true;
+            Problem = null;
+            LastReading = r.Updated;
+            ConnectingSince = null;
+            _history.Add(r);
+            if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(5))
+            {
+                _savedAt = DateTimeOffset.Now;
+                TrySave(() => _history.Save(Files.HistoryPath));
+            }
+            Post();
+        };
+        _monitor.Failed += message =>
+        {
+            Connected = false;
+            Problem = message;
+            Post();
+        };
+        _monitor.Start();
+        Post();
+    }
+
+    /// <summary>Switches between Bluetooth and Wi-Fi, saves the choice and starts over.</summary>
+    public async Task UseAsync(Connection connection)
+    {
+        if (connection == _settings.Connection) return;
+        await StopMonitorAsync();
+        _settings = AppSettings.Load() with { Connection = connection };
+        TrySave(() => _settings.Save());
+        Station = null;
+        Problem = null;
+        Connected = false;
+        LastReading = null;
+        Start();
+    }
+
+    /// <summary>Saves settings from the Settings window and starts over with them.</summary>
+    public async Task ApplyAsync(AppSettings settings)
+    {
+        await StopMonitorAsync();
+        _settings = settings;
+        TrySave(() => _settings.Save());
+        Station = null;
+        Problem = null;
+        Connected = false;
+        LastReading = null;
+        Start();
+        SettingsApplied?.Invoke();
+    }
+
+    async Task StopMonitorAsync()
+    {
+        if (_monitor is null) return;
+        var m = _monitor;
+        _monitor = null;
+        await m.StopAsync();
+        await m.DisposeAsync();
+    }
+
+    /// <summary>Reads now instead of waiting for the next poll.</summary>
+    public void Refresh() => _monitor?.Refresh();
+
+    /// <summary>After sleep: the Bluetooth link and the TCP socket are both dead.</summary>
+    public void Reconnect()
+    {
+        if (_monitor is null) return;
+        if (!Connected) ConnectingSince ??= DateTimeOffset.Now;
+        _monitor.Reconnect();
+    }
+
+    void Post() => _ui.TryEnqueue(() => Changed?.Invoke());
+
+    static void TrySave(Action save)
+    {
+        try { save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopMonitorAsync();
+        TrySave(() => _history.Save(Files.HistoryPath));
+    }
+}

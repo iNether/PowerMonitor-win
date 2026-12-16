@@ -1,0 +1,69 @@
+# Windows app (windows/ folder). bluetti-win is Windows-only; the upstream Swift code isn't built here.
+name: Windows
+
+on:
+  push:
+    paths: ["windows/**", ".github/workflows/windows.yml", "Sources/BluettiCore/Devices.swift"]
+  pull_request:
+    paths: ["windows/**", ".github/workflows/windows.yml", "Sources/BluettiCore/Devices.swift"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test windows/tests/Bluetti.Core.Tests -c Release
+      - name: Publish bluetti-probe
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish windows/src/Bluetti.Probe -c Release -r $rid --self-contained `
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "out/$rid"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Publish Power Station Monitor (tray app)
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish windows/src/PowerStationMonitor -c Release -r $rid -o "out/monitor-$rid"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Check the resource languages
+        shell: pwsh
+        run: |
+          $keep = '^((en|uk|de|fr|es|it|pl|ja)(-[A-Za-z0-9]+)*|pt-BR|zh-CN|zh-Hans)$'
+          $other = Get-ChildItem out/monitor-* -Recurse -Directory |
+            Where-Object { $_.Name -cmatch '^[a-z]{2,3}(-[A-Za-z0-9]+)*$' -and $_.Name -notmatch $keep }
+          if ($other) { $other.FullName; Write-Error 'Resource folders for languages the app does not have'; exit 1 }
+      - name: Check the tray app's resource file
+        shell: pwsh
+        run: |
+          # WinUI loads its control styles from the .pri file; without it the app crashes at startup.
+          foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
+            $pri = Join-Path $dir.FullName 'PowerStationMonitor.pri'
+            if (-not (Test-Path $pri)) { Write-Error "No PowerStationMonitor.pri in $($dir.Name)"; exit 1 }
+            "$($dir.Name): PowerStationMonitor.pri $((Get-Item $pri).Length) bytes"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerStationMonitor-win-x64
+          path: out/monitor-win-x64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerStationMonitor-win-arm64
+          path: out/monitor-win-arm64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bluetti-probe-win-x64
+          path: out/win-x64/bluetti-probe.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bluetti-probe-win-arm64
+          path: out/win-arm64/bluetti-probe.exe

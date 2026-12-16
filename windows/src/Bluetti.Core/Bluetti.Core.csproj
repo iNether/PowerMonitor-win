@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocol, register maps and readings. No Windows dependencies, so the tests run on Linux too. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Bluetti.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data\bluetooth.json" LogicalName="Bluetti.Core.Data.bluetooth.json" />
+    <EmbeddedResource Include="Data\modbus-tcp.json" LogicalName="Bluetti.Core.Data.modbus-tcp.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bluetti.Core.Tests" />
+  </ItemGroup>
+</Project>

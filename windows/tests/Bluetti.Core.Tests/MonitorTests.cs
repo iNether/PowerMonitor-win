@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The station monitor (polling, backoff, reconnects, switching), the power
+// average behind the time until empty, history, settings and formatting.
+
+using System.Buffers.Binary;
+using Bluetti.Core;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace Bluetti.Core.Tests;
+
+public class PowerAverageTests
+{
+    static readonly DateTimeOffset T0 = new(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+
+    static Reading R(double seconds, double soc, double acIn, double acOut, double dcOut = 0, string model = "AC500", int? packs = null) =>
+        new() { Model = model, Updated = T0.AddSeconds(seconds), Soc = soc, AcIn = acIn, DcIn = 0, AcOut = acOut, DcOut = dcOut, Packs = packs };
+
+    [Fact]
+    public void EtaUsesOnePackOnAnAc500()
+    {
+        // 50 % of one 3072 Wh pack at 300 W: 1536 Wh / 300 W = 5 h 7 min.
+        Assert.Equal(new Eta.ToEmpty(307), R(0, 50, 0, 300).Eta);
+        Assert.Equal(new Eta.ToEmpty(614), R(0, 50, 0, 300, packs: 2).Eta);
+        Assert.Equal(new Eta.ToFull(128), R(0, 50, 750, 30).EtaFor(720)); // 1536 Wh / 720 W
+        Assert.Null(R(0, 50, 200, 210).Eta); // passthrough: under 30 W either way
+        Assert.Equal(new Eta.Charged(), R(0, 100, 200, 210).Eta);
+        Assert.Null(R(0, 99, 0, 10).EtaFor(-5)); // over 99 h
+    }
+
+    [Fact]
+    public void AveragesOverTheWindow()
+    {
+        var avg = new PowerAverage();
+        Assert.Null(avg.Net);
+        avg.Add(R(0, 50, 0, 400));
+        avg.Add(R(3, 50, 0, 200));
+        Assert.Equal(-300, avg.Net);
+        Assert.Equal(TimeSpan.FromSeconds(3), avg.Span);
+        Assert.Equal(new Eta.ToEmpty(307), avg.Estimate(R(6, 50, 0, 900))); // the average, not this reading's 900 W
+
+        // Readings older than 5 minutes drop out.
+        avg.Add(R(302, 50, 0, 600));
+        Assert.Equal(2, avg.Count);
+        Assert.Equal(-400, avg.Net);
+
+        // Repeated or older readings are ignored; readings without power too.
+        avg.Add(R(302, 50, 0, 5000));
+        avg.Add(new Reading { Model = "AC500", Updated = T0.AddSeconds(305), Soc = 50 });
+        Assert.Equal(2, avg.Count);
+    }
+
+    [Fact]
+    public void StartsOverWhenTheBatterySwitchesDirection()
+    {
+        var avg = new PowerAverage();
+        avg.Add(R(0, 50, 1000, 300)); // charging from the grid
+        avg.Add(R(3, 50, 1000, 300));
+        avg.Add(R(6, 50, 250, 250)); // idle: no reset
+        Assert.Equal(3, avg.Count);
+        avg.Add(R(9, 50, 0, 300)); // grid off: draining
+        Assert.Equal(1, avg.Count);
+        Assert.Equal(-300, avg.Net);
+    }
+}
+
+public class HistoryTests
+{
+    [Fact]
+    public void KeepsRawForAnHourAndMinutesForADay()
+    {
+        var h = new History();
+        Assert.True(h.Add(60, 100, 10, 50));
+        Assert.True(h.Add(90, 300, 30, 51));
+        Assert.False(h.Add(90, 1, 1, 1)); // not newer
+        Assert.True(h.Add(125, 0, 0, 52)); // next minute: the first one is averaged
+        Assert.Equal([new HistoryPoint(90, 200, 20, 51)], h.Minutes);
+        Assert.Equal(3, h.Raw.Count);
+
+        // The open minute counts in the 24-hour view.
+        Assert.Equal([new HistoryPoint(90, 200, 20, 51), new HistoryPoint(150, 0, 0, 52)], h.Points(24 * 3600, 130));
+        Assert.Equal(2, h.Points(60, 130).Count);
+
+        h.Add(125 + 3600, 5, 5, 60);
+        Assert.Equal([125.0, 3725.0], h.Raw.Select(p => p.T)); // an hour back, inclusive
+    }
+
+    [Fact]
+    public void SavesAndLoads()
+    {
+        var h = new History();
+        Assert.False(h.SetDevice("AC500/2308001483712"));
+        h.Add(60, 100, 10, 50);
+        h.Add(125, 0, 0, 52);
+        var loaded = History.FromJson(h.ToJson(), 130)!;
+        Assert.Equal("AC500/2308001483712", loaded.Device);
+        Assert.Equal(h.Raw, loaded.Raw);
+        Assert.Equal(h.Minutes, loaded.Minutes);
+        Assert.Equal(h.Points(86400, 130), loaded.Points(86400, 130));
+        Assert.False(loaded.Add(125, 1, 1, 1)); // remembers the last reading
+
+        // A day later only the minutes that are still within 24 hours stay.
+        Assert.Empty(History.FromJson(h.ToJson(), 200000)!.Raw);
+        Assert.Null(History.FromJson("not json", 0));
+        Assert.Null(History.FromJson("{\"version\":2}", 0));
+
+        Assert.False(loaded.SetDevice("AC500/2308001483712")); // same station keeps it
+        Assert.Equal(h.Raw, loaded.Raw);
+        Assert.True(loaded.SetDevice("AC300/1"));
+        Assert.Empty(loaded.Raw); // another station starts afresh
+    }
+
+    [Fact]
+    public void ChartHelpers()
+    {
+        HistoryPoint P(double t) => new(t, 0, 0, 0);
+        var runs = HistoryMath.Runs([P(0), P(3), P(6), P(200), P(203)]);
+        Assert.Equal([3, 2], runs.Select(r => r.Count));
+        Assert.Equal(100, HistoryMath.NiceMax(80));
+        Assert.Equal(2000, HistoryMath.NiceMax(1800));
+        Assert.Equal(2500, HistoryMath.NiceMax(2000));
+        var down = HistoryMath.Downsample([new(0, 10, 0, 1), new(2, 30, 0, 2), new(4, 50, 0, 3)], 2);
+        Assert.Equal([new HistoryPoint(1, 20, 0, 2), new HistoryPoint(4, 50, 0, 3)], down);
+    }
+}
+
+public class SettingsAndFormatTests
+{
+    [Fact]
+    public void SettingsRoundTrip()
+    {
+        var s = new AppSettings { Connection = Connection.Wifi, WifiHost = "192.168.1.150", BluetoothAddress = 0xC8_47_80_12_34_56 }
+            .WithPacks("2308001483712", 1);
+        var json = s.ToJson();
+        Assert.Contains("\"wifi\"", json, StringComparison.OrdinalIgnoreCase);
+        var back = AppSettings.FromJson(json)!;
+        Assert.Equal(Connection.Wifi, back.Connection);
+        Assert.Equal("192.168.1.150", back.WifiHost);
+        Assert.Equal(s.BluetoothAddress, back.BluetoothAddress);
+        Assert.Equal(1, back.PacksFor("2308001483712"));
+        Assert.Null(back.PacksFor("other"));
+        Assert.Null(back.PacksFor(null));
+        Assert.Equal(3, back.Interval);
+        Assert.Null(AppSettings.FromJson("[1,2"));
+
+        var path = Path.Combine(Path.GetTempPath(), $"bluetti-settings-{Guid.NewGuid():N}", "settings.json");
+        try
+        {
+            Assert.Equal(new AppSettings().ToJson(), AppSettings.Load(path).ToJson()); // no file: defaults
+            s.Save(path);
+            Assert.Equal(json, AppSettings.Load(path).ToJson());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void Formatting()
+    {
+        Assert.Equal("546 W", Format.Power(546.4));
+        Assert.Equal("1.8 kW", Format.Power(1797));
+        Assert.Equal("12 kW", Format.Power(12345));
+        Assert.Equal("—", Format.Power(null));
+        Assert.Equal("45 min", Format.Minutes(45));
+        Assert.Equal("3 h", Format.Minutes(180));
+        Assert.Equal("3 h 20 min", Format.Minutes(200));
+        Assert.Equal("3:05", Format.Clock(185));
+        Assert.Equal("empty in 5 h 7 min", Format.Eta(new Eta.ToEmpty(307)));
+        Assert.Equal("Grid passthrough", Format.AcMode("BYPASS_OUTPUT_C"));
+        Assert.Equal("OffGrid", Format.AcMode("OffGrid"));
+    }
+}
+
+/// <summary>A data source driven by the test.</summary>
+sealed class FakeSource(TimeProvider time) : IStationSource
+{
+    readonly object _gate = new();
+    int _connects, _reads, _closes;
+    public int Connects { get { lock (_gate) return _connects; } }
+    public int Reads { get { lock (_gate) return _reads; } }
+    public int Closes { get { lock (_gate) return _closes; } }
+    public bool Open { get; private set; }
+    public bool Lost { get; set; }
+    public Exception? FailReads { get; set; }
+    public bool AcOn { get; set; } = true;
+    public bool Encrypted { get; set; }
+    public List<(Output, bool)> Writes { get; } = [];
+
+    public string Description => "fake";
+    public TimeSpan MinInterval => TimeSpan.FromSeconds(2);
+    public bool IsConnected => Open && !Lost;
+    public StationInfo? Station { get; private set; }
+
+    public Task ConnectAsync(CancellationToken ct)
+    {
+        lock (_gate) _connects++;
+        Open = true;
+        Lost = false;
+        Station = new StationInfo("AC500", "2308001483712");
+        return Task.CompletedTask;
+    }
+
+    public Task<Reading> ReadAsync(CancellationToken ct)
+    {
+        lock (_gate) _reads++;
+        if (FailReads is { } e) throw e;
+        return Task.FromResult(new Reading
+        {
+            Model = "AC500", Updated = time.GetUtcNow(), Soc = 50, AcIn = 0, DcIn = 0, AcOut = 300, DcOut = 0, AcOn = AcOn,
+            CanSwitch = new HashSet<Output> { Output.Ac },
+        });
+    }
+
+    public string? CannotSwitch(Output output) => Encrypted ? "encrypted" : output == Output.Ac ? null : "no DC switch";
+
+    public Task SetOutputAsync(Output output, bool on, CancellationToken ct)
+    {
+        Writes.Add((output, on));
+        if (output == Output.Ac) AcOn = on;
+        return Task.CompletedTask;
+    }
+
+    public Task CloseAsync()
+    {
+        if (Open) lock (_gate) _closes++;
+        Open = false;
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => new(CloseAsync());
+}
+
+public class StationMonitorTests
+{
+    static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition(), "timed out waiting");
+    }
+
+    /// <summary>Gives the loop time to run; nothing should happen meanwhile.</summary>
+    static Task Settle() => Task.Delay(150);
+
+    /// <summary>Moves the fake clock on once the loop waits for its next poll, so the wait starts from the right time.</summary>
+    static async Task Advance(StationMonitor m, FakeTimeProvider time, double seconds)
+    {
+        await Until(() => m.IsSleeping);
+        time.Advance(TimeSpan.FromSeconds(seconds));
+    }
+
+    [Fact]
+    public async Task PollsAtAFixedPeriodAndBacksOff()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
+        var source = new FakeSource(time);
+        var errors = new List<string>();
+        await using var m = new StationMonitor(source, new MonitorOptions { Interval = 3, PacksFor = s => s == "2308001483712" ? 2 : null }, time);
+        m.Failed += errors.Add;
+        m.Start();
+
+        // The source counts the read before the monitor stores it: wait for both.
+        await Until(() => source.Reads == 1 && m.Latest is not null && m.Estimate is not null);
+        Assert.Equal(1, source.Connects);
+        Assert.Equal(2, m.Latest!.Packs); // the saved pack count for this serial
+        Assert.Equal(new Eta.ToEmpty(614), m.Estimate);
+
+        await Advance(m, time, 2.9);
+        await Settle();
+        Assert.Equal(1, source.Reads);
+        await Advance(m, time, 0.1);
+        await Until(() => source.Reads == 2);
+        Assert.Equal(1, source.Connects); // stayed connected
+        Assert.Equal(2, m.Average.Count);
+
+        // A failure drops the link and doubles the wait.
+        source.FailReads = new ModbusException("timed out");
+        await Advance(m, time, 3);
+        await Until(() => source.Reads == 3);
+        await Until(() => errors.Count == 1);
+        Assert.Equal("timed out", errors[0]);
+        Assert.False(source.Open);
+        Assert.Equal(TimeSpan.FromSeconds(6), m.CurrentInterval);
+        await Advance(m, time, 3);
+        await Settle();
+        Assert.Equal(3, source.Reads);
+
+        source.FailReads = null;
+        await Advance(m, time, 3);
+        await Until(() => source.Reads == 4);
+        Assert.Equal(2, source.Connects); // reconnected
+        Assert.Equal(0, m.Failures);
+
+        // Refresh polls at once.
+        m.Refresh();
+        await Until(() => source.Reads == 5);
+
+        // A lost link is reopened on the next poll.
+        source.Lost = true;
+        await Advance(m, time, 3);
+        await Until(() => source.Reads == 6);
+        Assert.Equal(3, source.Connects);
+
+        await m.StopAsync();
+        Assert.False(source.Open);
+        var reads = source.Reads;
+        time.Advance(TimeSpan.FromSeconds(30));
+        await Settle();
+        Assert.Equal(reads, source.Reads);
+    }
+
+    [Fact]
+    public async Task ConnectsPerReadingWhenAsked()
+    {
+        var time = new FakeTimeProvider();
+        var source = new FakeSource(time);
+        await using var m = new StationMonitor(source, new MonitorOptions { KeepConnected = false }, time);
+        m.Start();
+        await Until(() => source.Reads == 1);
+        await Until(() => source.Closes == 1);
+        await Advance(m, time, 3);
+        await Until(() => source.Reads == 2);
+        await Until(() => source.Closes == 2);
+        Assert.Equal(2, source.Connects);
+    }
+
+    [Fact]
+    public async Task WifiNeverPollsFasterThanItsFloor()
+    {
+        var m = new StationMonitor(new ModbusTcpSource("192.0.2.1"), new MonitorOptions { Interval = 3 });
+        Assert.Equal(TimeSpan.FromSeconds(15), m.CurrentInterval);
+        await m.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SwitchesAndReadsBack()
+    {
+        var time = new FakeTimeProvider();
+        var source = new FakeSource(time);
+        await using var m = new StationMonitor(source, new MonitorOptions(), time);
+        var switching = m.SetOutputAsync(Output.Ac, false);
+        await Until(() => source.Writes.Count == 1);
+        Assert.Equal(1, source.Reads); // read first on a fresh link
+        Assert.False(switching.IsCompleted); // waits a second before reading back
+        for (var i = 0; i < 100 && !switching.IsCompleted; i++)
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20);
+        }
+        Assert.True(await switching);
+        Assert.Equal(2, source.Reads);
+        Assert.False(m.Latest!.AcOn);
+
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => m.SetOutputAsync(Output.Dc, true));
+        Assert.Equal("no DC switch", e.Message);
+        Assert.Single(source.Writes);
+
+        source.Encrypted = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m.SetOutputAsync(Output.Ac, true));
+        Assert.Single(source.Writes);
+    }
+}
+
+public class ModbusTcpSourceTests
+{
+    static void Text(Dictionary<int, ushort> regs, int addr, string text, int registers)
+    {
+        var b = new byte[2 * registers];
+        System.Text.Encoding.ASCII.GetBytes(text).CopyTo(b, 0);
+        for (var i = 0; i < registers; i++) regs[addr + i] = BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(2 * i));
+    }
+
+    [Fact]
+    public async Task ReadsAndSwitchesAnAc500()
+    {
+        ModbusTcpSource.RequestGap = TimeSpan.Zero;
+        var regs = new Dictionary<int, ushort>
+        {
+            [50002] = 315, [50004] = 0, [50006] = 0, [50022] = 1, [51004] = 42, [57001] = 1, [57005] = 1,
+        };
+        Text(regs, 50200, "AC500", 6);
+        // 2308001483712 = 0x0219_5F9B_CBC0: four registers, low word first.
+        foreach (var (i, w) in new[] { (0, 0xCBC0), (1, 0x5F9B), (2, 0x0219), (3, 0) }) regs[50206 + i] = (ushort)w;
+        await using var station = new FakeStation(regs);
+        station.WriteEchoes[57005] = 3008;
+
+        await using var source = new ModbusTcpSource("127.0.0.1", station.Port);
+        Assert.Equal(TimeSpan.FromSeconds(15), source.MinInterval);
+        await source.ConnectAsync(default);
+        Assert.Equal(new StationInfo("AC500", "2308001483712"), source.Station);
+        Assert.True(source.IsConnected);
+
+        var r = await source.ReadAsync(default);
+        Assert.Equal(42, r.Soc);
+        Assert.Equal(315, r.AcOut);
+        Assert.Null(r.DcOut);
+        Assert.True(r.DcOn);
+
+        Assert.Null(source.CannotSwitch(Output.Dc));
+        await source.SetOutputAsync(Output.Dc, false, default);
+        Assert.Equal([(57005, 0)], station.Writes);
+        Assert.False((await source.ReadAsync(default)).DcOn);
+        Assert.True(source.IsConnected); // the echoed 3008 still means success
+
+        station.SilentAt = 51004;
+        await Assert.ThrowsAsync<ModbusException>(() => source.ReadAsync(default));
+        Assert.False(source.IsConnected); // out of step: the monitor reconnects
+        await source.CloseAsync();
+        Assert.Equal(1, station.Connections);
+    }
+}

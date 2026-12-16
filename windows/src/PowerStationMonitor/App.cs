@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The tray app: a notification-area icon showing the battery, a flyout with the
+// numbers, and a menu with Refresh and Quit. Reads the station chosen in
+// settings.json (the probe's packs and watch commands write it too).
+
+using Bluetti.Core;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.XamlTypeInfo;
+using Microsoft.Windows.System.Power;
+
+namespace PowerStationMonitor;
+
+sealed partial class App : Application, IXamlMetadataProvider
+{
+    // With no XAML files nothing generates the type information that WinUI needs to
+    // load its control styles (XamlControlsResources), and it crashes at startup.
+    // The app hands WinUI the provider for its own controls instead.
+    readonly XamlControlsXamlMetaDataProvider _xamlTypes = new();
+    public IXamlType GetXamlType(Type type) => _xamlTypes.GetXamlType(type);
+    public IXamlType GetXamlType(string fullName) => _xamlTypes.GetXamlType(fullName);
+    public XmlnsDefinition[] GetXmlnsDefinitions() => _xamlTypes.GetXmlnsDefinitions();
+
+    const int MenuOpen = 1, MenuRefresh = 2, MenuReconnect = 3, MenuBluetooth = 4, MenuWifi = 5, MenuStartup = 6,
+        MenuSettingsFolder = 7, MenuSettings = 8, MenuQuit = 9;
+
+    TrayIcon? _tray;
+    MonitorHost? _host;
+    FlyoutWindow? _flyout;
+    SettingsWindow? _settingsWindow;
+    TaskbarStrip? _strip;
+    bool _quitting;
+
+    public App()
+    {
+        // Errors thrown in UI callbacks land here, not in Program's try block.
+        UnhandledException += (_, e) =>
+        {
+            CrashLog.Report("UI error", e.Exception);
+        };
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        try { Launch(); }
+        catch (Exception e)
+        {
+            CrashLog.Report("Startup error", e);
+            Exit();
+        }
+    }
+
+    void Launch()
+    {
+        Resources.MergedDictionaries.Add(new XamlControlsResources());
+        var ui = DispatcherQueue.GetForCurrentThread();
+        Startup.MoveOldEntry();
+
+        _host = new MonitorHost(ui);
+        _tray = new TrayIcon();
+        _flyout = new FlyoutWindow(_host);
+
+        _host.Changed += UpdateTray;
+        _tray.AppearanceChanged += UpdateTray;
+        _tray.Clicked += at => _flyout.Toggle(at);
+        _tray.MenuRequested += ShowMenu;
+        _flyout.SettingsRequested += ShowSettings;
+        _strip = new TaskbarStrip(ui);
+        _strip.Clicked += at => _flyout.Toggle(at);
+        _strip.MenuRequested += ShowMenu;
+        // Save in Settings starts over, as a relaunch would: choose the strip's place again.
+        _host.SettingsApplied += () => _strip?.Resnap();
+
+        // After sleep the Bluetooth link and the TCP socket are dead: reconnect at once.
+        PowerManager.SystemSuspendStatusChanged += (_, _) =>
+        {
+            if (PowerManager.SystemSuspendStatus is SystemSuspendStatus.AutoResume or SystemSuspendStatus.ManualResume)
+                ui.TryEnqueue(() => _host.Reconnect());
+        };
+
+        UpdateTray();
+        _host.Start();
+    }
+
+    void UpdateTray()
+    {
+        if (_tray is null || _host is null) return;
+        var state = TrayText.Icon(_host.Latest, _host.Connected);
+        var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar());
+        var name = _host.Station is { } s ? s.Name ?? s.Model : null;
+        _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
+        var settings = _host.Settings;
+        var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
+        var level = _host.Latest?.GridVoltage is { } v ? settings.GridRange.Level(v) : VoltageLevel.Normal;
+        _strip?.Update(settings.TaskbarText, TrayText.Strip(_host.Latest, _host.Estimate),
+            TrayText.StripPower(_host.Latest, grid), grid, level, IconArt.LightTaskbar());
+    }
+
+    void ShowMenu(Native.POINT at)
+    {
+        if (_tray is null || _host is null || _flyout is null) return;
+        _flyout.Hide();
+        var settings = _host.Settings;
+        var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
+        var chosen = _tray.ShowMenu(at,
+        [
+            (MenuOpen, "Open", true, false),
+            (MenuSettings, "Settings...", true, false),
+            (MenuRefresh, "Refresh now", true, false),
+            (MenuReconnect, "Reconnect", true, false),
+            (0, null, true, false),
+            (MenuBluetooth, "Connect over Bluetooth", true, settings.Connection == Connection.Bluetooth),
+            (MenuWifi, wifiHost is null ? "Connect over Wi-Fi (no address saved yet)" : $"Connect over Wi-Fi ({wifiHost})",
+                wifiHost is not null, settings.Connection == Connection.Wifi),
+            (0, null, true, false),
+            (MenuStartup, "Start with Windows", true, Startup.IsOn),
+            (MenuSettingsFolder, "Open settings folder", true, false),
+            (0, null, true, false),
+            (MenuQuit, "Quit Power Station Monitor", true, false),
+        ]);
+        switch (chosen)
+        {
+            case MenuOpen: _flyout.Show(at); break;
+            case MenuSettings: ShowSettings(); break;
+            case MenuRefresh: _host.Refresh(); break;
+            case MenuReconnect: _host.Reconnect(); break;
+            case MenuBluetooth: _ = _host.UseAsync(Connection.Bluetooth); break;
+            case MenuWifi: _ = _host.UseAsync(Connection.Wifi); break;
+            case MenuStartup: Startup.Set(!Startup.IsOn); break;
+            case MenuSettingsFolder: OpenFolder(Files.Folder); break;
+            case MenuQuit: _ = QuitAsync(); break;
+        }
+    }
+
+    void ShowSettings()
+    {
+        if (_host is null) return;
+        _flyout?.Hide();
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(_host);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.ShowCentered();
+        }
+        else _settingsWindow.Activate();
+    }
+
+    static void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+    }
+
+    async Task QuitAsync()
+    {
+        if (_quitting) return;
+        _quitting = true;
+        _tray?.Dispose();
+        _tray = null;
+        _strip?.Dispose();
+        _strip = null;
+        if (_host is not null) await _host.DisposeAsync();
+        _settingsWindow?.Close();
+        _flyout?.Close();
+        Exit();
+    }
+}

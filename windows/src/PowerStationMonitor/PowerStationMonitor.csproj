@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Power Station Monitor: the tray app (milestone 6). Named so it can take other
+    brands later; Bluetti is the only one for now. WinUI 3 with the UI built in code,
+    no XAML files, so the C# compiles anywhere; the app itself runs on Windows 11.
+    Unpackaged and self-contained: the Windows App SDK runtime ships with the app,
+    so there's nothing else to install.
+    To check the C# on Linux or macOS (the Windows-only build steps skipped):
+      dotnet build -p:WindowsAppSDKSelfContained=false -p:AppxGeneratePriEnabled=false
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <AssemblyName>PowerStationMonitor</AssemblyName>
+    <RootNamespace>PowerStationMonitor</RootNamespace>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Builds resources.pri, where WinUI finds its control styles; unpackaged apps get none without it. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Program.cs starts the app itself, so the tray icon exists before any window. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
+    <!-- UI Automation, to find where the taskbar shows the weather (the same interop FlaUI uses). -->
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Bluetti.Ble\Bluetti.Ble.csproj" />
+  </ItemGroup>
+</Project>
