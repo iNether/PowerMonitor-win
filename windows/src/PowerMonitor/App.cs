@@ -23,13 +23,11 @@ sealed partial class App : Application, IXamlMetadataProvider
     public IXamlType GetXamlType(string fullName) => _xamlTypes.GetXamlType(fullName);
     public XmlnsDefinition[] GetXmlnsDefinitions() => _xamlTypes.GetXmlnsDefinitions();
 
-    const int MenuOpen = 1, MenuRefresh = 2, MenuReconnect = 3, MenuBluetooth = 4, MenuWifi = 5, MenuStartup = 6,
-        MenuSettingsFolder = 7, MenuSettings = 8, MenuQuit = 9;
-
     TrayIcon? _tray;
     MonitorHost? _host;
     FlyoutWindow? _flyout;
     SettingsWindow? _settingsWindow;
+    MenuWindow? _menu;
     TaskbarStrip? _strip;
     bool _quitting;
 
@@ -102,38 +100,30 @@ sealed partial class App : Application, IXamlMetadataProvider
 
     void ShowMenu(Native.POINT at)
     {
-        if (_tray is null || _host is null || _flyout is null) return;
+        if (_host is null || _flyout is null) return;
         _flyout.Hide();
-        var settings = _host.Settings;
+        var host = _host;
+        var settings = host.Settings;
         var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
-        var chosen = _tray.ShowMenu(at,
+        _menu ??= new MenuWindow();
+        _menu.Show(at,
         [
-            (MenuOpen, "Open", true, false),
-            (MenuSettings, "Settings...", true, false),
-            (MenuRefresh, "Refresh now", true, false),
-            (MenuReconnect, "Reconnect", true, false),
-            (0, null, true, false),
-            (MenuBluetooth, "Connect over Bluetooth", true, settings.Connection == Connection.Bluetooth),
-            (MenuWifi, wifiHost is null ? "Connect over Wi-Fi (no address saved yet)" : $"Connect over Wi-Fi ({wifiHost})",
-                wifiHost is not null, settings.Connection == Connection.Wifi),
-            (0, null, true, false),
-            (MenuStartup, "Start with Windows", true, Startup.IsOn),
-            (MenuSettingsFolder, "Open settings folder", true, false),
-            (0, null, true, false),
-            (MenuQuit, "Quit Power Monitor", true, false),
+            new("Open", () => _flyout.Show(at), "\uE8A7"),
+            new("Settings...", ShowSettings, "\uE713"),
+            new("Refresh now", host.Refresh, "\uE72C"),
+            new("Reconnect", host.Reconnect, "\uE895"),
+            MenuEntry.Separator,
+            new("Connect over Bluetooth", () => _ = host.UseAsync(Connection.Bluetooth),
+                Checked: settings.Connection == Connection.Bluetooth, Group: "connection"),
+            new(wifiHost is null ? "Connect over Wi-Fi (no address saved yet)" : $"Connect over Wi-Fi ({wifiHost})",
+                () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
+                Checked: settings.Connection == Connection.Wifi, Group: "connection"),
+            MenuEntry.Separator,
+            new("Start with Windows", () => Startup.Set(!Startup.IsOn), Checked: Startup.IsOn),
+            new("Open settings folder", () => OpenFolder(Files.Folder), "\uE838"),
+            MenuEntry.Separator,
+            new("Quit Power Monitor", () => _ = QuitAsync(), "\uE7E8"),
         ]);
-        switch (chosen)
-        {
-            case MenuOpen: _flyout.Show(at); break;
-            case MenuSettings: ShowSettings(); break;
-            case MenuRefresh: _host.Refresh(); break;
-            case MenuReconnect: _host.Reconnect(); break;
-            case MenuBluetooth: _ = _host.UseAsync(Connection.Bluetooth); break;
-            case MenuWifi: _ = _host.UseAsync(Connection.Wifi); break;
-            case MenuStartup: Startup.Set(!Startup.IsOn); break;
-            case MenuSettingsFolder: OpenFolder(Files.Folder); break;
-            case MenuQuit: _ = QuitAsync(); break;
-        }
     }
 
     void ShowSettings()
@@ -170,6 +160,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_host is not null) await _host.DisposeAsync();
         _settingsWindow?.Close();
         _flyout?.Close();
+        _menu?.Close();
         Exit();
     }
 }

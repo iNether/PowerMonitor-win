@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The notification-area icon through Shell_NotifyIcon, owned by a hidden window
 // on the UI thread (WinUI's message loop dispatches its messages). Re-adds the
-// icon when Explorer restarts, and reports clicks and the context menu.
+// icon when Explorer restarts, and reports clicks and requests for the menu
+// (MenuWindow draws it).
 
 using System.Runtime.InteropServices;
 using static PowerMonitor.Native;
@@ -96,28 +97,6 @@ sealed class TrayIcon : IDisposable
         szInfo = "",
         szInfoTitle = "",
     };
-
-    /// <summary>Shows a popup menu at the point and returns the chosen item's id, or 0.</summary>
-    public int ShowMenu(POINT at, (int Id, string? Text, bool Enabled, bool Checked)[] items)
-    {
-        var menu = CreatePopupMenu();
-        try
-        {
-            foreach (var (id, text, enabled, check) in items)
-                AppendMenuW(menu, text is null ? MF_SEPARATOR : MF_STRING | (enabled ? 0 : MF_GRAYED) | (check ? MF_CHECKED : 0),
-                    (UIntPtr)id, text);
-            // Without this the menu doesn't close when the user clicks elsewhere.
-            SetForegroundWindow(_hwnd);
-            var chosen = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RIGHTALIGN,
-                at.X, at.Y, _hwnd, IntPtr.Zero);
-            PostMessageW(_hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero);
-            return chosen;
-        }
-        finally
-        {
-            DestroyMenu(menu);
-        }
-    }
 
     static IntPtr StaticProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
