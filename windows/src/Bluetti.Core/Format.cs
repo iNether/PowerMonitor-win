@@ -29,14 +29,17 @@ public static class Format
         return m > 0 ? $"{h} h {m} min" : $"{h} h";
     }
 
-    /// <summary>"Updated just now", "Updated 12 s ago", "Updated 3 min ago", "Updated 2 h ago".</summary>
-    public static string Updated(TimeSpan age)
+    /// <summary>
+    /// How long ago the last reading came, beside Refresh: "12s ago", "3m ago", "2h ago";
+    /// null for 10 seconds or less, when it's fresh and needs no word.
+    /// </summary>
+    public static string? Ago(TimeSpan age)
     {
-        var s = Math.Max(0, (int)age.TotalSeconds);
-        if (s < 5) return "Updated just now";
-        if (s < 60) return $"Updated {s} s ago";
-        if (s < 3600) return $"Updated {s / 60} min ago";
-        return $"Updated {s / 3600} h ago";
+        var s = (int)age.TotalSeconds;
+        if (s <= 10) return null;
+        if (s < 60) return $"{s}s ago";
+        if (s < 3600) return $"{s / 60}m ago";
+        return $"{s / 3600}h ago";
     }
 
     /// <summary>How long a connection usually takes, for the text shown while connecting.</summary>

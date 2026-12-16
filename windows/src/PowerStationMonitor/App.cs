@@ -104,7 +104,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         var countdown = outage is null ? null : OutageText.Countdown(outage);
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, OutageText.TooltipLine(countdown)));
         var settings = _host.Settings;
-        _strip?.SetBattery(settings.TaskbarBatteryIcon ? TrayText.StripBatteryGlyph(state) : null,
+        _strip?.SetBattery(settings.TaskbarBatteryIcon ? state : null,
             state.Level == ChargeLevel.Low && !state.Charging);
         var top = TrayText.Strip(_host.Latest, _host.Estimate);
         if (countdown is not null)

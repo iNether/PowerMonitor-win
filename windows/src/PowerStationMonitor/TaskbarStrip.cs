@@ -94,20 +94,20 @@ sealed class TaskbarStrip : IDisposable
         Layout();
     }
 
-    string? _glyph;
-    bool _glyphLow;
-    string? _iconFamily;
+    TrayIconState? _battery;
+    bool _batteryLow;
 
     /// <summary>
-    /// The battery icon left of the text, like the weather's icon: a Segoe Fluent Icons
-    /// glyph (null for none), in the critical colour when <paramref name="low"/>.
+    /// The battery icon left of the text, like the weather's icon (null for none): an
+    /// upright battery filled to the charge, with a plug at its top-right corner while
+    /// charging, in the critical colour when <paramref name="low"/>.
     /// Takes effect with the next <see cref="Update"/>.
     /// </summary>
-    public void SetBattery(string? glyph, bool low)
+    public void SetBattery(TrayIconState? battery, bool low)
     {
-        if (glyph == _glyph && low == _glyphLow) return;
-        _glyph = glyph;
-        _glyphLow = low;
+        if (battery == _battery && low == _batteryLow) return;
+        _battery = battery;
+        _batteryLow = low;
         _drawn = default;
     }
 
@@ -217,17 +217,72 @@ sealed class TaskbarStrip : IDisposable
     }
 
     // The icon box: as wide as the weather's icon, with a gap before the text.
-    const float IconSize = 20f, IconBox = 24f, IconGap = 2f;
+    const float IconBox = 24f, IconGap = 2f;
 
-    float IconWidth(double scale) => _glyph is null ? 0 : (float)((IconBox + IconGap) * scale);
+    float IconWidth(double scale) => _battery is null ? 0 : (float)((IconBox + IconGap) * scale);
 
-    /// <summary>Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets otherwise (the same code points).</summary>
-    string IconFamily()
+    /// <summary>
+    /// The battery in the icon box, in DIPs scaled to pixels: a 10 × 17 body with a
+    /// 1.25 outline and rounded corners like Fluent icons, a cap on top, and the charge
+    /// filling it from the bottom. While charging, a plug sits on the top-right corner
+    /// with a gap cut round it, the way Windows draws badges on icons.
+    /// Returns the battery and the plug (null when not charging), for the caller to dispose.
+    /// </summary>
+    (ID2D1Geometry Battery, ID2D1Geometry? Plug) BatteryArt(ID2D1Factory d2d, TrayIconState s, float x, float height, double scale)
     {
-        if (_iconFamily is not null) return _iconFamily;
-        using var fonts = DWriteFactory.GetSystemFontCollection(false);
-        _iconFamily = fonts.FindFamilyName("Segoe Fluent Icons", out _) ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-        return _iconFamily;
+        float k = (float)scale;
+        RoundedRectangle Box(float l, float t, float w, float h, float radius) =>
+            new(new System.Drawing.RectangleF(x + l * k, t * k, w * k, h * k), radius * k, radius * k);
+        ID2D1Geometry Combine(ID2D1Geometry a, ID2D1Geometry b, CombineMode mode)
+        {
+            var path = d2d.CreatePathGeometry();
+            using (var sink = path.Open())
+            {
+                a.CombineWithGeometry(b, mode, sink);
+                sink.Close();
+            }
+            return path;
+        }
+
+        const float W = 10, H = 17, Stroke = 1.25f, CapW = 4, CapH = 2;
+        float left = (IconBox - W) / 2, top = (height / k - (H + CapH)) / 2, bodyTop = top + CapH;
+        var parts = new List<ID2D1Geometry>();
+        try
+        {
+            using (var outer = d2d.CreateRoundedRectangleGeometry(Box(left, bodyTop, W, H, 2.5f)))
+            using (var inner = d2d.CreateRoundedRectangleGeometry(Box(left + Stroke, bodyTop + Stroke, W - 2 * Stroke, H - 2 * Stroke, 1.5f)))
+                parts.Add(Combine(outer, inner, CombineMode.Exclude));
+            parts.Add(d2d.CreateRoundedRectangleGeometry(Box(left + (W - CapW) / 2, top, CapW, CapH + 0.5f, 1f)));
+            if (s.Percent is { } pct)
+            {
+                const float Gap = 2.5f;
+                float full = H - 2 * Gap, level = full * (float)Math.Clamp(pct / 100.0, 0, 1);
+                if (level * k >= 0.5f)
+                    parts.Add(d2d.CreateRoundedRectangleGeometry(Box(left + Gap, bodyTop + Gap + full - level, W - 2 * Gap, level, 1f)));
+            }
+            ID2D1Geometry battery = d2d.CreateGeometryGroup(FillMode.Winding, parts.ToArray(), (uint)parts.Count);
+            if (!s.Charging) return (battery, null);
+
+            // The plug: two prongs, its head and a short cord, centred on the corner.
+            float cx = left + W + 1.5f, py = top - 1.5f;
+            var plug = new[]
+            {
+                d2d.CreateRoundedRectangleGeometry(Box(cx - 2.25f, py, Stroke, 2.75f, 0.5f)),
+                d2d.CreateRoundedRectangleGeometry(Box(cx + 1f, py, Stroke, 2.75f, 0.5f)),
+                d2d.CreateRoundedRectangleGeometry(Box(cx - 3, py + 2.5f, 6, 3.75f, 1.25f)),
+                d2d.CreateRoundedRectangleGeometry(Box(cx - Stroke / 2, py + 6, Stroke, 2.5f, 0.5f)),
+            };
+            ID2D1Geometry plugArt = d2d.CreateGeometryGroup(FillMode.Winding, plug, (uint)plug.Length);
+            foreach (var g in plug) g.Dispose();
+            using var gap = d2d.CreateRoundedRectangleGeometry(Box(cx - 4.5f, py - 1.5f, 9, 11.5f, 3f));
+            var cut = Combine(battery, gap, CombineMode.Exclude);
+            battery.Dispose();
+            return (cut, plugArt);
+        }
+        finally
+        {
+            foreach (var g in parts) g.Dispose();
+        }
     }
 
     int Measure(double scale)
@@ -300,19 +355,17 @@ sealed class TaskbarStrip : IDisposable
             target.BeginDraw();
             // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
             target.Clear(new Color4(0, 0, 0, 1 / 255f));
-            if (_glyph is not null)
+            if (_battery is { } battery)
             {
-                // Centred in its box, vertically like the text.
-                using var iconFormat = DWriteFactory.CreateTextFormat(IconFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
-                    FontStretch.Normal, (float)(IconSize * scale), "en-us");
-                iconFormat.TextAlignment = TextAlignment.Center;
-                iconFormat.ParagraphAlignment = ParagraphAlignment.Center;
-                using var icon = DWriteFactory.CreateTextLayout(_glyph, iconFormat, (float)(IconBox * scale), height);
+                var (art, plug) = BatteryArt(_d2d, battery, pad, height, scale);
+                using var artOwner = art;
+                using var plugOwner = plug;
                 // The Fluent critical colour when the battery is low and not charging.
-                using var iconBrush = _glyphLow
+                using var low = _batteryLow
                     ? target.CreateSolidColorBrush(_light ? new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1) : new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1))
                     : null;
-                target.DrawTextLayout(new Vector2(pad, 0), icon, iconBrush ?? brush, DrawTextOptions.None);
+                target.FillGeometry(art, low ?? brush);
+                if (plug is not null) target.FillGeometry(plug, brush);
             }
             target.DrawTextLayout(new Vector2(pad + iconWidth, 0), layout, brush, DrawTextOptions.None);
             if (target.EndDraw().Failure) return;
