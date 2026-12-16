@@ -24,6 +24,9 @@ namespace PowerStationMonitor;
 /// <summary>The colour of the end of the strip's second line: the grid voltage, or the outage countdown.</summary>
 enum StripTone { Normal, Success, Caution, Critical }
 
+/// <summary>Text at the end of a line of the strip, and its colour.</summary>
+readonly record struct StripPart(string Text, StripTone Tone);
+
 sealed class TaskbarStrip : IDisposable
 {
     const string ClassName = "PowerStationMonitorStrip";
@@ -40,8 +43,8 @@ sealed class TaskbarStrip : IDisposable
     IntPtr _hwnd;
     IntPtr _taskbar;
     TaskbarText _place = TaskbarText.Off;
-    string _top = "", _bottom = "", _tail = "";
-    StripTone _tone;
+    string _top = "", _bottom = "";
+    StripPart? _topTail, _bottomTail;
     bool _light;
     ID2D1Factory? _d2d;
     IDWriteFactory? _dwrite;
@@ -112,17 +115,17 @@ sealed class TaskbarStrip : IDisposable
     }
 
     /// <summary>Shows, moves or removes the strip, and updates its text.</summary>
-    /// <param name="tail">The end of <paramref name="bottom"/> (the grid voltage, or the outage countdown), drawn in <paramref name="tone"/>; null for none.</param>
-    public void Update(TaskbarText place, string top, string bottom, string? tail, StripTone tone, bool lightTaskbar)
+    /// <param name="topTail">The end of <paramref name="top"/> to colour (the outage countdown); null for none.</param>
+    /// <param name="bottomTail">The end of <paramref name="bottom"/> to colour (the grid voltage); null for none.</param>
+    public void Update(TaskbarText place, string top, string bottom, StripPart? topTail, StripPart? bottomTail, bool lightTaskbar)
     {
-        tail ??= "";
-        var changed = top != _top || bottom != _bottom || tail != _tail || tone != _tone || lightTaskbar != _light
-            || place != _place;
+        var changed = top != _top || bottom != _bottom || topTail != _topTail || bottomTail != _bottomTail
+            || lightTaskbar != _light || place != _place;
         _place = place;
         _top = top;
         _bottom = bottom;
-        _tail = tail;
-        _tone = tone;
+        _topTail = topTail;
+        _bottomTail = bottomTail;
         _light = lightTaskbar;
         if (place == TaskbarText.Off)
         {
@@ -210,6 +213,26 @@ sealed class TaskbarStrip : IDisposable
         format.ParagraphAlignment = ParagraphAlignment.Center;
         format.WordWrapping = WordWrapping.NoWrap;
         return DWriteFactory.CreateTextLayout(Text(), format, width, height);
+    }
+
+    /// <summary>Colours <paramref name="part"/> where it ends the text at <paramref name="end"/>; null if it doesn't, or has no colour.</summary>
+    ID2D1SolidColorBrush? Tint(ID2D1RenderTarget target, IDWriteTextLayout layout, StripPart? part, int end)
+    {
+        if (part is not { Tone: not StripTone.Normal } p || p.Text.Length == 0 || p.Text.Length > end
+            || string.CompareOrdinal(Text(), end - p.Text.Length, p.Text, 0, p.Text.Length) != 0) return null;
+        // The Fluent success, caution and critical colours for the taskbar's theme.
+        var color = (p.Tone, _light) switch
+        {
+            (StripTone.Success, false) => new Color4(0x6C / 255f, 0xCB / 255f, 0x5F / 255f, 1),
+            (StripTone.Success, true) => new Color4(0x0F / 255f, 0x7B / 255f, 0x0F / 255f, 1),
+            (StripTone.Caution, false) => new Color4(0xFC / 255f, 0xE1 / 255f, 0, 1),
+            (StripTone.Caution, true) => new Color4(0x9D / 255f, 0x5D / 255f, 0, 1),
+            (_, false) => new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1),
+            (_, true) => new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1),
+        };
+        var brush = target.CreateSolidColorBrush(color);
+        layout.SetDrawingEffect(brush, new TextRange((uint)(end - p.Text.Length), (uint)p.Text.Length));
+        return brush;
     }
 
     /// <summary>Both lines. The outage countdown, if any, ends the first; the grid voltage, if any, the second.</summary>
@@ -332,28 +355,10 @@ sealed class TaskbarStrip : IDisposable
                 layout.SetDrawingEffect(secondary, new TextRange((uint)_top.Length + 1, (uint)_bottom.Length));
             }
             using var secondaryOwner = secondary;
-            ID2D1SolidColorBrush? tailBrush = null;
-            // The coloured part ends the first line (the outage countdown) or the second (the grid voltage).
-            var tailAt = _tail.Length == 0 ? -1
-                : Text().EndsWith(_tail, StringComparison.Ordinal) ? Text().Length - _tail.Length
-                : _top.EndsWith(_tail, StringComparison.Ordinal) ? _top.Length - _tail.Length
-                : -1;
-            if (tailAt >= 0 && _tone != StripTone.Normal)
-            {
-                // The Fluent success, caution and critical colours for the taskbar's theme.
-                var color = (_tone, _light) switch
-                {
-                    (StripTone.Success, false) => new Color4(0x6C / 255f, 0xCB / 255f, 0x5F / 255f, 1),
-                    (StripTone.Success, true) => new Color4(0x0F / 255f, 0x7B / 255f, 0x0F / 255f, 1),
-                    (StripTone.Caution, false) => new Color4(0xFC / 255f, 0xE1 / 255f, 0, 1),
-                    (StripTone.Caution, true) => new Color4(0x9D / 255f, 0x5D / 255f, 0, 1),
-                    (_, false) => new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1),
-                    (_, true) => new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1),
-                };
-                tailBrush = target.CreateSolidColorBrush(color);
-                layout.SetDrawingEffect(tailBrush, new TextRange((uint)tailAt, (uint)_tail.Length));
-            }
-            using var tailBrushOwner = tailBrush;
+            // The outage countdown ends the first line and the grid voltage the second; each
+            // takes its own colour, so both show during an outage while the station charges.
+            using var topBrush = Tint(target, layout, _topTail, _top.Length);
+            using var bottomBrush = _bottom.Length > 0 ? Tint(target, layout, _bottomTail, Text().Length) : null;
             target.BeginDraw();
             // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
             target.Clear(new Color4(0, 0, 0, 1 / 255f));

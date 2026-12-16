@@ -107,22 +107,21 @@ sealed partial class App : Application, IXamlMetadataProvider
         _strip?.SetBattery(settings.TaskbarBatteryIcon ? state : null,
             state.Level == ChargeLevel.Low && !state.Charging);
         var top = TrayText.Strip(_host.Latest, _host.Estimate);
-        if (countdown is not null)
-        {
-            // The countdown goes beside the time left, on the first line.
-            var gridNow = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
-            _strip?.Update(settings.TaskbarText, TrayText.StripCountdown(top, countdown), TrayText.StripPower(_host.Latest, gridNow),
-                countdown.Text, OutageTone(countdown), IconArt.LightTaskbar());
-            return;
-        }
         var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
         var level = _host.Latest?.GridVoltage is { } v ? settings.GridRange.Level(v) : VoltageLevel.Normal;
-        _strip?.Update(settings.TaskbarText, top, TrayText.StripPower(_host.Latest, grid), grid, level switch
-        {
-            VoltageLevel.Warning => StripTone.Caution,
-            VoltageLevel.Danger => StripTone.Critical,
-            _ => StripTone.Normal,
-        }, IconArt.LightTaskbar());
+        // The countdown goes beside the time left, on the first line; the grid voltage
+        // ends the second. Each keeps its own colour.
+        _strip?.Update(settings.TaskbarText,
+            countdown is null ? top : TrayText.StripCountdown(top, countdown),
+            TrayText.StripPower(_host.Latest, grid),
+            countdown is null ? null : new StripPart(countdown.Text, OutageTone(countdown)),
+            grid is null ? null : new StripPart(grid, level switch
+            {
+                VoltageLevel.Warning => StripTone.Caution,
+                VoltageLevel.Danger => StripTone.Critical,
+                _ => StripTone.Normal,
+            }),
+            IconArt.LightTaskbar());
     }
 
     /// <summary>Red past the planned end, green when the grid is back early, plain otherwise.</summary>
