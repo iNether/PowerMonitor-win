@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The window that opens from the tray icon: battery, time until empty, power in
 // and out, grid, and the outputs. Opens above the icon, closes when it loses
-// focus, like the Mac app's menu bar popover. Built in code, no XAML.
+// focus, like the Mac app's menu bar popover. Detached, it is an ordinary window
+// that stays open where it was put. Built in code, no XAML.
 
 using Bluetti.Core;
 using Microsoft.UI;
@@ -40,7 +41,9 @@ sealed class FlyoutWindow : Window
         TextWrapping = TextWrapping.Wrap,
         VerticalAlignment = VerticalAlignment.Center,
     };
+    readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
     DateTimeOffset _hiddenAt;
+    bool _detached;
     // Ticks once a second while the window is open, for "Updated 12 s ago" and the
     // connecting countdown.
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clock;
@@ -59,18 +62,36 @@ sealed class FlyoutWindow : Window
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // Header: name and connection on the left, Close in the top-right corner. Close
-        // only hides the window: the app stays in the tray (and on the taskbar).
+        // Header: name and connection on the left; Detach and Close in the top-right
+        // corner. Close only hides the window: the app stays in the tray (and on the
+        // taskbar). Detached, dragging the header moves the window.
         var close = IconButton("\uE8BB", "Close", 12);
         close.Click += (_, _) => Hide();
-        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        _detach.Click += (_, _) => SetDetached(!_detached);
+        var names = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Colors.Transparent), // so the whole area takes the drag
+        };
         names.Children.Add(_title);
         names.Children.Add(_source);
-        var header = new Grid { ColumnSpacing = 8 };
+        names.PointerPressed += (_, e) =>
+        {
+            if (!_detached || !e.GetCurrentPoint(names).Properties.IsLeftButtonPressed) return;
+            // Moves the window as its title bar would. Returns when the drag ends.
+            Native.ReleaseCapture();
+            Native.SendMessageW(Hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, 2 /* HTCAPTION */, IntPtr.Zero);
+            RememberPlace();
+        };
+        var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(names);
-        Grid.SetColumn(close, 1);
+        Grid.SetColumn(_detach, 1);
+        _detach.VerticalAlignment = VerticalAlignment.Top;
+        header.Children.Add(_detach);
+        Grid.SetColumn(close, 2);
         close.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(close);
 
@@ -88,7 +109,8 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(times, 1);
         battery.Children.Add(times);
 
-        // Footer: Settings in the bottom-left corner, the status, Refresh on the right.
+        // Footer on the window's own bottom edge: Settings in the bottom-left corner, the
+        // status, Refresh in the bottom-right corner.
         var settings = IconButton("\uE713", "Settings");
         settings.Click += (_, _) => SettingsRequested?.Invoke();
         var refresh = IconButton("\uE72C", "Refresh");
@@ -103,10 +125,16 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(refresh, 2);
         footer.Children.Add(refresh);
 
-        var root = new StackPanel { Padding = new Thickness(16, 12, 12, 12), Spacing = 16 };
-        root.Children.Add(header);
-        root.Children.Add(battery);
-        root.Children.Add(_rows);
+        var body = new StackPanel { Padding = new Thickness(16, 12, 12, 0), Spacing = 16 };
+        body.Children.Add(header);
+        body.Children.Add(battery);
+        body.Children.Add(_rows);
+        footer.Margin = new Thickness(4);
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.Children.Add(body);
+        Grid.SetRow(footer, 1);
         root.Children.Add(footer);
         Content = root;
 
@@ -125,8 +153,11 @@ sealed class FlyoutWindow : Window
         };
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated) Hide();
+            // Attached to the taskbar it closes when it loses focus; detached it stays open.
+            if (e.WindowActivationState == WindowActivationState.Deactivated && !_detached) Hide();
         };
+        _detached = host.Settings.WindowDetached;
+        ShowDetached();
 
         _clock = DispatcherQueue.CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);
@@ -140,6 +171,38 @@ sealed class FlyoutWindow : Window
     public event Action? SettingsRequested;
 
     public bool IsOpen => AppWindow.IsVisible;
+
+    IntPtr Hwnd => WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    /// <summary>Detached: an ordinary window that stays open where it's put. Attached: back above the tray icon.</summary>
+    void SetDetached(bool detached)
+    {
+        _detached = detached;
+        ShowDetached();
+        _host.Remember(s => s with { WindowDetached = detached });
+        if (detached) RememberPlace();
+        else if (Native.GetCursorPos(out var p)) Show(p);
+    }
+
+    void ShowDetached()
+    {
+        if (_detach.Content is FontIcon icon) icon.Glyph = _detached ? "\uE73F" : "\uE8A7";
+        var tip = _detached ? "Attach to the taskbar" : "Detach: keep the window open where you put it";
+        ToolTipService.SetToolTip(_detach, tip);
+        AutomationProperties.SetName(_detach, _detached ? "Attach to the taskbar" : "Detach");
+        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = !_detached;
+        // Detached, it's an ordinary window, so it's in Alt+Tab and on the taskbar.
+        AppWindow.IsShownInSwitchers = _detached;
+    }
+
+    /// <summary>Keeps where the detached window is, for the next time it opens.</summary>
+    void RememberPlace()
+    {
+        if (!_detached || !AppWindow.IsVisible) return;
+        var at = AppWindow.Position;
+        if (_host.Settings.WindowX == at.X && _host.Settings.WindowY == at.Y) return;
+        _host.Remember(s => s with { WindowX = at.X, WindowY = at.Y });
+    }
 
     /// <summary>Opens above the tray icon, or closes if it's open. The point is in physical pixels.</summary>
     public void Toggle(Native.POINT anchor)
@@ -163,9 +226,16 @@ sealed class FlyoutWindow : Window
         if (scale <= 0) scale = 1;
         int w = (int)(WidthDip * scale), h = (int)(HeightDip * scale), m = (int)(Margin * scale);
         // Next to the icon, inside the work area (which leaves out the taskbar,
-        // wherever it is).
+        // wherever it is). Detached, where it was put, if that's still on a screen.
         var x = Math.Clamp(anchor.X - w / 2, area.X + m, area.X + area.Width - w - m);
         var y = anchor.Y > area.Y + area.Height / 2 ? area.Y + area.Height - h - m : area.Y + m;
+        if (_detached && _host.Settings is { WindowX: { } sx, WindowY: { } sy }
+            && DisplayArea.GetFromPoint(new PointInt32(sx + w / 2, sy + h / 2), DisplayAreaFallback.None) is { } there)
+        {
+            var a = there.WorkArea;
+            x = Math.Clamp(sx, a.X, Math.Max(a.X, a.X + a.Width - w));
+            y = Math.Clamp(sy, a.Y, Math.Max(a.Y, a.Y + a.Height - h));
+        }
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
         AppWindow.Show(true);
         Activate();
@@ -176,6 +246,7 @@ sealed class FlyoutWindow : Window
     {
         _clock.Stop();
         if (!AppWindow.IsVisible) return;
+        RememberPlace(); // in case it was moved some other way, like Win+arrow
         AppWindow.Hide();
         _hiddenAt = DateTimeOffset.Now;
     }
@@ -195,15 +266,12 @@ sealed class FlyoutWindow : Window
         _rows.RowDefinitions.Clear();
         if (r is not null)
         {
-            // Over Wi-Fi the AC300/AC500 register map has no DC output power and no grid
-            // voltage, so say so rather than show a dash that looks like a fault.
-            var wifi = _host.Settings.Connection == Connection.Wifi;
-            Row("Input", $"{Format.Power(r.TotalIn)}   (AC {Format.Power(r.AcIn)}, DC {Format.Power(r.DcIn)})");
-            Row("Output", r.DcOut is null && wifi
-                ? $"{Format.Power(r.TotalOut)}   (AC only: DC output isn't sent over Wi-Fi)"
-                : $"{Format.Power(r.TotalOut)}   (AC {Format.Power(r.AcOut)}, DC {Format.Power(r.DcOut)})");
+            // "--" means the station sent no value. Whatever it does send is shown, so a
+            // newer firmware or another model that sends more fills these in by itself.
+            Row("Input", $"{Watts(r.TotalIn)}   (AC {Watts(r.AcIn)}, DC {Watts(r.DcIn)})");
+            Row("Output", $"{Watts(r.TotalOut)}   (AC {Watts(r.AcOut)}, DC {Watts(r.DcOut)})");
             var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
-            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : wifi ? "Voltage isn't sent over Wi-Fi" : "—", level switch
+            Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
             {
                 VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
                 VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
@@ -225,7 +293,11 @@ sealed class FlyoutWindow : Window
         ToolTipService.SetToolTip(_status, _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
     }
 
-    static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => "—" };
+    const string NoData = "--";
+
+    static string Watts(double? w) => w is null ? NoData : Format.Power(w);
+
+    static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => NoData };
 
     void Row(string label, string value, Brush? color = null)
     {

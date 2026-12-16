@@ -123,6 +123,13 @@ sealed class MonitorHost : IAsyncDisposable
         Start();
     }
 
+    /// <summary>Saves a setting that needs no restart, like where the detached window is.</summary>
+    public void Remember(Func<AppSettings, AppSettings> change)
+    {
+        _settings = change(_settings);
+        TrySave(() => _settings.Save());
+    }
+
     /// <summary>Saves settings from the Settings window and starts over with them.</summary>
     public async Task ApplyAsync(AppSettings settings)
     {

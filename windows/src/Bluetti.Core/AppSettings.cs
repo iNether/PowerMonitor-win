@@ -38,6 +38,12 @@ public sealed record AppSettings
     /// <summary>Grid voltage outside this range shows yellow or red.</summary>
     public GridRange GridRange { get; set; } = new();
 
+    /// <summary>The window was detached from the taskbar: a free window that stays open where it was put.</summary>
+    public bool WindowDetached { get; set; }
+    /// <summary>Where the detached window was put, top-left in physical pixels; null before it was moved.</summary>
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+
     /// <summary>
     /// Battery packs attached to an AC300 or AC500, by the station's serial number: found
     /// by the pack scan over Bluetooth or set by the user, so a Wi-Fi connection,
