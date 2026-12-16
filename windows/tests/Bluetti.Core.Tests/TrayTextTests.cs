@@ -39,8 +39,8 @@ public class TrayTextTests
     public void StripText()
     {
         Assert.Equal("—", TrayText.Strip(null, null));
-        Assert.Equal("62% · 3:20", TrayText.Strip(R(62, 0, 546), new Eta.ToEmpty(200)));
-        Assert.Equal("80% · ↑0:45", TrayText.Strip(R(80, 1797, 0), new Eta.ToFull(45)));
+        Assert.Equal("62%   3:20", TrayText.Strip(R(62, 0, 546), new Eta.ToEmpty(200)));
+        Assert.Equal("80%   ↑0:45", TrayText.Strip(R(80, 1797, 0), new Eta.ToFull(45)));
         Assert.Equal("100%", TrayText.Strip(R(100, 0, 0), new Eta.Charged()));
         Assert.Equal("55%", TrayText.Strip(R(55, 0, 10), null));
     }
