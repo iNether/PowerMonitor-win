@@ -183,7 +183,7 @@ sealed class TaskbarStrip : IDisposable
         return DWriteFactory.CreateTextLayout(Text(), format, width, height);
     }
 
-    /// <summary>Both lines. The grid voltage or the countdown, if any, ends the second (TrayText puts it there).</summary>
+    /// <summary>Both lines. The outage countdown, if any, ends the first; the grid voltage, if any, the second.</summary>
     string Text()
     {
         return _bottom.Length > 0 ? _top + "\n" + _bottom : _top;
@@ -225,7 +225,12 @@ sealed class TaskbarStrip : IDisposable
             // TextFillColorPrimary: white on a dark taskbar, black at 89.6% on a light one.
             using var brush = target.CreateSolidColorBrush(_light ? new Color4(0, 0, 0, 0.896f) : new Color4(1, 1, 1, 1));
             ID2D1SolidColorBrush? tailBrush = null;
-            if (_tail.Length > 0 && _tone != StripTone.Normal && Text().EndsWith(_tail, StringComparison.Ordinal))
+            // The coloured part ends the first line (the outage countdown) or the second (the grid voltage).
+            var tailAt = _tail.Length == 0 ? -1
+                : Text().EndsWith(_tail, StringComparison.Ordinal) ? Text().Length - _tail.Length
+                : _top.EndsWith(_tail, StringComparison.Ordinal) ? _top.Length - _tail.Length
+                : -1;
+            if (tailAt >= 0 && _tone != StripTone.Normal)
             {
                 // The Fluent success, caution and critical colours for the taskbar's theme.
                 var color = (_tone, _light) switch
@@ -238,9 +243,7 @@ sealed class TaskbarStrip : IDisposable
                     (_, true) => new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1),
                 };
                 tailBrush = target.CreateSolidColorBrush(color);
-                // The coloured part is at the end of the text.
-                var length = (uint)_tail.Length;
-                layout.SetDrawingEffect(tailBrush, new TextRange((uint)Text().Length - length, length));
+                layout.SetDrawingEffect(tailBrush, new TextRange((uint)tailAt, (uint)_tail.Length));
             }
             using var tailBrushOwner = tailBrush;
             target.BeginDraw();

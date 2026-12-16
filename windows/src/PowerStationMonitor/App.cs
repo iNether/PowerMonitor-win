@@ -106,7 +106,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var top = TrayText.Strip(_host.Latest, _host.Estimate);
         if (countdown is not null)
         {
-            _strip?.Update(settings.TaskbarText, top, TrayText.StripOutage(_host.Latest, countdown), countdown.Text,
+            // The countdown goes beside the time left, on the first line.
+            _strip?.Update(settings.TaskbarText, TrayText.StripCountdown(top, countdown), TrayText.StripPower(_host.Latest), countdown.Text,
                 countdown.Overdue ? StripTone.Critical : StripTone.Success, IconArt.LightTaskbar());
             return;
         }
