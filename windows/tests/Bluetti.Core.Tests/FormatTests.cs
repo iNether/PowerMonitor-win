@@ -7,16 +7,16 @@ namespace Bluetti.Core.Tests;
 public class FormatTests
 {
     [Theory]
-    [InlineData(0, "Updated just now")]
-    [InlineData(4.9, "Updated just now")]
-    [InlineData(12, "Updated 12 s ago")]
-    [InlineData(59, "Updated 59 s ago")]
-    [InlineData(60, "Updated 1 min ago")]
-    [InlineData(3599, "Updated 59 min ago")]
-    [InlineData(7300, "Updated 2 h ago")]
-    [InlineData(-3, "Updated just now")] // clock moved back
-    public void UpdatedSaysHowLongAgo(double seconds, string text) =>
-        Assert.Equal(text, Format.Updated(TimeSpan.FromSeconds(seconds)));
+    [InlineData(0, null)]
+    [InlineData(10.9, null)]
+    [InlineData(11, "11s ago")]
+    [InlineData(59, "59s ago")]
+    [InlineData(60, "1m ago")]
+    [InlineData(3599, "59m ago")]
+    [InlineData(7300, "2h ago")]
+    [InlineData(-3, null)] // clock moved back
+    public void AgoSaysHowLongAgoOnceOverTenSeconds(double seconds, string? text) =>
+        Assert.Equal(text, Format.Ago(TimeSpan.FromSeconds(seconds)));
 
     [Theory]
     [InlineData(0, "Connecting... estimate: 15 seconds")]

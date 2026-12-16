@@ -43,6 +43,8 @@ sealed class FlyoutWindow : Window
     {
         Style = Style("CaptionTextBlockStyle"),
         TextWrapping = TextWrapping.Wrap,
+        TextAlignment = TextAlignment.Right,
+        HorizontalAlignment = HorizontalAlignment.Right,
         VerticalAlignment = VerticalAlignment.Center,
     };
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
@@ -54,7 +56,7 @@ sealed class FlyoutWindow : Window
     RectInt32? _caption;
     // Saves where the window was moved to once it has stopped moving.
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _moved;
-    // Ticks once a second while the window is open, for "Updated 12 s ago" and the
+    // Ticks once a second while the window is open, for "12s ago" beside Refresh and the
     // connecting countdown.
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clock;
 
@@ -112,13 +114,13 @@ sealed class FlyoutWindow : Window
         Grid.SetColumn(times, 1);
         battery.Children.Add(times);
 
-        // Footer on the window's own bottom edge: Settings in the bottom-left corner, the
-        // status, Refresh in the bottom-right corner.
+        // Footer on the window's own bottom edge: Settings in the bottom-left corner,
+        // Refresh in the bottom-right corner with the status hugging it on its left.
         var settings = IconButton("\uE713", "Settings");
         settings.Click += (_, _) => SettingsRequested?.Invoke();
         var refresh = IconButton("\uE72C", "Refresh");
         refresh.Click += (_, _) => _host.Refresh();
-        var footer = new Grid { ColumnSpacing = 8 };
+        var footer = new Grid { ColumnSpacing = 4 };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -325,7 +327,7 @@ sealed class FlyoutWindow : Window
     {
         var now = DateTimeOffset.Now;
         _status.Text = _host.Problem is { } p ? p
-            : _host.LastReading is { } t ? Format.Updated(now - t)
+            : _host.LastReading is { } t ? Format.Ago(now - t) ?? ""
             : Format.Connecting(now - (_host.ConnectingSince ?? now));
         ToolTipService.SetToolTip(_status, _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
     }

@@ -40,13 +40,6 @@ public class TrayTextTests
     {
         Assert.Equal("—", TrayText.Strip(null, null));
         Assert.Equal("62%   3:20", TrayText.Strip(R(62, 0, 546), new Eta.ToEmpty(200)));
-        // The battery glyph: tenths of the charge, with a bolt while charging.
-        Assert.Equal("\uE856", TrayText.StripBatteryGlyph(new TrayIconState(62, false, false)));
-        Assert.Equal("\uE850", TrayText.StripBatteryGlyph(new TrayIconState(3, false, false)));
-        Assert.Equal("\uE83F", TrayText.StripBatteryGlyph(new TrayIconState(100, false, false)));
-        Assert.Equal("\uE85D", TrayText.StripBatteryGlyph(new TrayIconState(31, true, false)));
-        Assert.Equal("\uE83E", TrayText.StripBatteryGlyph(new TrayIconState(97, true, false)));
-        Assert.Equal("\uE996", TrayText.StripBatteryGlyph(TrayIconState.Unknown));
         Assert.Equal("80%   ↑0:45", TrayText.Strip(R(80, 1797, 0), new Eta.ToFull(45)));
         Assert.Equal("100%", TrayText.Strip(R(100, 0, 0), new Eta.Charged()));
         Assert.Equal("55%", TrayText.Strip(R(55, 0, 10), null));

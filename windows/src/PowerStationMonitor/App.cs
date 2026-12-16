@@ -92,7 +92,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         var name = _host.Station is { } s ? s.Name ?? s.Model : null;
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name));
         var settings = _host.Settings;
-        _strip?.SetBattery(settings.TaskbarBatteryIcon ? TrayText.StripBatteryGlyph(state) : null,
+        _strip?.SetBattery(settings.TaskbarBatteryIcon ? state : null,
             state.Level == ChargeLevel.Low && !state.Charging);
         var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
         var level = _host.Latest?.GridVoltage is { } v ? settings.GridRange.Level(v) : VoltageLevel.Normal;
