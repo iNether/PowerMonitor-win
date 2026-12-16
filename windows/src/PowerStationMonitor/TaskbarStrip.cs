@@ -182,7 +182,7 @@ sealed class TaskbarStrip : IDisposable
     // Like the taskbar clock: DirectWrite, Segoe UI Variable at 12 px (scaled), regular
     // weight, grayscale anti-aliasing (ClearType can't be used on a see-through window),
     // and the Fluent primary text colour for the taskbar's theme.
-    const float FontSize = 12f;
+    const float FontSize = 12f, PercentSize = 9f;
     const float Padding = 6f;
 
     IDWriteFactory DWriteFactory => _dwrite ??= DWrite.DWriteCreateFactory<IDWriteFactory>(DWriteFactoryType.Shared);
@@ -207,12 +207,14 @@ sealed class TaskbarStrip : IDisposable
     {
         using var format = DWriteFactory.CreateTextFormat(FontFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
             FontStretch.Normal, (float)(FontSize * scale), "en-us");
-        // Both lines line up on the battery icon, or on the strip's left edge; only by the
-        // tray with no icon do they line up on the right edge, next to the tray icons.
-        format.TextAlignment = _place == TaskbarText.Right && _battery is null ? TextAlignment.Trailing : TextAlignment.Leading;
+        format.TextAlignment = _place == TaskbarText.Right ? TextAlignment.Trailing : TextAlignment.Leading;
         format.ParagraphAlignment = ParagraphAlignment.Center;
         format.WordWrapping = WordWrapping.NoWrap;
-        return DWriteFactory.CreateTextLayout(Text(), format, width, height);
+        var layout = DWriteFactory.CreateTextLayout(Text(), format, width, height);
+        // The % after the charge is smaller than the number, as in the window's ring.
+        var percent = _top.IndexOf('%');
+        if (percent > 0) layout.SetFontSize((float)(PercentSize * scale), new TextRange((uint)percent, 1));
+        return layout;
     }
 
     /// <summary>Colours <paramref name="part"/> where it ends the text at <paramref name="end"/>; null if it doesn't, or has no colour.</summary>

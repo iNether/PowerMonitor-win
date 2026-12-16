@@ -98,7 +98,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         // During a planned outage, and in the hour before one, the battery takes the forecast's colour.
         var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar(), verdict);
-        var name = _host.Station is { } s ? s.Name ?? s.Model : null;
+        var name = _host.StationName;
         // During a planned outage: the countdown to its planned end. Green when the grid is
         // back early, red when the end has passed and it's still off.
         var countdown = outage is null ? null : OutageText.Countdown(outage);
