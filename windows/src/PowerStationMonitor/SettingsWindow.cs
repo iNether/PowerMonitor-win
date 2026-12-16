@@ -57,10 +57,12 @@ sealed class SettingsWindow : Window
     readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _outagesOn = new() { Header = "Follow the planned outage schedule" };
     readonly ComboBox _region = new() { Header = "Region", Width = 300 };
-    readonly ComboBox _queue = new() { Header = "Queue", Width = 140, IsEditable = true };
-    readonly HyperlinkButton _lookup = new() { Content = "Find your queue on the operator's site", Padding = new Thickness(0) };
+    readonly ComboBox _queue = new() { Header = "Your queue", Width = 140 };
+    readonly Button _findAddress = new() { Content = "Find by address…" };
+    readonly HyperlinkButton _lookup = new() { Content = "Operator's site" };
+    readonly TextBlock _queueStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
     readonly TextBlock _outageNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly TextBlock _outageCredit = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly HyperlinkButton _outageCredit = new() { Padding = new Thickness(0) };
     readonly StackPanel _outagePanel = new() { Spacing = 8 };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
 
@@ -105,7 +107,9 @@ sealed class SettingsWindow : Window
         foreach (var r in OutageSources.Regions) _region.Items.Add(r.Name);
         _region.SelectionChanged += (_, _) => ShowRegion();
         _outagesOn.Toggled += (_, _) => _outagePanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _findAddress.Click += (_, _) => _ = FindAddressAsync();
         _outageNote.Text = "The window shows today's and tomorrow's outages for your queue and whether the battery lasts. " +
+            "The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not. " +
             "During an outage the time to its planned end shows in the window, the tooltip and the taskbar text: green (+1:20) " +
             "until then, red (−0:15) once it has passed and the grid is still off. Over Wi-Fi the AC300 and AC500 don't send " +
             "the grid voltage, so no power coming in from the grid counts as the grid being off.";
@@ -113,7 +117,11 @@ sealed class SettingsWindow : Window
         regionRow.Children.Add(_region);
         regionRow.Children.Add(_queue);
         _outagePanel.Children.Add(regionRow);
-        _outagePanel.Children.Add(_lookup);
+        var lookupRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        lookupRow.Children.Add(_findAddress);
+        lookupRow.Children.Add(_lookup);
+        _outagePanel.Children.Add(lookupRow);
+        _outagePanel.Children.Add(_queueStatus);
         _outagePanel.Children.Add(_outageCredit);
 
         // Bluetooth
@@ -242,7 +250,6 @@ sealed class SettingsWindow : Window
         var region = OutageSources.Regions.ToList().FindIndex(r => r.Id == _draft.OutageRegion);
         _region.SelectedIndex = region >= 0 ? region : OutageSources.Regions.ToList().FindIndex(r => r.Id == OutageSources.DefaultRegion);
         ShowRegion();
-        _queue.Text = _draft.OutageQueue;
 
         var serial = _host.Station?.Serial;
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
@@ -267,17 +274,79 @@ sealed class SettingsWindow : Window
     OutageRegion? ChosenRegion =>
         _region.SelectedIndex >= 0 && _region.SelectedIndex < OutageSources.Regions.Count ? OutageSources.Regions[_region.SelectedIndex] : null;
 
-    /// <summary>The queues of the chosen region (those of the downloaded schedule if it's the current one), its site and its credit.</summary>
-    void ShowRegion()
+    /// <summary>The queue picked, or the saved one before the list is filled.</summary>
+    string PickedQueue => _queue.SelectedItem as string ?? _draft.OutageQueue;
+
+    int _regionShown;
+
+    /// <summary>
+    /// The chosen region's site, credit and address lookup, and the queues its operator
+    /// publishes: from the schedule the app has (the current region's, or one saved
+    /// earlier), otherwise downloaded now, as the Mac app does when the region changes.
+    /// </summary>
+    async void ShowRegion()
     {
         if (ChosenRegion is not { } r) return;
-        var typed = _queue.Text;
-        _queue.Items.Clear();
-        foreach (var q in r.Id == _host.Outages.Region.Id ? _host.Outages.Queues : Outages.Queues) _queue.Items.Add(q);
-        _queue.Text = typed;
+        var shown = ++_regionShown;
         _lookup.NavigateUri = r.LookupPage;
         ToolTipService.SetToolTip(_lookup, $"{r.OperatorName}: {r.LookupPage.Host}");
-        _outageCredit.Text = r.Attribution?.Text ?? $"Schedule data: {r.OperatorName}";
+        _findAddress.Visibility = r.Address is null ? Visibility.Collapsed : Visibility.Visible;
+        _outageCredit.Content = r.Attribution?.Text ?? $"Schedule data: {r.OperatorName}";
+        _outageCredit.NavigateUri = r.Attribution?.Url ?? r.LookupPage;
+        _queueStatus.Text = "";
+
+        IReadOnlyList<DaySchedule> days = r.Id == _host.Outages.Region.Id ? _host.Outages.Days : [];
+        if (days.Count == 0)
+        {
+            try { days = OutageSchedule.Load(OutageSchedule.PathFor(r.Id)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        FillQueues(OutageSchedule.QueuesIn(days));
+        if (days.Count > 0) return;
+
+        _queueStatus.Text = "Loading the queues from the operator…";
+        try
+        {
+            var fetched = await Task.Run(() => OutageFetcher.FetchAsync(r, CancellationToken.None));
+            if (shown != _regionShown) return;
+            var got = OutageSchedule.Merge([], fetched.Days, DateTimeOffset.Now);
+            FillQueues(OutageSchedule.QueuesIn(got));
+            _queueStatus.Text = got.Count == 0 ? "The operator hasn't published a schedule yet." : "";
+            // Kept, so the window has the schedule at once after Save.
+            if (got.Count > 0)
+            {
+                try { OutageSchedule.Save(OutageSchedule.PathFor(r.Id), got); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e)
+        {
+            if (shown != _regionShown) return;
+            _queueStatus.Text = "Could not load the queues: " + e switch
+            {
+                TaskCanceledException => "no answer in 25 seconds",
+                HttpRequestException { StatusCode: { } code } => $"the server answered {(int)code}",
+                HttpRequestException => "no connection to the server",
+                _ => e.Message,
+            } + ". The usual 1.1–6.2 are listed.";
+        }
+    }
+
+    /// <summary>What the operator publishes, plus the queue picked so the list always has it.</summary>
+    void FillQueues(IReadOnlyList<string> published, string? pick = null)
+    {
+        var queue = pick ?? PickedQueue;
+        var choices = published.Contains(queue) ? published : Outages.SortQueues(published.Append(queue));
+        _queue.Items.Clear();
+        foreach (var q in choices) _queue.Items.Add(q);
+        _queue.SelectedItem = queue;
+    }
+
+    async Task FindAddressAsync()
+    {
+        if (ChosenRegion is not { Address: not null } r || Content.XamlRoot is not { } root) return;
+        if (await new AddressLookupDialog(root, r).PickAsync() is { } q)
+            FillQueues(_queue.Items.OfType<string>().ToList(), q);
     }
 
     void ShowConnection()
@@ -404,17 +473,12 @@ sealed class SettingsWindow : Window
             _error.Text = wrong;
             return;
         }
-        var queue = (_queue.SelectedItem as string ?? _queue.Text ?? "").Trim();
-        if (_outagesOn.IsOn && !System.Text.RegularExpressions.Regex.IsMatch(queue, @"^\d{1,2}\.\d$"))
-        {
-            _error.Text = "Type the queue as on the operator's site, like 4.2.";
-            return;
-        }
+        var queue = PickedQueue;
         var s = _draft with
         {
             OutagesOn = _outagesOn.IsOn,
             OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
-            OutageQueue = queue.Length == 0 ? _draft.OutageQueue : queue,
+            OutageQueue = queue,
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             GridRange = range,
             Connection = wifi ? Connection.Wifi : Connection.Bluetooth,

@@ -27,8 +27,21 @@ public abstract record ScheduleSource
     public sealed record DtekMirror(Uri Url) : ScheduleSource;
 }
 
+/// <summary>Where a queue can be looked up by address (see AddressLookup).</summary>
+public abstract record AddressSource
+{
+    /// <summary>YASNO (Kyiv, Dnipro): search as you type at every step; Dnipro starts with the city.</summary>
+    public sealed record Yasno(int Region, int Dso, bool HasCities) : AddressSource;
+    /// <summary>Lviv, Ternopil, Zakarpattia: one API platform. Lviv answers per building (one row per consumer), the others per street.</summary>
+    public sealed record Poweron(Uri Base, bool ByAccounts) : AddressSource;
+    public sealed record Mykolaiv : AddressSource;
+    public sealed record Poltava : AddressSource;
+}
+
 /// <param name="LookupPage">Where people look up their queue on the operator's site.</param>
-public sealed record OutageRegion(string Id, string Name, string OperatorName, ScheduleSource Schedule, Uri LookupPage)
+/// <param name="Address">Where the app can look up a queue by address; null where the operator has no such service.</param>
+public sealed record OutageRegion(string Id, string Name, string OperatorName, ScheduleSource Schedule, Uri LookupPage,
+    AddressSource? Address = null)
 {
     /// <summary>Credit the data's source asks for, with a link.</summary>
     public (string Text, Uri Url)? Attribution => Schedule switch
@@ -54,21 +67,26 @@ public static class OutageSources
     public static readonly IReadOnlyList<OutageRegion> Regions =
     [
         new("kyiv", "Kyiv", "DTEK Kyiv Electric Networks (YASNO)", new ScheduleSource.Yasno(25, 902),
-            U("https://yasno.ua/grafiki-vidklyuchen")),
+            U("https://yasno.ua/grafiki-vidklyuchen"), new AddressSource.Yasno(25, 902, HasCities: false)),
         new("kyiv-region", "Kyiv region", "DTEK Kyiv Regional Electric Networks", Powerguard("kyiv-region.json"),
             U("https://www.dtek-krem.com.ua/ua/shutdowns")),
         new("dnipro", "Dnipro region (DTEK)", "DTEK Dnipro Electric Networks (YASNO)", new ScheduleSource.Yasno(3, 301),
-            U("https://yasno.ua/grafiki-vidklyuchen")),
-        new("dnipro-cek", "Dnipro region (CEK)", "CEK (YASNO)", new ScheduleSource.Yasno(3, 303), U("https://www.cek.dp.ua")),
+            U("https://yasno.ua/grafiki-vidklyuchen"), new AddressSource.Yasno(3, 301, HasCities: true)),
+        new("dnipro-cek", "Dnipro region (CEK)", "CEK (YASNO)", new ScheduleSource.Yasno(3, 303), U("https://www.cek.dp.ua"),
+            new AddressSource.Yasno(3, 303, HasCities: true)),
         new("odesa", "Odesa region", "DTEK Odesa Electric Networks", Powerguard("odesa.json"),
             U("https://www.dtek-oem.com.ua/ua/shutdowns")),
-        new("lviv", "Lviv region", "Lvivoblenergo", Yaroslav("Lvivoblenerho.json"), U("https://poweron.loe.lviv.ua")),
+        new("lviv", "Lviv region", "Lvivoblenergo", Yaroslav("Lvivoblenerho.json"), U("https://poweron.loe.lviv.ua"),
+            new AddressSource.Poweron(U("https://power-api.loe.lviv.ua"), ByAccounts: true)),
         new("poltava", "Poltava region", "Poltavaoblenergo", new ScheduleSource.Poltava(),
-            U("https://www.poe.pl.ua/disconnection/power-outages/")),
-        new("mykolaiv", "Mykolaiv region", "Mykolaivoblenergo", new ScheduleSource.Mykolaiv(), U("https://off.energy.mk.ua")),
-        new("ternopil", "Ternopil region", "Ternopiloblenergo", Yaroslav("Ternopiloblenerho.json"), U("https://poweron.toe.com.ua")),
+            U("https://www.poe.pl.ua/disconnection/power-outages/"), new AddressSource.Poltava()),
+        new("mykolaiv", "Mykolaiv region", "Mykolaivoblenergo", new ScheduleSource.Mykolaiv(), U("https://off.energy.mk.ua"),
+            new AddressSource.Mykolaiv()),
+        new("ternopil", "Ternopil region", "Ternopiloblenergo", Yaroslav("Ternopiloblenerho.json"), U("https://poweron.toe.com.ua"),
+            new AddressSource.Poweron(U("https://api-poweron.toe.com.ua"), ByAccounts: false)),
         new("zakarpattia", "Zakarpattia region", "Zakarpattiaoblenergo", Yaroslav("Zakarpattiaoblenerho.json"),
-            U("https://zakarpat.energy")),
+            U("https://zakarpat.energy"),
+            new AddressSource.Poweron(U("https://api-outage-zakarpat-energy.inneti.net"), ByAccounts: false)),
         new("ivano-frankivsk", "Ivano-Frankivsk region", "Prykarpattiaoblenergo", Yaroslav("Prykarpattiaoblenerho.json"),
             U("https://be-svitlo.oe.if.ua")),
         new("zhytomyr", "Zhytomyr region", "Zhytomyroblenergo", Yaroslav("Zhytomyroblenergo.json"),

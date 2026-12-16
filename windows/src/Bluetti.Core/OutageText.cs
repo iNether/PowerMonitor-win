@@ -46,7 +46,10 @@ public static class OutageText
     public static OutageForecast? Forecast(OutageInput i)
     {
         if (i.Days.Count == 0 || i.Reading is not { Soc: { } soc } r || r.CapacityWhNow is not { } cap) return null;
-        var off = i.GridOffSince is not null;
+        // As in the Mac app: the voltage says whether the grid is off; without one, no AC
+        // input counts only while the schedule says the grid is off. Past the planned end,
+        // an outage that goes on (the countdown's red part) counts as well.
+        var off = Outages.GridOff(r, i.Periods, i.Now, wasOff: false) || Countdown(i) is { Overdue: true };
         var output = i.OutputW?.Invoke(off) ?? r.TotalOut;
         return Outages.Forecast(i.Periods, i.Now, off, soc, cap, output, r.TotalIn);
     }

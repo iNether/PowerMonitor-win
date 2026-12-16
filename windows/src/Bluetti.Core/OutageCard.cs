@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// What the schedule card in the window draws: a 24-hour ring (midnight at the top,
+// one segment per half hour) or strips for today and tomorrow, the ring's centre,
+// the day's total and its outages. Ukrainian build only. Translated from
+// Sources/BluettiMonitor/ScheduleView.swift on the ukraine branch; the drawing is
+// in the app, everything it draws from is here.
+
+namespace Bluetti.Core;
+
+/// <summary>How the card draws the day: a 24-hour ring, or strips for today and tomorrow.</summary>
+public enum ScheduleStyle { Ring, Strips }
+
+public enum RingSymbol { Emergency, Calendar, PowerOn, PowerOff }
+
+public enum RingTint { Secondary, Green, Red }
+
+/// <summary>The ring's centre: an icon, a value ("2 h 30 min") and a caption ("until the outage").</summary>
+public sealed record RingCenter(RingSymbol Symbol, RingTint Tint, string Value, string Caption);
+
+/// <summary>A stretch of equal slots, from and to in slot units; Past when it ends before now.</summary>
+public readonly record struct SlotRun(double From, double To, Slot? Slot, bool Past);
+
+public static class OutageCard
+{
+    /// <summary>Position of now in today's slots (0..48).</summary>
+    public static double NowSlot(OutageInfo info) => (info.Now - info.DayStart).TotalSeconds / 1800;
+
+    public static DateTimeOffset ShownDay(OutageInfo info, bool tomorrow) => tomorrow ? Outages.NextDay(info.DayStart) : info.DayStart;
+
+    /// <summary>The ring's centre: for today, how long until the power changes; for tomorrow, the day's total.</summary>
+    public static RingCenter Center(OutageInfo info, bool tomorrow)
+    {
+        if (info.Emergency is not null)
+            return new(RingSymbol.Emergency, RingTint.Red, "Emergency", "the schedule may not apply");
+        var slots = tomorrow ? info.Tomorrow : info.Today;
+        if (slots is null)
+            return new(RingSymbol.Calendar, RingTint.Secondary, tomorrow ? "Tomorrow" : "Today", "not published yet");
+        if (tomorrow)
+        {
+            var offMinutes = slots.Count(s => s != Slot.On) * 30;
+            return new(RingSymbol.Calendar, RingTint.Secondary, offMinutes == 0 ? "No outages" : Format.Minutes(offMinutes),
+                offMinutes == 0 ? "planned tomorrow" : "without power tomorrow");
+        }
+        var all = slots.Concat(info.Tomorrow ?? []).ToArray();
+        var now = NowSlot(info);
+        var i = (int)Math.Floor(now);
+        if (i < 0 || i >= all.Length) return new(RingSymbol.Calendar, RingTint.Secondary, "Today", "");
+        var on = all[i] == Slot.On;
+        // Power: until the first slot that may be off. Outage: until power is surely back.
+        int? next = null;
+        for (var j = i + 1; j < all.Length; j++)
+            if (on ? all[j] != Slot.On : all[j] == Slot.On) { next = j; break; }
+        var symbol = on ? RingSymbol.PowerOn : RingSymbol.PowerOff;
+        var tint = on ? RingTint.Green : RingTint.Secondary;
+        if (next is not { } n)
+            return new(symbol, tint, on ? "Power on" : "Power off", on ? "no more outages planned" : "until the end of the schedule");
+        var minutes = (int)Math.Round((n - now) * 30, MidpointRounding.AwayFromZero);
+        return new(symbol, tint, Format.Minutes(minutes), on ? "until the outage" : "until power is back");
+    }
+
+    /// <summary>Outages of the shown day (one that runs on past midnight ends at 24:00 here).</summary>
+    public static IReadOnlyList<OffPeriod> DayPeriods(Slot[]? slots, DateTimeOffset day) =>
+        slots is { Length: 48 }
+            ? Outages.OffPeriods([new DaySchedule(day, new Dictionary<string, Slot[]> { ["q"] = slots })], "q")
+            : [];
+
+    /// <summary>"HH:mm"; the end of the shown day reads better as 24:00 than 00:00.</summary>
+    public static string Clock(DateTimeOffset t, DateTimeOffset day) =>
+        t >= day.AddHours(23.9) && Outages.KyivDay(t) != Outages.KyivDay(day) ? "24:00" : Outages.Clock(t);
+
+    /// <summary>One outage of the day: "14:00–16:30", or one time when it's only a "maybe".</summary>
+    public static string PeriodText(OffPeriod p, DateTimeOffset day) =>
+        p.End > p.Start ? $"{Clock(p.Start, day)}–{Clock(p.End, day)}" : Clock(p.Start, day);
+
+    /// <summary>"back by 17:00", when the switching half hour follows the definite part.</summary>
+    public static string? BackBy(OffPeriod p, DateTimeOffset day) => p.LatestEnd > p.End ? $"back by {Clock(p.LatestEnd, day)}" : null;
+
+    /// <summary>The line under the ring: "Off 4 h, up to 5 h".</summary>
+    public static string Summary(Slot[]? slots, bool tomorrow)
+    {
+        if (slots is null) return tomorrow ? "Tomorrow's schedule is not published yet" : "No schedule for today";
+        var (off, maybe) = Minutes(slots);
+        if (off + maybe == 0) return "No outages planned";
+        return maybe > 0 ? $"Off {Format.Minutes(off)}, up to {Format.Minutes(off + maybe)}" : $"Off {Format.Minutes(off)}";
+    }
+
+    /// <summary>Beside a strip: "off 4 h–5 h".</summary>
+    public static string StripTotal(Slot[]? slots)
+    {
+        if (slots is null) return "";
+        var (off, maybe) = Minutes(slots);
+        if (off + maybe == 0) return "no outages";
+        return maybe > 0 ? $"off {Format.Minutes(off)}–{Format.Minutes(off + maybe)}" : $"off {Format.Minutes(off)}";
+    }
+
+    static (int Off, int Maybe) Minutes(Slot[] slots) =>
+        (slots.Count(s => s == Slot.Off) * 30, slots.Count(s => s == Slot.Maybe) * 30);
+
+    /// <summary>Stretches of equal slots, split at now so the past part can be dimmed.</summary>
+    public static IReadOnlyList<SlotRun> Runs(Slot[]? slots, double? now)
+    {
+        var cuts = new SortedSet<double> { 0, 48 };
+        for (var i = 1; i < 48; i++)
+            if (slots?[i] != slots?[i - 1]) cuts.Add(i);
+        if (now is > 0 and < 48) cuts.Add(now.Value);
+        var list = cuts.ToList();
+        return list.Zip(list.Skip(1), (a, b) => new SlotRun(a, b, slots?[Math.Min(47, (int)a)], now is { } n && b <= n)).ToList();
+    }
+
+    /// <summary>
+    /// Colours the tray icon: during an outage, and in the last hour before one, when
+    /// there is still time to charge or cut the load. Earlier, the forecast is only in
+    /// the window, so a charging battery doesn't look like a problem.
+    /// </summary>
+    public static OutageVerdict? IconVerdict(OutageForecast? f, DateTimeOffset now)
+    {
+        if (f is null) return null;
+        if (f.Phase == OutagePhase.Next && f.Period is { } p && p.Start - now > TimeSpan.FromHours(1)) return null;
+        return f.Verdict;
+    }
+}

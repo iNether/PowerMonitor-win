@@ -3,8 +3,7 @@
 // (OutageSchedule): today and tomorrow, saved to a file so a schedule stays known
 // when an outage takes the internet down too. Translated from
 // Sources/BluettiMonitor/OutageSchedule.swift and AppModel.swift on the ukraine
-// branch. Looking up a queue by address isn't ported yet: Settings links to the
-// operator's own page for that.
+// branch. Looking up a queue by address is in AddressLookup.cs.
 
 using System.Text;
 using System.Text.Json;
@@ -76,7 +75,8 @@ public static class OutageFetcher
             notice = OutageSources.ParsePoltavaEmergency(
                 await GetAsync(http, "https://www.poe.pl.ua/customs/dynamic-unloading-info.php", ct), today);
         }
-        catch (HttpRequestException) { }
+        // The notice is extra: the schedule counts without it.
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { }
         return new ScheduleFetch(days, notice);
     }
 }
