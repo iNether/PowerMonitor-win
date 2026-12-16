@@ -22,6 +22,7 @@ later; Bluetti is the only one it reads for now, and the Bluetti libraries and
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
 | `src/PowerStationMonitor` | `PowerStationMonitor.exe`, the tray app (WinUI 3): tray icon, flyout and menu. It only reads. |
+| `src/Launcher` | The `PowerStationMonitor.exe` at the top of the download: a small native launcher that starts `Resource\PowerStationMonitor.exe`, so the download holds just that `.exe` and the `Resource` folder. |
 | `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against `Devices.swift`, and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock. |
 
 ## Getting bluetti-probe
