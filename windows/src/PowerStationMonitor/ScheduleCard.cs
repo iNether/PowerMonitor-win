@@ -226,11 +226,7 @@ sealed class ScheduleCard
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(new FontIcon
-            {
-                Glyph = "", FontSize = 12, Foreground = Brush("TextFillColorSecondaryBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+            row.Children.Add(PowerOffIcon(12, Brush("TextFillColorSecondaryBrush")));
             var period = new TextBlock { Text = OutageCard.PeriodText(p, shown), Style = Style("BodyTextBlockStyle") };
             Grid.SetColumn(period, 1);
             row.Children.Add(period);
@@ -346,23 +342,19 @@ sealed class ScheduleCard
 
         // The centre: how long until the power changes, or the day's total.
         var middle = new StackPanel { Width = 118, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        middle.Children.Add(new FontIcon
+        // A symbol over the time: none while the power is on, a crossed-out bolt during an outage.
+        var tint = center.Tint switch
         {
-            Glyph = center.Symbol switch
+            RingTint.Green => Brush("SystemFillColorSuccessBrush"),
+            RingTint.Red => Brush("SystemFillColorCriticalBrush"),
+            _ => Brush("TextFillColorSecondaryBrush"),
+        };
+        if (center.Symbol == RingSymbol.PowerOff) middle.Children.Add(PowerOffIcon(15, tint));
+        else if (center.Symbol != RingSymbol.PowerOn)
+            middle.Children.Add(new FontIcon
             {
-                RingSymbol.Emergency => "",
-                RingSymbol.Calendar => "",
-                _ => "",
-            },
-            FontSize = 15,
-            Foreground = center.Tint switch
-            {
-                RingTint.Green => Brush("SystemFillColorSuccessBrush"),
-                RingTint.Red => Brush("SystemFillColorCriticalBrush"),
-                _ => Brush("TextFillColorSecondaryBrush"),
-            },
-            Opacity = center.Symbol == RingSymbol.PowerOff ? 0.6 : 1,
-        });
+                Glyph = center.Symbol == RingSymbol.Emergency ? "\uE7BA" : "\uE787", FontSize = 15, Foreground = tint,
+            });
         middle.Children.Add(new Viewbox
         {
             StretchDirection = StretchDirection.DownOnly, MaxWidth = 118,
@@ -460,6 +452,21 @@ sealed class ScheduleCard
         // Redrawn while the mouse is on it: put the label back where it was.
         if (_hover is { } h && h.Key == key)
             host.Loaded += (_, _) => { if (_hover is { } still && still.Key == key) Place(still.At); };
+    }
+
+    /// <summary>The outage symbol: a lightning bolt crossed out by one line.</summary>
+    static FrameworkElement PowerOffIcon(double size, Brush brush)
+    {
+        var icon = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        icon.Children.Add(new FontIcon { Glyph = "\uE945", FontSize = size, Foreground = brush });
+        icon.Children.Add(new Line
+        {
+            X1 = size * 0.12, Y1 = size * 0.12, X2 = size * 0.88, Y2 = size * 0.88,
+            StrokeThickness = Math.Max(1.25, size / 10), Stroke = brush,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        });
+        AutomationProperties.SetName(icon, "Outage");
+        return icon;
     }
 
     static Brush ThemeBrush(string key, string fallback) =>
