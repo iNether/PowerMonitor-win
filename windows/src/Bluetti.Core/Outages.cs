@@ -70,9 +70,14 @@ public sealed record OutageForecast(OutagePhase Phase, OffPeriod? Period, int? R
 /// Time to the planned end of the outage that is on now: positive until the end,
 /// negative once it has passed and the grid is still off.
 /// </summary>
-public sealed record OutageCountdown(OffPeriod Period, DateTimeOffset Target, TimeSpan Left)
+/// <param name="GridOn">The grid is back before the planned end.</param>
+public sealed record OutageCountdown(OffPeriod Period, DateTimeOffset Target, TimeSpan Left, bool GridOn = false)
 {
+    /// <summary>Past the planned end and the grid is still off: shown in red.</summary>
     public bool Overdue => Left <= TimeSpan.Zero;
+
+    /// <summary>The grid came back before the planned end: shown in green.</summary>
+    public bool Early => GridOn && !Overdue;
 
     /// <summary>Whole minutes, rounded up either way: "+1:20" until the end, "−0:15" after it.</summary>
     public string Text
@@ -284,8 +289,8 @@ public static class Outages
     }
 
     /// <summary>
-    /// The countdown to the planned end of the outage that is on now, or null when the
-    /// grid is on or the outage isn't on the schedule.
+    /// The countdown to the planned end of the outage that is on now, or null when no
+    /// outage on the schedule is on.
     /// </summary>
     /// <param name="gridOffSince">When the app saw the grid go off (its first reading, if it was off already); null while the grid is on.</param>
     /// <remarks>
@@ -293,11 +298,16 @@ public static class Outages
     /// difference allowed, as in the forecast). Before its planned end the countdown is
     /// positive. After it, while the grid is still off, it goes negative, but only if the
     /// grid went off before that end: if it went off later, this is another outage the
-    /// schedule doesn't show.
+    /// schedule doesn't show. With the grid on between the planned start and end, the
+    /// grid is back early (or never went off), and the countdown says how early.
     /// </remarks>
     public static OutageCountdown? Countdown(IEnumerable<OffPeriod> periods, DateTimeOffset now, DateTimeOffset? gridOffSince)
     {
-        if (gridOffSince is not { } since) return null;
+        if (gridOffSince is not { } since)
+        {
+            var on = periods.Where(p => p.Start <= now && now < p.PlannedEnd).MaxBy(p => p.Start);
+            return on is null ? null : new OutageCountdown(on, on.PlannedEnd, on.PlannedEnd - now, GridOn: true);
+        }
         var p = periods.Where(p => p.Start.AddMinutes(-15) <= now).MaxBy(p => p.Start);
         if (p is null) return null;
         var target = p.PlannedEnd;

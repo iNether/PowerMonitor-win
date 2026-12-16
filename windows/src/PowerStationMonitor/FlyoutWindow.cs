@@ -336,7 +336,21 @@ sealed class FlyoutWindow : Window
         _percent.Text = r?.Soc is { } soc ? $"{soc:0}%" : "—";
         _level.Value = r?.Soc ?? 0;
         var eta = Format.Eta(_host.Estimate);
-        _eta.Text = eta is null ? "" : char.ToUpperInvariant(eta[0]) + eta[1..];
+        // The outage countdown beside the time to empty or full: green when the grid is
+        // back early, red when the planned end has passed and it's still off.
+        var outage = _host.OutageNow();
+        var countdown = outage is null ? null : OutageText.Countdown(outage);
+        _eta.Inlines.Clear();
+        if (eta is not null) _eta.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = char.ToUpperInvariant(eta[0]) + eta[1..] });
+        if (countdown is not null)
+        {
+            var run = new Microsoft.UI.Xaml.Documents.Run { Text = (eta is null ? "" : "   ") + countdown.Text };
+            if (countdown.Overdue) run.Foreground = Brush("SystemFillColorCriticalBrush");
+            else if (countdown.Early) run.Foreground = Brush("SystemFillColorSuccessBrush");
+            _eta.Inlines.Add(run);
+        }
+        ToolTipService.SetToolTip(_eta, OutageText.TooltipLine(countdown));
+        AutomationProperties.SetName(_eta, countdown is null ? eta ?? "" : $"{eta}. {ScheduleCard.OutageWords(countdown)}");
         _average.Text = _host.Average?.Net is { } net ? $"5-min average {net:+0;-0} W" : "";
 
         _rows.Children.Clear();

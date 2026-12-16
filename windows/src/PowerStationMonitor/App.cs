@@ -99,7 +99,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar(), verdict);
         var name = _host.Station is { } s ? s.Name ?? s.Model : null;
-        // During a planned outage: the countdown to its planned end, green before it, red after.
+        // During a planned outage: the countdown to its planned end. Green when the grid is
+        // back early, red when the end has passed and it's still off.
         var countdown = outage is null ? null : OutageText.Countdown(outage);
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, OutageText.TooltipLine(countdown)));
         var settings = _host.Settings;
@@ -107,8 +108,9 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (countdown is not null)
         {
             // The countdown goes beside the time left, on the first line.
-            _strip?.Update(settings.TaskbarText, TrayText.StripCountdown(top, countdown), TrayText.StripPower(_host.Latest), countdown.Text,
-                countdown.Overdue ? StripTone.Critical : StripTone.Success, IconArt.LightTaskbar());
+            var gridNow = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
+            _strip?.Update(settings.TaskbarText, TrayText.StripCountdown(top, countdown), TrayText.StripPower(_host.Latest, gridNow),
+                countdown.Text, OutageTone(countdown), IconArt.LightTaskbar());
             return;
         }
         var grid = settings.TaskbarGridVoltage ? TrayText.StripGrid(_host.Latest) : null;
@@ -120,6 +122,10 @@ sealed partial class App : Application, IXamlMetadataProvider
             _ => StripTone.Normal,
         }, IconArt.LightTaskbar());
     }
+
+    /// <summary>Red past the planned end, green when the grid is back early, plain otherwise.</summary>
+    internal static StripTone OutageTone(OutageCountdown c) =>
+        c.Overdue ? StripTone.Critical : c.Early ? StripTone.Success : StripTone.Normal;
 
     void ShowMenu(Native.POINT at)
     {

@@ -39,7 +39,7 @@ public sealed record OutageInput(string Queue, IReadOnlyList<DaySchedule> Days, 
 
 public static class OutageText
 {
-    /// <summary>The countdown, when the grid is off on the schedule (or past it) and a fresh reading says so.</summary>
+    /// <summary>The countdown, during an outage on the schedule (or past it while the grid is still off), when a fresh reading says how the grid is.</summary>
     public static OutageCountdown? Countdown(OutageInput i) =>
         i.Reading is null ? null : Outages.Countdown(i.Periods, i.Now, i.GridOffSince);
 
@@ -69,12 +69,15 @@ public static class OutageText
         var f = Forecast(i);
         if (f is null)
         {
+            if (countdown is { Early: true } e)
+                return Make($"Grid back early, planned off until {Outages.Clock(e.Target)}", null, countdown: countdown);
             var next = Outages.NextOffPeriod(i.Periods, i.Now);
             return Make(next is null ? "No outages scheduled" : $"Next outage {Span(next, i.Now)}",
                 i.Reading is null ? "No data from the station" : null);
         }
         var text = f.Phase switch
         {
+            _ when countdown is { Early: true } c => $"Grid back early, planned off until {Outages.Clock(c.Target)}",
             OutagePhase.Now when countdown is { Overdue: true } c => $"Grid still off, planned until {Outages.Clock(c.Target)}",
             OutagePhase.Now => $"Grid off until {Range(f.Period!.End, f.Period.LatestEnd)}",
             OutagePhase.Next => $"Next outage {Span(f.Period!, i.Now)}",
@@ -98,6 +101,7 @@ public static class OutageText
 
     /// <summary>The tooltip line: "Outage ends 14:00 (+1:20)", "Outage planned until 14:00 (−0:15)".</summary>
     public static string? TooltipLine(OutageCountdown? c) => c is null ? null
+        : c.Early ? $"Grid back early, outage planned until {Outages.Clock(c.Target)} ({c.Text})"
         : c.Overdue ? $"Outage planned until {Outages.Clock(c.Target)} ({c.Text})"
         : $"Outage ends {Outages.Clock(c.Target)} ({c.Text})";
 

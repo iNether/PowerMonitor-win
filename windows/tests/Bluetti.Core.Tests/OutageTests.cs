@@ -120,11 +120,19 @@ public class OutageTests
     {
         OffPeriod[] p = [new(At(10, 30), At(13, 30), At(14)), new(At(16, 30), At(19, 30), At(20))];
 
-        // Grid on: nothing to count.
-        Assert.Null(Outages.Countdown(p, At(12), null));
+        // Grid on before the first outage, between outages, or after the planned end: nothing to count.
+        Assert.Null(Outages.Countdown(p, At(9), null));
+        Assert.Null(Outages.Countdown(p, At(14, 30), null));
+        // Grid on during a planned outage: back early, in green.
+        var early = Outages.Countdown(p, At(12), null);
+        Assert.True(early!.Early);
+        Assert.False(early.Overdue);
+        Assert.Equal("+1:30", early.Text);
+        Assert.Equal("Grid back early, outage planned until 13:30 (+1:30)", OutageText.TooltipLine(early));
         // Off since 10:32: 1 h 30 min to the planned end at 13:30, in green.
         var c = Outages.Countdown(p, At(12), At(10, 32));
         Assert.NotNull(c);
+        Assert.False(c.Early);
         Assert.Equal(At(13, 30), c.Target);
         Assert.False(c.Overdue);
         Assert.Equal("+1:30", c.Text);
@@ -188,6 +196,12 @@ public class OutageTests
         var next = Info(At(9), on, null);
         Assert.Equal("Queue 6.2", next.Title);
         Assert.Equal("Next outage 10:30–14:00", next.Text);
+
+        // Grid on during the planned outage: back early.
+        var back = Info(At(12), on, null);
+        Assert.Equal("Grid back early, planned off until 13:30", back.Text);
+        Assert.True(back.Countdown!.Early);
+        Assert.Equal("+1:30", back.Countdown.Text);
         Assert.Null(next.Countdown);
         Assert.StartsWith("From ", next.Detail);
 

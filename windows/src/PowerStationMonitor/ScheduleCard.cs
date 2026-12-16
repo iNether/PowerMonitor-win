@@ -53,6 +53,12 @@ sealed class ScheduleCard
         View.Child = _stack;
     }
 
+    /// <summary>The countdown for a screen reader.</summary>
+    public static string OutageWords(OutageCountdown c) =>
+        c.Overdue ? $"{c.Text[1..]} past the planned end of the outage"
+        : c.Early ? $"Grid back {c.Text[1..]} before the planned end of the outage"
+        : $"{c.Text[1..]} until the planned end of the outage";
+
     public void Show(OutageInfo info, string status)
     {
         _info = info;
@@ -83,12 +89,12 @@ sealed class ScheduleCard
             var countdown = new TextBlock
             {
                 Text = c.Text, Style = Style("SubtitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Brush(c.Overdue ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"),
+                Foreground = Brush(c.Overdue ? "SystemFillColorCriticalBrush"
+                    : c.Early ? "SystemFillColorSuccessBrush" : "TextFillColorPrimaryBrush"),
             };
-            ToolTipService.SetToolTip(countdown,
-                "Time to the planned end of the outage. Red: the planned end has passed and the grid is still off.");
-            AutomationProperties.SetName(countdown, c.Overdue
-                ? $"{c.Text[1..]} past the planned end of the outage" : $"{c.Text[1..]} until the planned end of the outage");
+            ToolTipService.SetToolTip(countdown, "Time to the planned end of the outage. Green: the grid is back early. "
+                + "Red: the planned end has passed and the grid is still off.");
+            AutomationProperties.SetName(countdown, OutageWords(c));
             Grid.SetColumn(countdown, 1);
             head.Children.Add(countdown);
         }
