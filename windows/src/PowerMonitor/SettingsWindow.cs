@@ -57,9 +57,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _batteryOnStrip = new();
     readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = "Use the defaults" };
-    readonly TextBlock _gridNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _gridWifiNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly TextBlock _stripNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _outagesOn = new();
     readonly ComboBox _region = new() { Header = "Region", Width = 300 };
     readonly ComboBox _queue = new() { Header = "Your queue", Width = 140 };
@@ -71,7 +69,6 @@ sealed class SettingsWindow : Window
     SavedAddress? _address;
     readonly HyperlinkButton _lookup = new() { Content = "Operator's site" };
     readonly TextBlock _queueStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
-    readonly TextBlock _outageNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly HyperlinkButton _outageCredit = new() { Padding = new Thickness(0) };
     readonly StackPanel _outagePanel = new() { Spacing = 8 };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
@@ -88,17 +85,17 @@ sealed class SettingsWindow : Window
         Title = "Power Monitor settings";
         SystemBackdrop = new MicaBackdrop();
 
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _stripNote, _gridNote, _gridWifiNote, _outageNote, _queueStatus, _nameNote, _addressNote })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _queueStatus, _nameNote, _addressNote })
             _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
-        // Each switch gets a short line under its name saying what it does, as in
-        // the Mac app and Windows' own Settings.
-        Describe(_keepConnected, "Stay connected",
-            "Faster and lighter. The BLUETTI phone app cannot connect while this is on.");
-        Describe(_batteryOnStrip, "Battery icon on the taskbar",
+        // A line stays under a setting only when it changes what someone does;
+        // the rest is in a tooltip on the setting itself.
+        Describe(_keepConnected, "Stay connected", "The BLUETTI phone app can't connect while this is on.",
+            "Faster and lighter than connecting for each reading.");
+        Describe(_batteryOnStrip, "Battery icon on the taskbar", null,
             "Left of the text, like the weather's icon. Red below 20 % unless charging.");
-        Describe(_gridOnStrip, "Show grid voltage while charging",
+        Describe(_gridOnStrip, "Show grid voltage while charging", null,
             "e.g. 229 V, in place of power out on the taskbar. Not every model reports it.");
 
         _connection.Header = "Connect over";
@@ -109,12 +106,12 @@ sealed class SettingsWindow : Window
         _strip.Items.Add("Off");
         _strip.Items.Add("Left side of the taskbar");
         _strip.Items.Add("Next to the tray icons");
-        _stripNote.Text = "Battery, time left and power, e.g. 62%   3:20, beside the weather. " +
-            "With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way.";
+        Tip(_strip, "Battery, time left and power, e.g. 62%   3:20, beside the weather. " +
+            "With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way.");
 
-        _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi, so power out stays on the taskbar.";
-        _gridNote.Text = "Yellow or red outside these limits, on the taskbar and in the window. Double-click a handle to type a value. " +
-            "Defaults for 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160).";
+        _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi.";
+        Tip(_limits, "Yellow or red outside these limits, on the taskbar and in the window.");
+        Tip(_gridDefaults, "For 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160).");
         _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
 
         // Planned outages (Ukrainian build)
@@ -126,14 +123,13 @@ sealed class SettingsWindow : Window
             if (_outagesOn.IsOn) ShowRegion(); // now it may load the region's queues
         };
         _findAddress.Click += (_, _) => _ = FindAddressAsync();
-        Describe(_keepAddress, "Keep my address to update the queue",
+        Describe(_keepAddress, "Keep my address to update the queue", null,
             "Looks your address up again every 1 to 5 hours and switches the queue if the operator moves it. The address stays in the settings file on this PC.");
         _keepAddress.Toggled += (_, _) => ShowAddress();
         _updateQueue.Click += (_, _) => _ = UpdateQueueAsync();
-        Describe(_outagesOn, "Planned outages",
-            "Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not.");
-        _outageNote.Text = "During an outage, the time to its planned end shows beside the time left: " +
-            "green if the grid is back early, red once it is past. Over Wi-Fi, no power from the grid counts as the grid being off.";
+        Describe(_outagesOn, "Planned outages", null,
+            "Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not. " +
+            "During an outage, the time to its planned end shows beside the time left. Over Wi-Fi, no power from the grid counts as the grid being off.");
         var regionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         regionRow.Children.Add(_region);
         regionRow.Children.Add(_queue);
@@ -162,7 +158,7 @@ sealed class SettingsWindow : Window
         _bluetoothPanel.Children.Add(btButtons);
         _bluetoothPanel.Children.Add(_scanStatus);
         _bluetoothPanel.Children.Add(_found);
-        _bluetoothPanel.Children.Add(Caption("The station accepts one Bluetooth connection at a time. Close its phone app before scanning."));
+        Tip(_scan, "The station takes one Bluetooth connection at a time, so close its phone app first.");
 
         // Wi-Fi
         _test.Click += (_, _) => _ = TestAsync();
@@ -221,9 +217,9 @@ sealed class SettingsWindow : Window
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
         root.Children.Add(Group("Station", Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel));
         root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote)));
-        root.Children.Add(Group("Windows", Pair(_strip, _stripNote), _batteryOnStrip, _startup));
-        root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults, _gridNote));
-        root.Children.Add(Group("Planned outages", _outagesOn, _outagePanel, _outageNote));
+        root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
+        root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults));
+        root.Children.Add(Group("Planned outages", _outagesOn, _outagePanel));
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
         shadow.Receivers.Add(scroll);
@@ -285,7 +281,8 @@ sealed class SettingsWindow : Window
             _name.Text = _draft.NameFor(named) ?? "";
             _name.PlaceholderText = station.Model ?? station.Name;
             // The serial number shows only here, not on the window: it's in every screenshot of that.
-            _nameNote.Text = $"Serial number {named}. Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model.";
+            _nameNote.Text = $"Serial number {named}";
+            Tip(_name, "Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model.");
         }
         else
         {
@@ -295,7 +292,8 @@ sealed class SettingsWindow : Window
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
         {
             _packs.Value = _draft.PacksFor(serial) ?? 1;
-            _packsNote.Text = "3072 Wh each, for the time until empty or full.";
+            _packsNote.Visibility = Visibility.Collapsed;
+            Tip(_packs, "3072 Wh each, for the time until empty or full.");
         }
         else
         {
@@ -402,10 +400,10 @@ sealed class SettingsWindow : Window
     {
         var r = ChosenRegion;
         _keepAddress.Visibility = r?.Address is null ? Visibility.Collapsed : Visibility.Visible;
-        _addressNote.Visibility = _keepAddress.Visibility;
+        // Off needs no line: the switch already says no address is kept.
+        _addressNote.Visibility = _keepAddress.Visibility == Visibility.Visible && _keepAddress.IsOn ? Visibility.Visible : Visibility.Collapsed;
         var saved = _keepAddress.IsOn && _address is { } a && a.Region == r?.Id ? _address : null;
-        _addressNote.Text = !_keepAddress.IsOn ? "Off: no address is saved, only the region and queue."
-            : saved is not null ? $"Saved: {saved.Text}."
+        _addressNote.Text = saved is not null ? $"Saved: {saved.Text}."
             : "Use Find by address to choose the address to keep.";
         _updateQueue.Visibility = saved is not null && _keepAddress.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -442,9 +440,10 @@ sealed class SettingsWindow : Window
         var wifi = _connection.SelectedIndex == 1;
         _bluetoothPanel.Visibility = wifi ? Visibility.Collapsed : Visibility.Visible;
         _wifiPanel.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
-        _intervalNote.Text = wifi
-            ? $"Over Wi-Fi the app reads at most every {ModbusTcpSource.PollFloor.TotalSeconds:0} seconds, so the station isn't overloaded."
-            : "Over Bluetooth, 3 seconds is the default.";
+        // Only Wi-Fi has a floor worth a line; it keeps the station from being overloaded.
+        _intervalNote.Text = $"Over Wi-Fi, at least {ModbusTcpSource.PollFloor.TotalSeconds:0} seconds.";
+        _intervalNote.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
+        _gridWifiNote.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void ShowStation()
@@ -479,7 +478,7 @@ sealed class SettingsWindow : Window
                 found.Add(f);
                 ShowFound(found);
             }), ct);
-            _scanStatus.Text = found.Count == 0 ? "No Bluetti station found nearby." : "Pick a station, then Save.";
+            _scanStatus.Text = found.Count == 0 ? "No Bluetti station found nearby. Close its phone app and scan again." : "Pick a station, then Save.";
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
@@ -643,15 +642,28 @@ sealed class SettingsWindow : Window
         return caption;
     }
 
-    /// <summary>A switch named in the body text with a caption under it.</summary>
-    void Describe(ToggleSwitch toggle, string title, string caption)
+    /// <summary>A switch with its name, a caption under it only when one is needed,
+    /// and the nice-to-know part in a tooltip.</summary>
+    void Describe(ToggleSwitch toggle, string title, string? caption, string tip)
     {
-        var header = new StackPanel { Spacing = 2 };
-        header.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
-        header.Children.Add(Caption(caption));
-        toggle.Header = header;
+        if (caption is null)
+            toggle.Header = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
+        else
+        {
+            var header = new StackPanel { Spacing = 2 };
+            header.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
+            header.Children.Add(Caption(caption));
+            toggle.Header = header;
+        }
         AutomationProperties.SetName(toggle, title);
-        AutomationProperties.SetHelpText(toggle, caption);
+        Tip(toggle, caption is null ? tip : $"{caption} {tip}");
+    }
+
+    /// <summary>A tooltip on hover, also read out by screen readers.</summary>
+    static void Tip(FrameworkElement target, string text)
+    {
+        ToolTipService.SetToolTip(target, text);
+        AutomationProperties.SetHelpText(target, text);
     }
 
     static Style? Style(string key) =>
