@@ -25,11 +25,15 @@ sealed class FlyoutWindow : Window
     // so sizes, weights and colours match the rest of Windows 11.
     readonly TextBlock _title = new() { Style = Style("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock _source = new() { Style = Style("CaptionTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
+    // The charge in the ring: the number, with a smaller % sign, centred on the glyphs
+    // themselves (no room for descenders below, no side bearings) so it sits in the middle.
     readonly TextBlock _percent = new()
     {
         Style = Style("SubtitleTextBlockStyle"),
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
+        TextLineBounds = TextLineBounds.Tight,
+        OpticalMarginAlignment = OpticalMarginAlignment.TrimSideBearings,
     };
     readonly TextBlock _eta = new() { Style = Style("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _average = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -333,7 +337,14 @@ sealed class FlyoutWindow : Window
         var r = _host.Latest;
         _title.Text = _host.Station is { } s ? s.Name ?? s.Model : r?.Model ?? "Power station";
         _source.Text = _host.Station?.Serial is { } serial ? $"{_host.SourceText} · {serial}" : _host.SourceText;
-        _percent.Text = r?.Soc is { } soc ? $"{soc:0}%" : "—";
+        _percent.Inlines.Clear();
+        if (r?.Soc is { } soc)
+        {
+            _percent.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{soc:0}" });
+            _percent.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "%", FontSize = 13 });
+        }
+        else _percent.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "—" });
+        AutomationProperties.SetName(_percent, r?.Soc is { } charge ? $"Battery {charge:0} percent" : "Battery level unknown");
         _level.Value = r?.Soc ?? 0;
         var eta = Format.Eta(_host.Estimate);
         // The outage countdown beside the time to empty or full: green when the grid is
