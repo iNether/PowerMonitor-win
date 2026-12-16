@@ -13,7 +13,22 @@ static class Startup
     /// <summary>The entry's name in builds from before the rename.</summary>
     const string OldName = "ChargingStationMonitor";
 
-    static string Command => $"\"{Environment.ProcessPath}\"";
+    static string Command => $"\"{Launcher ?? Environment.ProcessPath}\"";
+
+    /// <summary>
+    /// The PowerStationMonitor.exe one folder up, when the app runs from the download's
+    /// Resource folder: that's the file the user sees, and the one an older entry names.
+    /// </summary>
+    static string? Launcher
+    {
+        get
+        {
+            var dir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (dir is null || !string.Equals(Path.GetFileName(dir), "Resource", StringComparison.OrdinalIgnoreCase)) return null;
+            var launcher = Path.Combine(Path.GetDirectoryName(dir) ?? dir, "PowerStationMonitor.exe");
+            return File.Exists(launcher) ? launcher : null;
+        }
+    }
 
     public static bool IsOn
     {
