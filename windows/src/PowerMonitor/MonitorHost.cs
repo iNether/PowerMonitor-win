@@ -65,6 +65,7 @@ sealed class MonitorHost : IAsyncDisposable
     public void Start()
     {
         ConnectingSince = DateTimeOffset.Now;
+        ConnectionLog.Write($"Starting over {_settings.Connection}.");
         IStationSource source;
         if (_settings.Connection == Connection.Wifi)
         {
@@ -79,7 +80,8 @@ sealed class MonitorHost : IAsyncDisposable
         }
         else
         {
-            var ble = new BleSource(_settings.BluetoothAddress, _settings.BluetoothName);
+            // Each step of connecting goes to connection.log, for when it fails.
+            var ble = new BleSource(_settings.BluetoothAddress, _settings.BluetoothName, log: ConnectionLog.Write);
             ble.StationFound += f =>
             {
                 _settings = _settings with { BluetoothAddress = f.Address, BluetoothName = f.Name };
@@ -99,6 +101,7 @@ sealed class MonitorHost : IAsyncDisposable
         });
         _monitor.Connected += station =>
         {
+            ConnectionLog.Write($"Connected to the {station.Model}.");
             if (Station is { } old && (old.Model, old.Serial) != (station.Model, station.Serial)) _ui.TryEnqueue(_grid.Reset);
             Station = station;
             Connected = true;
@@ -123,6 +126,7 @@ sealed class MonitorHost : IAsyncDisposable
         };
         _monitor.Failed += message =>
         {
+            ConnectionLog.Write($"Failed: {message}");
             Connected = false;
             Problem = message;
             Post();
@@ -172,6 +176,7 @@ sealed class MonitorHost : IAsyncDisposable
         if (_monitor is null) return;
         var m = _monitor;
         _monitor = null;
+        ConnectionLog.Write("Stopping.");
         await m.StopAsync();
         await m.DisposeAsync();
     }

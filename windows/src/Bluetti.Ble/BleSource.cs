@@ -17,6 +17,8 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
     BleLink? _link;
     ProfileReader? _reader;
     bool? _encrypted;
+    // The last connection failed: the next one first waits for Windows to drop it.
+    bool _failed;
 
     /// <summary>The station was picked by a scan; save it so the next start needs none.</summary>
     public event Action<Found>? StationFound;
@@ -56,7 +58,16 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         }
         model ??= Names.ModelFromName(Name);
 
-        var link = await BleLink.OpenAsync(Address.Value, _encrypted, Log, trace ?? (_ => { }));
+        BleLink link;
+        try
+        {
+            link = await BleLink.OpenAsync(Address.Value, _encrypted, Log, trace ?? (_ => { }), waitForDrop: _failed);
+        }
+        catch
+        {
+            _failed = true;
+            throw;
+        }
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -80,6 +91,7 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         }
         catch
         {
+            _failed = true;
             await link.DisposeAsync();
             throw;
         }
@@ -102,7 +114,17 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
     {
         var link = _link ?? throw new ModbusException("not connected");
         var reader = _reader!;
-        var values = await reader.ReadAsync((addr, count, _) => link.RequestAsync(Command.Read(addr, count)), ct);
+        Dictionary<string, FieldValue?> values;
+        try
+        {
+            values = await reader.ReadAsync((addr, count, _) => link.RequestAsync(Command.Read(addr, count)), ct);
+        }
+        catch
+        {
+            _failed = true;
+            throw;
+        }
+        _failed = false;
         var reading = Reading.From(reader.Profile, values);
         if (link.IsEncrypted) _encrypted = true; // the next connect expects the key exchange
         // Unlike the Mac app, outputs switch on encrypted stations too: the write goes
