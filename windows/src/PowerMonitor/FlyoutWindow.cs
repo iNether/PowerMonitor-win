@@ -390,7 +390,12 @@ sealed class FlyoutWindow : Window
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
+        // The switches are kept between updates, so take each out of the row it was in.
+        // Parent alone isn't enough: once that row has left the window it reads null
+        // while the row still holds the switch, and adding it again throws.
+        if (toggle.Tag is Panel previous) previous.Children.Remove(toggle);
         if (toggle.Parent is Panel old) old.Children.Remove(toggle);
+        toggle.Tag = cell;
         _showing = true;
         toggle.IsOn = isOn;
         _showing = false;

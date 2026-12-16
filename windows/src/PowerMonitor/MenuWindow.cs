@@ -2,7 +2,7 @@
 // The right-click menu of the tray icon and the taskbar strip, drawn by WinUI so
 // it looks like Windows 11's own menus (rounded, acrylic, light or dark with the
 // system). A MenuFlyout needs a WinUI window to open from, so it opens from a
-// one-pixel window placed under the pointer and pops out of it as its own window.
+// see-through window placed under the pointer and pops out of it as its own window.
 
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -37,6 +37,12 @@ sealed class MenuWindow : Window
         presenter.IsAlwaysOnTop = true;
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
+        // Windows won't make a window this small (it keeps a minimum size), and an
+        // empty WinUI window paints black: make it fully see-through instead. The
+        // menu itself is a window of its own, so it still shows.
+        var style = (long)Native.GetWindowLongPtrW(_hwnd, Native.GWL_EXSTYLE);
+        Native.SetWindowLongPtrW(_hwnd, Native.GWL_EXSTYLE, (IntPtr)(style | Native.WS_EX_LAYERED));
+        Native.SetLayeredWindowAttributes(_hwnd, 0, 0, Native.LWA_ALPHA);
         AppWindow.Closing += (_, e) =>
         {
             e.Cancel = true;
