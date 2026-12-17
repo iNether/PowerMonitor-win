@@ -221,28 +221,11 @@ sealed class ScheduleCard
         day.Children.Add(summary);
         _stack.Children.Add(day);
         var shown = OutageCard.ShownDay(info, _tomorrow);
-        foreach (var p in OutageCard.DayPeriods(slots, shown))
+        var stretches = OutageCard.DayStretches(slots, shown);
+        if (stretches.Count > 1)
         {
-            var row = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, -6, 0, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(PowerOffIcon(12, Brush("TextFillColorSecondaryBrush")));
-            var period = new TextBlock { Text = OutageCard.PeriodText(p, shown), Style = Style("BodyTextBlockStyle") };
-            Grid.SetColumn(period, 1);
-            row.Children.Add(period);
-            if (OutageCard.BackBy(p, shown) is { } back)
-            {
-                var backBy = new TextBlock
-                {
-                    Text = back, Style = Style("BodyTextBlockStyle"), HorizontalAlignment = HorizontalAlignment.Right,
-                    Foreground = Brush("TextFillColorSecondaryBrush"),
-                };
-                Grid.SetColumn(backBy, 2);
-                row.Children.Add(backBy);
-            }
-            if (!_tomorrow && p.LatestEnd <= info.Now) row.Opacity = 0.45;
-            _stack.Children.Add(row);
+            _stack.Children.Add(DayList(stretches, shown, _tomorrow ? null : info.Now));
+            _stack.Children.Add(Legend(stretches.Any(x => x.State == Slot.Maybe)));
         }
 
         if (_status.Length > 0) _stack.Children.Add(Caption(_status));
@@ -456,6 +439,80 @@ sealed class ScheduleCard
     }
 
     /// <summary>The outage symbol: a lightning bolt crossed out by one line.</summary>
+    /// <summary>
+    /// The whole day in two columns, read down the first, then the second: each stretch's
+    /// times and length, outages with a crossed-out bolt, possible outages with "!", and
+    /// power-on times in orange. The stretch under way stands out; those past are faded.
+    /// </summary>
+    FrameworkElement DayList(IReadOnlyList<DayStretch> stretches, DateTimeOffset day, DateTimeOffset? now)
+    {
+        var grid = new Grid { ColumnSpacing = 6, RowSpacing = 2 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var rows = (stretches.Count + 1) / 2;
+        for (var r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // The power-on orange: the bolt's default colour on a dark window, darker on a light one so it reads.
+        var orange = new SolidColorBrush(_stack.ActualTheme == ElementTheme.Light
+            ? Windows.UI.Color.FromArgb(255, 0xB8, 0x5A, 0x00) : Windows.UI.Color.FromArgb(255, 0xFF, 0x96, 0x24));
+        var secondary = Brush("TextFillColorSecondaryBrush");
+        for (var i = 0; i < stretches.Count; i++)
+        {
+            var x = stretches[i];
+            var cell = new Grid { ColumnSpacing = 4, Padding = new Thickness(4, 3, 4, 3), CornerRadius = new CornerRadius(4) };
+            cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (x.State == Slot.Off) cell.Children.Add(PowerOffIcon(12, secondary));
+            else if (x.State == Slot.Maybe)
+            {
+                var maybe = new FontIcon { Glyph = "\uEB90", FontSize = 12, Foreground = secondary, VerticalAlignment = VerticalAlignment.Center };
+                AutomationProperties.SetName(maybe, "Possible outage");
+                cell.Children.Add(maybe);
+            }
+            var range = new TextBlock
+            {
+                Text = OutageCard.StretchText(x, day), Style = Style("BodyTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
+                Foreground = x.State == Slot.On ? orange : secondary,
+                FontSize = 13,
+            };
+            Grid.SetColumn(range, 1);
+            cell.Children.Add(range);
+            var length = new TextBlock
+            {
+                Text = OutageCard.Length(x.End - x.Start), Style = Style("CaptionTextBlockStyle"),
+                Foreground = secondary, VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(length, 2);
+            cell.Children.Add(length);
+            AutomationProperties.SetName(cell, (x.State switch { Slot.Off => "Outage", Slot.Maybe => "Possible outage", _ => "Power on" })
+                + $" {range.Text}, {length.Text}");
+            if (now is { } n)
+            {
+                if (x.Start <= n && n < x.End) cell.Background = Brush("SubtleFillColorSecondaryBrush");
+                else if (x.End <= n) cell.Opacity = 0.45;
+            }
+            Grid.SetRow(cell, i % rows);
+            Grid.SetColumn(cell, i / rows);
+            grid.Children.Add(cell);
+        }
+        return grid;
+    }
+
+    /// <summary>What the list's icons mean, on one line.</summary>
+    FrameworkElement Legend(bool maybe)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var secondary = Brush("TextFillColorSecondaryBrush");
+        line.Children.Add(PowerOffIcon(12, secondary));
+        line.Children.Add(Caption("Outage"));
+        if (maybe)
+        {
+            line.Children.Add(new FontIcon { Glyph = "\uEB90", FontSize = 12, Foreground = secondary, Margin = new Thickness(10, 0, 0, 0) });
+            line.Children.Add(Caption("Possible outage"));
+        }
+        return line;
+    }
+
     static FrameworkElement PowerOffIcon(double size, Brush brush)
     {
         var icon = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };

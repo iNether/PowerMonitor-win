@@ -295,7 +295,7 @@ public class OutageTests
         Assert.False(d.OutageOnly);
         Assert.True(d.OutageIcon);
         Assert.True(d.OutageColours);
-        Assert.Equal("#CB1309", d.OutageSoonColour);
+        Assert.Equal("#FF180B", d.OutageSoonColour);
         Assert.Equal("#FF9624", d.OutageBackColour);
         Assert.True((d with { OutagesOn = true, StationOn = false }).OutageOnly);
         Assert.False((d with { OutagesOn = false, StationOn = false }).OutageOnly);
@@ -304,14 +304,30 @@ public class OutageTests
         var old = AppSettings.FromJson("{}")!;
         Assert.True(old.StationOn && old.OutageIcon && old.OutageColours);
         var bad = AppSettings.FromJson(new AppSettings { OutageSoonColour = "red", OutageBackColour = "#00ff00" }.ToJson())!;
-        Assert.Equal("#CB1309", bad.OutageSoonColour);
+        Assert.Equal("#FF180B", bad.OutageSoonColour);
         Assert.Equal("#00ff00", bad.OutageBackColour);
         Assert.DoesNotContain("OutageOnly", d.ToJson());
 
-        Assert.Equal(((byte)0xCB, (byte)0x13, (byte)0x09), OutageColour.Parse("#CB1309"));
+        Assert.Equal(((byte)0xFF, (byte)0x18, (byte)0x0B), OutageColour.Parse("#FF180B"));
         Assert.Equal(((byte)0xFF, (byte)0x96, (byte)0x24), OutageColour.Parse(" ff9624 "));
         Assert.Null(OutageColour.Parse("#FFF"));
         Assert.Null(OutageColour.Parse(null));
         Assert.Equal("#0A0B0C", OutageColour.Text(10, 11, 12));
+    }
+
+    [Fact]
+    public void TheDayListHasEveryStretch()
+    {
+        var slots = Slots("......." + new string('X', 3) + "~" + new string('.', 37));
+        var day = At(0);
+        var list = OutageCard.DayStretches(slots, day);
+        Assert.Equal([Slot.On, Slot.Off, Slot.Maybe, Slot.On], list.Select(x => x.State));
+        Assert.Equal("00:00–03:30", OutageCard.StretchText(list[0], day));
+        Assert.Equal("03:30–05:00", OutageCard.StretchText(list[1], day));
+        Assert.Equal("05:30–24:00", OutageCard.StretchText(list[3], day));
+        Assert.Equal("3h 30m", OutageCard.Length(list[0].End - list[0].Start));
+        Assert.Equal("30m", OutageCard.Length(list[2].End - list[2].Start));
+        Assert.Equal("1h", OutageCard.Length(TimeSpan.FromHours(1)));
+        Assert.Empty(OutageCard.DayStretches(null, day));
     }
 }

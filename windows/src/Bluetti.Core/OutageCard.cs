@@ -64,6 +64,35 @@ public static class OutageCard
             ? Outages.OffPeriods([new DaySchedule(day, new Dictionary<string, Slot[]> { ["q"] = slots })], "q")
             : [];
 
+    /// <summary>
+    /// The whole day as runs of one state: power on, off, or maybe off, in order from
+    /// midnight to midnight, for the list under the schedule. Empty without a day's slots.
+    /// </summary>
+    public static IReadOnlyList<DayStretch> DayStretches(Slot[]? slots, DateTimeOffset day)
+    {
+        if (slots is not { Length: 48 }) return [];
+        var list = new List<DayStretch>();
+        var start = 0;
+        for (var i = 1; i <= 48; i++)
+        {
+            if (i < 48 && slots[i] == slots[start]) continue;
+            list.Add(new DayStretch(day.AddSeconds(start * 1800), day.AddSeconds(i * 1800), slots[start]));
+            start = i;
+        }
+        return list;
+    }
+
+    /// <summary>A stretch's range: "03:30–05:00", with "24:00" at the end of the day.</summary>
+    public static string StretchText(DayStretch s, DateTimeOffset day) => $"{Clock(s.Start, day)}–{Clock(s.End, day)}";
+
+    /// <summary>A short length for the two-column list: "3h 30m", "1h", "30m".</summary>
+    public static string Length(TimeSpan t)
+    {
+        var minutes = (int)Math.Round(t.TotalMinutes);
+        int h = minutes / 60, m = minutes % 60;
+        return h == 0 ? $"{m}m" : m == 0 ? $"{h}h" : $"{h}h {m}m";
+    }
+
     /// <summary>"HH:mm"; the end of the shown day reads better as 24:00 than 00:00.</summary>
     public static string Clock(DateTimeOffset t, DateTimeOffset day) =>
         t >= day.AddHours(23.9) && Outages.KyivDay(t) != Outages.KyivDay(day) ? "24:00" : Outages.Clock(t);
@@ -134,3 +163,6 @@ public static class OutageCard
         return f.Verdict;
     }
 }
+
+/// <summary>A run of the day with one state, from <paramref name="Start"/> to <paramref name="End"/>.</summary>
+public sealed record DayStretch(DateTimeOffset Start, DateTimeOffset End, Slot State);

@@ -9,11 +9,11 @@ namespace Bluetti.Core;
 public static class OutageColour
 {
     /// <summary>The crossed-out bolt, counting down to the next outage.</summary>
-    public const string SoonDefault = "#CB1309";
+    public const string SoonDefault = "#FF180B";
     /// <summary>The plain bolt, counting down to the power coming back.</summary>
     public const string BackDefault = "#FF9624";
 
-    /// <summary>"#CB1309" or "CB1309" as red, green and blue; null if it isn't a colour.</summary>
+    /// <summary>"#FF180B" or "FF180B" as red, green and blue; null if it isn't a colour.</summary>
     public static (byte R, byte G, byte B)? Parse(string? text)
     {
         var t = text?.Trim().TrimStart('#');
@@ -21,6 +21,6 @@ public static class OutageColour
         return ((byte)(v >> 16), (byte)(v >> 8), (byte)v);
     }
 
-    /// <summary>"#CB1309".</summary>
+    /// <summary>"#FF180B".</summary>
     public static string Text(byte r, byte g, byte b) => $"#{r:X2}{g:X2}{b:X2}";
 }
