@@ -380,7 +380,7 @@ sealed class ScheduleCard
         // hand (or from midnight on tomorrow's), shown while hovered. Steady, then short arcs
         // that ease out to nothing.
         Canvas? bandLayer = null;
-        if (_bandNow is { } bandNow && slots is not null && IfGridOffNow is not null)
+        if (_bandNow is { } bandNow && IfGridOffNow is not null)
         {
             bandLayer = new Canvas { Width = size, Height = size, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             void Arc(double startSlot, double endSlot, Color colour)
@@ -425,7 +425,7 @@ sealed class ScheduleCard
         AutomationProperties.SetName(ring, $"{(_tomorrow ? "Tomorrow" : "Today")}: {center.Value} {center.Caption}. " +
             OutageCard.Summary(slots, _tomorrow));
         // Hovering the ring shows the exact times of the stretch under the mouse.
-        if (slots is not null)
+        if (slots is not null || bandLayer is not null)
             Hover(ring, arcs.ToArray(), (_tomorrow ? "ring tomorrow" : "ring today") + (mini ? " mini" : ""), slots, p =>
             {
                 var degrees = (Math.Atan2(p.Y - c, p.X - c) * 180 / Math.PI + 90 + 360) % 360;
@@ -499,7 +499,7 @@ sealed class ScheduleCard
     /// A label like a tooltip with the exact times of the stretch under the mouse, drawn
     /// in the card itself: it shows whether or not the window has the focus.
     /// </summary>
-    void Hover(Panel host, UIElement[] targets, string key, Slot[] slots, Func<Point, int?> slotAt,
+    void Hover(Panel host, UIElement[] targets, string key, Slot[]? slots, Func<Point, int?> slotAt,
         Func<string?>? extra = null, Action<bool>? hovering = null)
     {
         var text = new TextBlock { FontSize = 12, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
@@ -518,8 +518,8 @@ sealed class ScheduleCard
         bool Place(Point at)
         {
             if (slotAt(at) is not { } slot) return false;
-            slot = Math.Clamp(slot, 0, slots.Length - 1);
-            text.Text = OutageCard.RangeText(slots, slot) + (extra?.Invoke() is { } more ? "\n" + more : "");
+            slot = Math.Clamp(slot, 0, 47);
+            text.Text = (slots is null ? OutageCard.UnpublishedText(slot) : OutageCard.RangeText(slots, slot)) + (extra?.Invoke() is { } more ? "\n" + more : "");
             label.Visibility = Visibility.Visible;
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var size = label.DesiredSize;
@@ -700,94 +700,89 @@ sealed class ScheduleCard
         var bar = new Grid { Height = StripHeight - 10 };
         Grid? band = null;
         var clip = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 5, 0, 5), Child = bar };
-        if (slots is null)
+        // Not published yet: the day's empty bar, darker, with its hour lines and the band.
+        if (slots is null) clip.Background = new SolidColorBrush(Ink()) { Opacity = 0.07 };
+        var runs = slots is null ? Array.Empty<SlotRun>() : OutageCard.Runs(slots, now);
+        var known = slots ?? [];
+        foreach (var run in runs)
         {
-            clip.Background = new SolidColorBrush(Ink()) { Opacity = 0.07 };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(run.To - run.From, GridUnitType.Star) });
+            // A 2 px gap where the state changes.
+            var changeBefore = run.From > 0 && run.From == Math.Round(run.From) && known[(int)run.From - 1] != run.Slot;
+            var changeAfter = run.To < 48 && run.To == Math.Round(run.To) && known[(int)run.To] != run.Slot;
+            var cell = new Rectangle
+            {
+                Fill = SlotBrush(run.Slot, emergency, run.Past),
+                Margin = new Thickness(changeBefore ? 1 : 0, 0, changeAfter ? 1 : 0, 0),
+            };
+            Grid.SetColumn(cell, bar.ColumnDefinitions.Count - 1);
+            bar.Children.Add(cell);
+        }
+        if (slots is null) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // Faint lines every 3 hours.
+        var lines = new Grid();
+        for (var i = 0; i < 8; i++) lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var i = 1; i < 8; i++)
+        {
+            if (slots is not null && slots[i * 6] != slots[i * 6 - 1]) continue; // a gap is there already
+            var tick = new Rectangle
+            {
+                Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-0.5, 0, 0, 0),
+                Fill = new SolidColorBrush(Ink()) { Opacity = 0.18 },
+            };
+            Grid.SetColumn(tick, i);
+            lines.Children.Add(tick);
+        }
+        Grid.SetColumnSpan(lines, Math.Max(1, bar.ColumnDefinitions.Count));
+        bar.Children.Add(lines);
+
+        // How long the battery would last if the grid went off now, shown while hovered.
+        if (_bandNow is { } bandNow && IfGridOffNow is not null)
+        {
+            band = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            for (var i = 0; i < 3; i++) band.ColumnDefinitions.Add(new ColumnDefinition());
+            var fill = new Rectangle();
+            Grid.SetColumn(fill, 1);
+            band.Children.Add(fill);
+            Grid.SetColumnSpan(band, Math.Max(1, bar.ColumnDefinitions.Count));
+            bar.Children.Add(band);
+            var columns = band.ColumnDefinitions;
+            _bandUpdates.Add(() =>
+            {
+                if (IfGridOffNow is not { } p) return;
+                var span = BandSpan(p, bandNow);
+                double a = Math.Max(span.From, dayStart), b = Math.Min(span.To, dayStart + 48);
+                if (b <= a)
+                {
+                    fill.Fill = null;
+                    return;
+                }
+                columns[0].Width = new GridLength(Math.Max(a - dayStart, 0.001), GridUnitType.Star);
+                columns[1].Width = new GridLength(b - a, GridUnitType.Star);
+                columns[2].Width = new GridLength(Math.Max(dayStart + 48 - b, 0.001), GridUnitType.Star);
+                var brush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+                foreach (var at in BandStops(span, a, b))
+                    brush.GradientStops.Add(new GradientStop { Color = BandColour(span, at, Blue), Offset = (at - a) / (b - a) });
+                fill.Fill = brush;
+            });
+            _bandUpdates[^1]();
+            _bandHosts.Add(band);
+        }
+        if (slots is null)
             bar.Children.Add(new TextBlock
             {
                 Text = "Not published yet", FontSize = 11, Foreground = Brush("TextFillColorSecondaryBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             });
-        }
-        else
-        {
-            var runs = OutageCard.Runs(slots, now);
-            foreach (var run in runs)
-            {
-                bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(run.To - run.From, GridUnitType.Star) });
-                // A 2 px gap where the state changes.
-                var changeBefore = run.From > 0 && run.From == Math.Round(run.From) && slots[(int)run.From - 1] != run.Slot;
-                var changeAfter = run.To < 48 && run.To == Math.Round(run.To) && slots[(int)run.To] != run.Slot;
-                var cell = new Rectangle
-                {
-                    Fill = SlotBrush(run.Slot, emergency, run.Past),
-                    Margin = new Thickness(changeBefore ? 1 : 0, 0, changeAfter ? 1 : 0, 0),
-                };
-                Grid.SetColumn(cell, bar.ColumnDefinitions.Count - 1);
-                bar.Children.Add(cell);
-            }
-            // Faint lines every 3 hours.
-            var lines = new Grid();
-            for (var i = 0; i < 8; i++) lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            for (var i = 1; i < 8; i++)
-            {
-                if (slots[i * 6] != slots[i * 6 - 1]) continue; // a gap is there already
-                var tick = new Rectangle
-                {
-                    Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-0.5, 0, 0, 0),
-                    Fill = new SolidColorBrush(Ink()) { Opacity = 0.18 },
-                };
-                Grid.SetColumn(tick, i);
-                lines.Children.Add(tick);
-            }
-            Grid.SetColumnSpan(lines, Math.Max(1, bar.ColumnDefinitions.Count));
-            bar.Children.Add(lines);
-
-            // How long the battery would last if the grid went off now, shown while hovered.
-            if (_bandNow is { } bandNow && IfGridOffNow is not null)
-            {
-                band = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-                for (var i = 0; i < 3; i++) band.ColumnDefinitions.Add(new ColumnDefinition());
-                var fill = new Rectangle();
-                Grid.SetColumn(fill, 1);
-                band.Children.Add(fill);
-                Grid.SetColumnSpan(band, Math.Max(1, bar.ColumnDefinitions.Count));
-                bar.Children.Add(band);
-                var columns = band.ColumnDefinitions;
-                _bandUpdates.Add(() =>
-                {
-                    if (IfGridOffNow is not { } p) return;
-                    var span = BandSpan(p, bandNow);
-                    double a = Math.Max(span.From, dayStart), b = Math.Min(span.To, dayStart + 48);
-                    if (b <= a)
-                    {
-                        fill.Fill = null;
-                        return;
-                    }
-                    columns[0].Width = new GridLength(Math.Max(a - dayStart, 0.001), GridUnitType.Star);
-                    columns[1].Width = new GridLength(b - a, GridUnitType.Star);
-                    columns[2].Width = new GridLength(Math.Max(dayStart + 48 - b, 0.001), GridUnitType.Star);
-                    var brush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-                    foreach (var at in BandStops(span, a, b))
-                        brush.GradientStops.Add(new GradientStop { Color = BandColour(span, at, Blue), Offset = (at - a) / (b - a) });
-                    fill.Fill = brush;
-                });
-                _bandUpdates[^1]();
-                _bandHosts.Add(band);
-            }
-        }
 
         var strip = new Grid { Height = StripHeight, Opacity = selected ? 1 : 0.85 };
         strip.Children.Add(clip);
         // Hovering the bar shows the exact times of the stretch under the mouse.
-        if (slots is not null)
-        {
-            bar.Background = new SolidColorBrush(Colors.Transparent);
-            Hover(strip, [bar], "bar " + label, slots,
-                p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null,
-                band is null ? null : () => _info is { } i ? IfGridOffNow?.Until(i.Now) : null,
-                band is null ? null : ShowBands);
-        }
+        bar.Background = new SolidColorBrush(Colors.Transparent);
+        Hover(strip, [bar], "bar " + label, slots,
+            p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null,
+            band is null ? null : () => _info is { } i ? IfGridOffNow?.Until(i.Now) : null,
+            band is null ? null : ShowBands);
         if (now is >= 0 and < 48)
         {
             // A hand across the strip, sticking out above and below.

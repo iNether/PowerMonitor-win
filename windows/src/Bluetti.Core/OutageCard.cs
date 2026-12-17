@@ -140,6 +140,13 @@ public static class OutageCard
         return $"{what} {At(from)}–{At(to)}";
     }
 
+    /// <summary>A half hour of a day whose schedule isn't out yet: "Not published yet 14:00–14:30".</summary>
+    public static string UnpublishedText(int slot)
+    {
+        static string At(int i) => $"{i / 2:00}:{(i % 2) * 30:00}";
+        return $"Not published yet {At(slot)}–{At(slot + 1)}";
+    }
+
     /// <summary>Stretches of equal slots, split at now so the past part can be dimmed.</summary>
     public static IReadOnlyList<SlotRun> Runs(Slot[]? slots, double? now)
     {

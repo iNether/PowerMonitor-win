@@ -181,6 +181,13 @@ public class OutageCardTests
     }
 
     [Fact]
+    public void AnUnpublishedDayShowsTheHalfHourUnderTheMouse()
+    {
+        Assert.Equal("Not published yet 14:00–14:30", OutageCard.UnpublishedText(28));
+        Assert.Equal("Not published yet 23:30–24:00", OutageCard.UnpublishedText(47));
+    }
+
+    [Fact]
     public void RangeTextCoversTheWholeStretch()
     {
         var slots = Enumerable.Repeat(Slot.On, 48).ToArray();
