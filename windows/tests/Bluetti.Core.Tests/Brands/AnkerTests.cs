@@ -292,7 +292,7 @@ public class AnkerTests
         Assert.Equal(1056, AnkerDriver.Capacities["C1000"]);
         // Swift checks batteryCapacity("F3800"), which goes through the registered drivers;
         // the lead registers Info in Drivers.All, so this checks what that lookup reads.
-        Assert.Equal(3840, AnkerDriver.Info.Capacities["F3800"]);
+        Assert.Equal(3840, Drivers.Capacity("F3800"));
         Assert.Equal(Brand.Anker, AnkerDriver.Info.Brand);
     }
 

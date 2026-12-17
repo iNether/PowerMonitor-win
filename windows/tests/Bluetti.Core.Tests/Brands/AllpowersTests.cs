@@ -152,7 +152,7 @@ public class AllpowersTests
         Assert.Null(AllpowersDriver.Detect(new Advertisement("Smart Bulb", ServiceUuids: ["FFF0"])));
         Assert.Equal(Brand.Allpowers, AllpowersDriver.Detect(new Advertisement("R600", ServiceUuids: ["FFF0"]))?.Brand);
         // The Swift test goes through batteryCapacity(); Drivers.All is filled in by the lead, so use Info.
-        Assert.Equal(299, AllpowersDriver.Info.Capacities["R600"]);
+        Assert.Equal(299, Drivers.Capacity("R600"));
     }
 
     // Driver

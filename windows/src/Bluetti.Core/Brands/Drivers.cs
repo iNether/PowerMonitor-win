@@ -133,7 +133,10 @@ public sealed record DriverInfo(Brand Brand, Func<Advertisement, DetectedStation
 public static class Drivers
 {
     /// <summary>All brands but Bluetti, in the order scans try them.</summary>
-    public static IReadOnlyList<DriverInfo> All { get; } = [];
+    public static IReadOnlyList<DriverInfo> All { get; } =
+    [
+        EcoFlowDriver.Info, AnkerDriver.Info, FossibotDriver.Info, AllpowersDriver.Info, DjiDriver.Info, JackeryDriver.Info,
+    ];
 
     public static DriverInfo? For(Brand brand) => All.FirstOrDefault(d => d.Brand == brand);
 

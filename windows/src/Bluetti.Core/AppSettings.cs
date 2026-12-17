@@ -21,6 +21,23 @@ public sealed record AppSettings
     public ulong? BluetoothAddress { get; set; }
     public string? BluetoothName { get; set; }
 
+    /// <summary>Another brand's station, as the scan recognised it; null for a Bluetti station.</summary>
+    public Brands.DetectedStation? Station { get; set; }
+
+    /// <summary>Secrets other brands ask for (EcoFlow user ID, DJI pair key, Jackery key), by kind.</summary>
+    public Dictionary<string, string> Secrets { get; set; } = [];
+
+    public string? Secret(Brands.SecretKind kind) =>
+        Secrets.TryGetValue(kind.ToString(), out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
+
+    public AppSettings WithSecret(Brands.SecretKind kind, string? value)
+    {
+        var secrets = new Dictionary<string, string>(Secrets);
+        if (string.IsNullOrWhiteSpace(value)) secrets.Remove(kind.ToString());
+        else secrets[kind.ToString()] = value.Trim();
+        return this with { Secrets = secrets };
+    }
+
     /// <summary>The station's IP address or host name for Wi-Fi (Modbus TCP).</summary>
     public string? WifiHost { get; set; }
     public int WifiPort { get; set; } = ModbusTcpClient.DefaultPort;
@@ -108,6 +125,7 @@ public sealed record AppSettings
             // A save interval Settings doesn't offer goes back to half an hour.
             if (s is not null && !SaveChoices.Contains(s.HistorySaveMinutes)) s = s with { HistorySaveMinutes = 30 };
             if (s is not null && !KeepChoices.Contains(s.HistoryKeepMinutes)) s = s with { HistoryKeepMinutes = 1440 };
+            if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             return s;
         }
         catch (JsonException)

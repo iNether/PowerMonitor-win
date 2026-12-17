@@ -251,7 +251,7 @@ public class DjiDriverTests
         Assert.Equal("AA:BB:CC:DD:EE:FF", station?.Facts["mac"]);
         // Swift asks detectStation(), the brand registry; the lead registers Info in
         // Drivers.All, so this checks the entry it will hold.
-        Assert.Equal(Brand.Dji, DjiDriver.Info.Detect(ad)?.Brand);
+        Assert.Equal(Brand.Dji, Drivers.Detect(ad)?.Brand);
 
         var names = new Dictionary<byte, string>
         {
@@ -262,7 +262,7 @@ public class DjiDriverTests
         Assert.Null(DjiDriver.Detect(new Advertisement(ManufacturerData: [0xAA, 0x08, 0xA0, 0x10]))); // e.g. a Romo
         Assert.Null(DjiDriver.Detect(new Advertisement(ManufacturerData: [0xAB, 0x08, 0x97, 0x10])));
         Assert.Equal("1000 Mini", DjiDriver.Detect(new Advertisement("Power1000Mini-1234"))?.Model);
-        Assert.Equal(2048, DjiDriver.Info.Capacities["2000"]);
+        Assert.Equal(2048, Drivers.Capacity("2000"));
     }
 
     [Fact]

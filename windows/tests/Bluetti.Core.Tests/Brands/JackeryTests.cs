@@ -74,7 +74,7 @@ public class JackeryTests
         Assert.Equal(SecretKind.JackeryKey, s.Secret);
         Assert.Equal(2042, JackeryDriver.Capacities["Explorer 2000 v2"]);
         // The Swift test goes through detectStation(); Drivers.All is filled in by the lead, so use Info.
-        Assert.Equal(Brand.Jackery, JackeryDriver.Info.Detect(ad)?.Brand);
+        Assert.Equal(Brand.Jackery, Drivers.Detect(ad)?.Brand);
     }
 
     [Fact]

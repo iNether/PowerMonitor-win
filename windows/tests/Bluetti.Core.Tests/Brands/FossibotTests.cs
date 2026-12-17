@@ -225,8 +225,8 @@ public class FossibotTests
         Assert.Equal("FOSSIBOT", FossibotDriver.Detect(new Advertisement("FOSSIBOT"))?.Model);
         // Swift asks batteryCapacity(), which goes through the brand registry; the lead
         // registers Info in Drivers.All, so this checks the table it will read.
-        Assert.Equal(3840, FossibotDriver.Info.Capacities["F3600 Pro"]);
-        Assert.Equal(2048, FossibotDriver.Info.Capacities["N052"]);
+        Assert.Equal(3840, Drivers.Capacity("F3600 Pro"));
+        Assert.Equal(2048, Drivers.Capacity("N052"));
     }
 
     // Driver
