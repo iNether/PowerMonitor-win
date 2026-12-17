@@ -23,6 +23,9 @@ sealed class MenuWindow : Window
 {
     readonly Grid _root = new();
     readonly IntPtr _hwnd;
+    // Quit closes this window, and the menu's Closed event can come after that, when the
+    // window has no AppWindow any more.
+    bool _closed;
     MenuFlyout? _menu;
 
     public MenuWindow()
@@ -48,6 +51,7 @@ sealed class MenuWindow : Window
             e.Cancel = true;
             HideWindow();
         };
+        Closed += (_, _) => _closed = true;
         // Clicking anywhere else takes focus away: close the menu, as Windows' own do.
         Activated += (_, e) =>
         {
@@ -113,7 +117,8 @@ sealed class MenuWindow : Window
     void HideWindow()
     {
         _menu = null;
-        if (AppWindow.IsVisible) AppWindow.Hide();
+        if (_closed || AppWindow is not { } window) return;
+        if (window.IsVisible) window.Hide();
     }
 
     static MenuFlyoutItemBase Item(MenuEntry entry)
