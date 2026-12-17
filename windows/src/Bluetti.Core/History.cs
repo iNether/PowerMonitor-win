@@ -202,18 +202,18 @@ public static class HistoryMath
 }
 
 /// <summary>
-/// The history chart's scales. One grid, from the battery's percent on the left (0, 25,
-/// 50, 75, 100); the watts on the right use a square-root scale, so 50 W still shows
-/// beside 3000 W, and their labels sit on the same lines: a quarter of the height is a
-/// sixteenth of the top, a half a quarter, three quarters nine sixteenths. The top is
-/// picked so those come out round.
+/// The history chart's scales. The watts, on the left, use a square-root scale, so 50 W
+/// still shows beside 3000 W. The gridlines are at a quarter, half, three quarters and
+/// all of the height: a sixteenth of the top, a quarter, nine sixteenths and the top,
+/// which is picked so those come out round. The battery line has no axis of its own:
+/// 100 % is the top, as in the Mac app.
 /// </summary>
 public static class ChartScale
 {
     /// <summary>The spans the chart offers, in seconds: 15 minutes, an hour, a day.</summary>
     public static readonly double[] Ranges = [15 * 60, 3600, 24 * 3600];
 
-    /// <summary>The percent gridlines, as fractions of the height.</summary>
+    /// <summary>The gridlines, as fractions of the height.</summary>
     public static readonly double[] Lines = [0.25, 0.5, 0.75, 1];
 
     static readonly double[] Units = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
@@ -232,6 +232,11 @@ public static class ChartScale
 
     /// <summary>The watts at a height on the axis (a gridline).</summary>
     public static double WattsAt(double height, double top) => top * height * height;
+
+    /// <summary>An axis label: "450 W", or in kW from 1000 W up, "2.25 kW".</summary>
+    public static string Label(double watts) =>
+        watts >= 1000 ? (watts / 1000).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " kW"
+        : Math.Round(watts).ToString(System.Globalization.CultureInfo.InvariantCulture) + " W";
 
     /// <summary>
     /// Time marks on round local times, every 5 minutes, 15 minutes or 6 hours, kept away

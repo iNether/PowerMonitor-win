@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The history chart in the window, after the Mac app's HistoryChartView: power in
-// (green), power out (orange) and the battery (blue) for the last 15 minutes, hour or
-// day, with the values under the mouse. Unlike the Mac app it has two axes on one grid:
-// the battery's percent on the left, and on the right the watts on a square-root scale,
-// so a 50 W load still shows beside a 3000 W charge. The grid is one set of faint lines,
-// and only the data has colour.
+// (green), power out (orange) and the battery (blue, 100 % at the top) for the last 15
+// minutes, hour or day, with the values under the mouse. Unlike the Mac app the watts
+// use a square-root scale, so a 50 W load still shows beside a 3000 W charge. The grid
+// is one set of faint lines, and only the data has colour.
 
 using Bluetti.Core;
 using Microsoft.UI;
@@ -21,7 +20,7 @@ namespace PowerMonitor;
 
 sealed class HistoryChart
 {
-    const double ChartHeight = 130, LeftAxis = 34, RightAxis = 44, TimeAxis = 16, LabelSize = 10;
+    const double ChartHeight = 130, LeftAxis = 46, RightAxis = 8, TimeAxis = 16, LabelSize = 10;
     static readonly Color Blue = Color.FromArgb(255, 0x0A, 0x84, 0xFF);
     static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
 
@@ -115,13 +114,12 @@ sealed class HistoryChart
         var labels = Brush("TextFillColorSecondaryBrush");
         _top = ChartScale.WattTop(_points.Count == 0 ? 0 : _points.Max(p => Math.Max(p.Input, p.Output)));
 
-        // One set of faint lines, from the percent axis; the watts sit on the same lines.
+        // One set of faint lines, labelled in watts on the left.
         Rule(0, grid, solid: true);
         foreach (var h in ChartScale.Lines)
         {
             Rule(h, grid, solid: false);
-            Label($"{h * 100:0}%", 0, Y(h), LeftAxis - 6, TextAlignment.Right, labels);
-            Label(Format.Power(ChartScale.WattsAt(h, _top)), LeftAxis + PlotWidth + 6, Y(h), RightAxis - 6, TextAlignment.Left, labels);
+            Label(ChartScale.Label(ChartScale.WattsAt(h, _top)), 0, Y(h), LeftAxis - 6, TextAlignment.Right, labels);
         }
         var offset = TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.FromUnixTimeSeconds((long)_to)).TotalSeconds;
         foreach (var t in ChartScale.TimeTicks(_from, _to, offset))
