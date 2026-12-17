@@ -35,8 +35,10 @@ public sealed record Reading
     /// <summary>Usable capacity in Wh.</summary>
     public double? CapacityWhNow =>
         PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
-        : CapacityWh.TryGetValue(Model, out var cap) ? cap : null;
+        : CapacityWh.TryGetValue(Model, out var cap) ? cap : Brands.Drivers.Capacity(Model);
 
+    /// <summary>Bluetti unless another brand's driver made the reading.</summary>
+    public Brands.Brand Brand { get; init; } = Brands.Brand.Bluetti;
     public required string Model { get; init; }
     public DateTimeOffset Updated { get; init; } = DateTimeOffset.Now;
     public double? Soc { get; init; }
@@ -59,6 +61,8 @@ public sealed record Reading
     /// <summary>AC output mode (Bluetooth) or inverter status (Modbus TCP).</summary>
     public string? AcMode { get; init; }
     public IReadOnlySet<Output> CanSwitch { get; init; } = new HashSet<Output>();
+    /// <summary>The station's own time to full or empty, where it reports one (some other brands); it wins over the estimate.</summary>
+    public Eta? ReportedEta { get; init; }
 
     public double TotalIn => (AcIn ?? 0) + (DcIn ?? 0);
     public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);
@@ -100,7 +104,7 @@ public sealed record Reading
     public bool? IsOn(Output output) => output == Output.Ac ? AcOn : DcOn;
 
     /// <summary>Rough time to full or empty from this reading alone. Ignores inverter losses and charge tapering.</summary>
-    public Eta? Eta => EtaFor(TotalIn - TotalOut);
+    public Eta? Eta => ReportedEta ?? EtaFor(TotalIn - TotalOut);
 
     /// <summary>
     /// Time to full or empty at <paramref name="netWatts"/> (input minus output), from this
