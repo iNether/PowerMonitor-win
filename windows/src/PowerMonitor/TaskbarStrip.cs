@@ -96,7 +96,7 @@ sealed class TaskbarStrip : IDisposable
 
     /// <summary>
     /// The battery icon left of the text, like the weather's icon (null for none): an
-    /// upright battery filled to the charge, with a plug at its top-right corner while
+    /// upright battery filled to the charge, with a bolt at its top-right corner while
     /// charging, in the critical colour when <paramref name="low"/>.
     /// Takes effect with the next <see cref="Update"/>.
     /// </summary>
@@ -227,11 +227,11 @@ sealed class TaskbarStrip : IDisposable
     /// <summary>
     /// The battery in the icon box, in DIPs scaled to pixels: a 10 × 17 body with a
     /// 1.25 outline and rounded corners like Fluent icons, a cap on top, and the charge
-    /// filling it from the bottom. While charging, a plug sits on the top-right corner
-    /// with a gap cut round it, the way Windows draws badges on icons.
-    /// Returns the battery and the plug (null when not charging), for the caller to dispose.
+    /// filling it from the bottom. While charging, a gap is cut at the top-right corner for
+    /// a bolt, the way Windows draws badges on icons, the same bolt as on the tray icon.
+    /// Returns the battery, for the caller to dispose, and where the bolt goes (null when not charging).
     /// </summary>
-    (ID2D1Geometry Battery, ID2D1Geometry? Plug) BatteryArt(ID2D1Factory d2d, TrayIconState s, float x, float height, double scale)
+    (ID2D1Geometry Battery, Vector2? Badge) BatteryArt(ID2D1Factory d2d, TrayIconState s, float x, float height, double scale)
     {
         float k = (float)scale;
         RoundedRectangle Box(float l, float t, float w, float h, float radius) =>
@@ -266,26 +266,31 @@ sealed class TaskbarStrip : IDisposable
             ID2D1Geometry battery = d2d.CreateGeometryGroup(FillMode.Winding, parts.ToArray(), (uint)parts.Count);
             if (!s.Charging) return (battery, null);
 
-            // The plug: two prongs, its head and a short cord, centred on the corner.
+            // The bolt's place, centred on the corner.
             float cx = left + W + 1.5f, py = top - 1.5f;
-            var plug = new[]
-            {
-                d2d.CreateRoundedRectangleGeometry(Box(cx - 2.25f, py, Stroke, 2.75f, 0.5f)),
-                d2d.CreateRoundedRectangleGeometry(Box(cx + 1f, py, Stroke, 2.75f, 0.5f)),
-                d2d.CreateRoundedRectangleGeometry(Box(cx - 3, py + 2.5f, 6, 3.75f, 1.25f)),
-                d2d.CreateRoundedRectangleGeometry(Box(cx - Stroke / 2, py + 6, Stroke, 2.5f, 0.5f)),
-            };
-            ID2D1Geometry plugArt = d2d.CreateGeometryGroup(FillMode.Winding, plug, (uint)plug.Length);
-            foreach (var g in plug) g.Dispose();
             using var gap = d2d.CreateRoundedRectangleGeometry(Box(cx - 4.5f, py - 1.5f, 9, 11.5f, 3f));
             var cut = Combine(battery, gap, CombineMode.Exclude);
             battery.Dispose();
-            return (cut, plugArt);
+            return (cut, new Vector2(x + cx * k, (py + 4.25f) * k));
         }
         finally
         {
             foreach (var g in parts) g.Dispose();
         }
+    }
+
+    // The charging bolt is Windows' own LightningBolt glyph, as on the tray icon.
+    const string BoltGlyph = "\uE945";
+    const float BadgeSize = 11f;
+    string? _iconFamily;
+
+    /// <summary>Segoe Fluent Icons (Windows 11), or Segoe MDL2 Assets where it's missing.</summary>
+    string IconFamily()
+    {
+        if (_iconFamily is not null) return _iconFamily;
+        using var fonts = DWriteFactory.GetSystemFontCollection(false);
+        _iconFamily = fonts.FindFamilyName("Segoe Fluent Icons", out _) ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+        return _iconFamily;
     }
 
     int Measure(double scale)
@@ -355,15 +360,23 @@ sealed class TaskbarStrip : IDisposable
             target.Clear(new Color4(0, 0, 0, 1 / 255f));
             if (_battery is { } battery)
             {
-                var (art, plug) = BatteryArt(_d2d, battery, pad, height, scale);
+                var (art, badge) = BatteryArt(_d2d, battery, pad, height, scale);
                 using var artOwner = art;
-                using var plugOwner = plug;
                 // The Fluent critical colour when the battery is low and not charging.
                 using var low = _batteryLow
                     ? target.CreateSolidColorBrush(_light ? new Color4(0xC4 / 255f, 0x2B / 255f, 0x1C / 255f, 1) : new Color4(0xFF / 255f, 0x99 / 255f, 0xA4 / 255f, 1))
                     : null;
                 target.FillGeometry(art, low ?? brush);
-                if (plug is not null) target.FillGeometry(plug, brush);
+                if (badge is { } at)
+                {
+                    using var format = DWriteFactory.CreateTextFormat(IconFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
+                        FontStretch.Normal, BadgeSize * (float)scale, "en-us");
+                    format.TextAlignment = TextAlignment.Center;
+                    format.ParagraphAlignment = ParagraphAlignment.Center;
+                    float box = 2 * BadgeSize * (float)scale;
+                    using var bolt = DWriteFactory.CreateTextLayout(BoltGlyph, format, box, box);
+                    target.DrawTextLayout(at - new Vector2(box / 2, box / 2), bolt, brush, DrawTextOptions.None);
+                }
             }
             target.DrawTextLayout(new Vector2(pad + iconWidth, 0), layout, brush, DrawTextOptions.None);
             if (target.EndDraw().Failure) return;

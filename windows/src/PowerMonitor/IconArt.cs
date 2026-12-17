@@ -72,23 +72,28 @@ static class IconArt
 
             if (state.Charging)
             {
-                // A bolt across the middle, edged in the taskbar's colour so it reads over the fill.
+                // Windows' LightningBolt glyph across the middle, the same bolt as on the taskbar,
+                // edged in the taskbar's colour so it reads over the fill.
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                float cx = bodyW / 2f, cy = size / 2f, h = bodyH + 2f * pen, w = h * 0.55f;
-                PointF[] bolt =
-                [
-                    new(cx + w * 0.15f, cy - h / 2), new(cx - w * 0.45f, cy + h * 0.06f), new(cx - w * 0.02f, cy + h * 0.06f),
-                    new(cx - w * 0.15f, cy + h / 2), new(cx + w * 0.45f, cy - h * 0.06f), new(cx + w * 0.02f, cy - h * 0.06f),
-                ];
                 var edge = light ? Color.FromArgb(alpha, 255, 255, 255) : Color.FromArgb(alpha, 32, 32, 32);
-                using var edgePen = new Pen(edge, pen) { LineJoin = LineJoin.Round };
+                using var family = new FontFamily(IconFamilyName());
+                using var path = new GraphicsPath();
+                using var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoClip };
+                path.AddString("\uE945", family, (int)FontStyle.Regular, (bodyH + 2f * pen) * 1.05f, new RectangleF(0, 0, bodyW, size), centre);
+                using var edgePen = new Pen(edge, 2f * pen) { LineJoin = LineJoin.Round };
                 using var boltBrush = new SolidBrush(ink);
-                g.DrawPolygon(edgePen, bolt);
-                g.FillPolygon(boltBrush, bolt);
+                g.DrawPath(edgePen, path);
+                g.FillPath(boltBrush, path);
             }
         }
         return bmp.GetHicon();
     }
+
+    static string? _iconFamily;
+
+    /// <summary>Segoe Fluent Icons (Windows 11), or Segoe MDL2 Assets where it's missing.</summary>
+    static string IconFamilyName() => _iconFamily ??=
+        FontFamily.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
 
     /// <summary>Windows 11's success, caution and critical colours, in the taskbar's light or dark tone.</summary>
     static Color LevelColor(ChargeLevel level, bool light) => level switch
