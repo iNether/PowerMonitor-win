@@ -17,7 +17,7 @@ namespace PowerMonitor;
 
 sealed class FlyoutWindow : Window
 {
-    const int WidthDip = 340, HeightDip = 580, Margin = 12;
+    const int WidthDip = 340, HeightDip = 400, ChartDip = 180, Margin = 12;
 
     readonly MonitorHost _host;
     // Windows' own type ramp (Body, BodyStrong, Caption, Subtitle) and theme brushes,
@@ -272,7 +272,7 @@ sealed class FlyoutWindow : Window
         var area = DisplayArea.GetFromPoint(new PointInt32(anchor.X, anchor.Y), DisplayAreaFallback.Nearest).WorkArea;
         var scale = Native.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
-        int w = (int)(WidthDip * scale), h = (int)(HeightDip * scale), m = (int)(Margin * scale);
+        int w = (int)(WidthDip * scale), h = (int)((HeightDip + (_host.Settings.ShowChart ? ChartDip : 0)) * scale), m = (int)(Margin * scale);
         // Next to the icon, inside the work area (which leaves out the taskbar,
         // wherever it is). Detached, where it was put, if that's still on a screen.
         var x = Math.Clamp(anchor.X - w / 2, area.X + m, area.X + area.Width - w - m);
@@ -339,7 +339,8 @@ sealed class FlyoutWindow : Window
             SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
-        _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
+        _chart.View.Visibility = _host.Settings.ShowChart ? Visibility.Visible : Visibility.Collapsed;
+        if (_host.Settings.ShowChart) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
         UpdateStatus();
     }
 
