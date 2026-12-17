@@ -100,6 +100,39 @@ static class IconArt
         return bmp.GetHicon();
     }
 
+    /// <summary>
+    /// Outage-only mode's tray icon: a lightning bolt, crossed out while counting to the
+    /// next outage, plain while counting to power back, in <paramref name="colour"/> or,
+    /// when that's null, the taskbar's ink. Returns an HICON the caller owns.
+    /// </summary>
+    public static IntPtr DrawBolt(int size, bool light, bool crossed, (byte R, byte G, byte B)? colour)
+    {
+        using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var ink = colour is { } c ? Color.FromArgb(c.R, c.G, c.B) : light ? Color.Black : Color.White;
+            float h = size * 0.94f, w = h * 0.6f, l = (size - w) / 2, t = (size - h) / 2;
+            PointF At(float x, float y) => new(l + x * w, t + y * h);
+            using (var fill = new SolidBrush(ink))
+                g.FillPolygon(fill, [At(0.62f, 0), At(0.08f, 0.58f), At(0.45f, 0.58f), At(0.36f, 1), At(0.92f, 0.40f), At(0.55f, 0.40f)]);
+            if (crossed)
+            {
+                // A gap cleared round the slash, then the slash, as Windows crosses out icons.
+                PointF a = new(size * 0.1f, size * 0.1f), b = new(size * 0.9f, size * 0.9f);
+                var stroke = Math.Max(1.5f, size / 12f);
+                g.CompositingMode = CompositingMode.SourceCopy;
+                using (var gap = new Pen(Color.Transparent, stroke * 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawLine(gap, a, b);
+                g.CompositingMode = CompositingMode.SourceOver;
+                using var slash = new Pen(ink, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLine(slash, a, b);
+            }
+        }
+        return bmp.GetHicon();
+    }
+
     /// <summary>Windows 11's success, caution and critical colours, in the taskbar's light or dark tone.</summary>
     static Color LevelColor(ChargeLevel level, bool light) => level switch
     {

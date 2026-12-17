@@ -64,6 +64,15 @@ sealed class MonitorHost : IAsyncDisposable
 
     public void Start()
     {
+        // Outage-only mode: no Bluetooth, no Wi-Fi; the schedule alone.
+        if (_settings.OutageOnly)
+        {
+            ConnectingSince = null;
+            SourceText = "";
+            ConnectionLog.Write("The station is off in Settings: showing planned outages only.");
+            Post();
+            return;
+        }
         ConnectingSince = DateTimeOffset.Now;
         ConnectionLog.Write($"Starting over {_settings.Connection}.");
         IStationSource source;
@@ -230,6 +239,9 @@ sealed class MonitorHost : IAsyncDisposable
     {
         if (!Outages.On) return null;
         var now = DateTimeOffset.Now;
+        if (_settings.OutageOnly)
+            return new OutageInput(Outages.Queue, Outages.Days, Outages.Periods, Outages.Error, Outages.Emergency, null, null, now,
+                StationOff: true);
         var fresh = Fresh;
         return new OutageInput(Outages.Queue, Outages.Days, Outages.Periods, Outages.Error, Outages.Emergency, fresh,
             fresh is null ? null : _grid.OffSince, now,

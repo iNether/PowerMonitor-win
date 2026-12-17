@@ -91,8 +91,14 @@ sealed partial class App : Application, IXamlMetadataProvider
     void UpdateTray()
     {
         if (_tray is null || _host is null) return;
-        var state = TrayText.Icon(_host.Latest, _host.Connected);
         var outage = _host.OutageNow();
+        if (outage is { StationOff: true })
+        {
+            UpdateOutageOnly(outage);
+            return;
+        }
+        _strip?.SetBolt(null);
+        var state = TrayText.Icon(_host.Latest, _host.Connected);
         // During a planned outage, and in the hour before one, the battery takes the forecast's colour.
         var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar(), verdict);
@@ -122,6 +128,30 @@ sealed partial class App : Application, IXamlMetadataProvider
             IconArt.LightTaskbar());
     }
 
+    /// <summary>
+    /// Outage-only mode: the timer alone on the taskbar, with a bolt in place of the
+    /// battery: crossed out while counting to the next outage, plain while counting to
+    /// power back, each in its colour from Settings. With the icon hidden, the timer takes
+    /// that colour; with colouring off, everything stays in the primary text colour.
+    /// </summary>
+    void UpdateOutageOnly(OutageInput outage)
+    {
+        if (_tray is null || _host is null) return;
+        var s = _host.Settings;
+        var light = IconArt.LightTaskbar();
+        var timer = Outages.Timer(outage.Periods, outage.Now);
+        var colour = !s.OutageColours || timer is null ? null
+            : OutageColour.Parse(timer.GridOff ? s.OutageBackColour : s.OutageSoonColour);
+        var crossed = timer is { GridOff: false };
+        _tray.Update(IconArt.DrawBolt(_tray.IconSize, light, crossed, colour),
+            "Power Monitor\n" + OutageText.OnlyTooltip(outage, timer));
+        _strip?.SetBattery(null, false);
+        _strip?.SetBolt(s.OutageIcon && timer is not null ? new StripBolt(crossed, colour) : null);
+        var text = OutageText.OnlyStrip(outage, timer);
+        _strip?.Update(s.TaskbarText, text, "",
+            !s.OutageIcon && colour is { } c ? new StripPart(text, StripTone.Custom, c) : null, null, light);
+    }
+
     /// <summary>Red past the planned end, green when the grid is back early, plain otherwise.</summary>
     internal static StripTone OutageTone(OutageCountdown c) =>
         c.Overdue ? StripTone.Critical : c.Early ? StripTone.Success : StripTone.Normal;
@@ -134,6 +164,19 @@ sealed partial class App : Application, IXamlMetadataProvider
         var settings = host.Settings;
         var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
         _menu ??= new MenuWindow();
+        // Outage-only mode reads no station: nothing to refresh but the schedule, nothing to connect.
+        if (settings.OutageOnly)
+        {
+            _menu.Show(at,
+            [
+                new("Open", () => _flyout.Show(at), "\uE8A7"),
+                new("Settings...", ShowSettings, "\uE713"),
+                new("Refresh now", host.Refresh, "\uE72C"),
+                MenuEntry.Separator,
+                new("Quit Power Monitor", () => _ = QuitAsync(), "\uE7E8"),
+            ]);
+            return;
+        }
         _menu.Show(at,
         [
             new("Open", () => _flyout.Show(at), "\uE8A7"),

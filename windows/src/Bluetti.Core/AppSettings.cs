@@ -68,6 +68,23 @@ public sealed record AppSettings
     public bool KeepOutageAddress { get; set; }
     /// <summary>That address, step by step as the operator's service named it; only while <see cref="KeepOutageAddress"/> is on.</summary>
     public SavedAddress? OutageAddress { get; set; }
+    /// <summary>
+    /// Read the power station. Off, with planned outages on, the app shows only the
+    /// outage timer (outage-only mode): no station is looked for or connected to.
+    /// </summary>
+    public bool StationOn { get; set; } = true;
+    /// <summary>Outage-only mode: a lightning bolt in place of the battery on the taskbar.</summary>
+    public bool OutageIcon { get; set; } = true;
+    /// <summary>Outage-only mode: the bolt (or, with no bolt, the timer) in the two colours below; off, the taskbar's text colour.</summary>
+    public bool OutageColours { get; set; } = true;
+    /// <summary>Outage-only mode: the crossed-out bolt, while the timer counts down to the next outage.</summary>
+    public string OutageSoonColour { get; set; } = OutageColour.SoonDefault;
+    /// <summary>Outage-only mode: the plain bolt, while the timer counts down to the power coming back.</summary>
+    public string OutageBackColour { get; set; } = OutageColour.BackDefault;
+    /// <summary>Outage-only mode is on: planned outages on and the station off.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OutageOnly => OutagesOn && !StationOn;
+
     /// <summary>How the window draws the outage schedule: a 24-hour ring or strips for today and tomorrow.</summary>
     public ScheduleStyle ScheduleStyle { get; set; } = ScheduleStyle.Ring;
     /// <summary>The outage card shows only today's bar, so the window stays small.</summary>
@@ -110,6 +127,9 @@ public sealed record AppSettings
             if (s is not null && !s.KeepOutageAddress && s.OutageAddress is not null) s = s with { OutageAddress = null };
             if (s is not null && OutageSources.Region(s.OutageRegion) is null) s = s with { OutageRegion = OutageSources.DefaultRegion };
             if (s is not null && string.IsNullOrWhiteSpace(s.OutageQueue)) s = s with { OutageQueue = "1.1" };
+            // A colour that can't be read goes back to its default.
+            if (s is not null && OutageColour.Parse(s.OutageSoonColour) is null) s = s with { OutageSoonColour = OutageColour.SoonDefault };
+            if (s is not null && OutageColour.Parse(s.OutageBackColour) is null) s = s with { OutageBackColour = OutageColour.BackDefault };
             return s;
         }
         catch (JsonException)

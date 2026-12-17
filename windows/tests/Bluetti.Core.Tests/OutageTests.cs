@@ -247,4 +247,71 @@ public class OutageTests
         Assert.Equal(Outages.Queues, OutageSchedule.QueuesIn([]));
         Assert.Equal(["1.1"], OutageSchedule.QueuesIn(merged));
     }
+
+    [Fact]
+    public void OutageOnlyFollowsTheScheduleAlone()
+    {
+        var days = new List<DaySchedule> { new(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Slots(Q62) }) };
+        var periods = Outages.OffPeriods(days, "6.2");
+        OutageInput Input(DateTimeOffset now) => new("6.2", days, periods, null, null, null, null, now, StationOff: true);
+
+        // Before the outage: the time to its start, crossed-out bolt.
+        var before = Outages.Timer(periods, At(9))!;
+        Assert.False(before.GridOff);
+        Assert.Equal(At(10, 30), before.Target);
+        Assert.Equal("1:30", before.Text);
+        Assert.Equal("Next outage 10:30–14:00", OutageText.Info(Input(At(9))).Text);
+        Assert.Null(OutageText.Info(Input(At(9))).Detail); // nothing about a station
+        Assert.Equal("Next outage 10:30–14:00, in 1:30", OutageText.OnlyTooltip(Input(At(9)), before));
+
+        // During it: the time to its planned end, plain bolt, never green or red.
+        var during = Outages.Timer(periods, At(12))!;
+        Assert.True(during.GridOff);
+        Assert.Equal(At(13, 30), during.Target);
+        Assert.Equal("1:30", OutageText.OnlyStrip(Input(At(12)), during));
+        var info = OutageText.Info(Input(At(12)));
+        Assert.Equal("Grid off until 13:30–14:00", info.Text);
+        Assert.Equal("1:30", info.Countdown!.Text);
+        Assert.False(info.Countdown.Early);
+        Assert.False(info.Countdown.Overdue);
+        Assert.Equal("Grid off until 13:30, 1:30 left", OutageText.OnlyTooltip(Input(At(12)), during));
+
+        // Seconds round up, as the countdown does.
+        Assert.Equal("0:01", Outages.Timer(periods, At(10, 29).AddSeconds(30))!.Text);
+
+        // Nothing scheduled, or no schedule yet.
+        Assert.Null(Outages.Timer([], At(12)));
+        Assert.Equal("No outages", OutageText.OnlyStrip(Input(At(12)), null));
+        var empty = new OutageInput("6.2", [], [], null, null, null, null, At(12), StationOff: true);
+        Assert.Equal("No schedule", OutageText.OnlyStrip(empty, null));
+        Assert.Equal("Loading the outage schedule", OutageText.OnlyTooltip(empty, null));
+    }
+
+    [Fact]
+    public void OutageOnlySettings()
+    {
+        var d = new AppSettings();
+        Assert.True(d.StationOn);
+        Assert.False(d.OutageOnly);
+        Assert.True(d.OutageIcon);
+        Assert.True(d.OutageColours);
+        Assert.Equal("#CB1309", d.OutageSoonColour);
+        Assert.Equal("#FF9624", d.OutageBackColour);
+        Assert.True((d with { OutagesOn = true, StationOn = false }).OutageOnly);
+        Assert.False((d with { OutagesOn = false, StationOn = false }).OutageOnly);
+
+        // Missing fields keep their defaults; a colour that can't be read goes back to its own.
+        var old = AppSettings.FromJson("{}")!;
+        Assert.True(old.StationOn && old.OutageIcon && old.OutageColours);
+        var bad = AppSettings.FromJson(new AppSettings { OutageSoonColour = "red", OutageBackColour = "#00ff00" }.ToJson())!;
+        Assert.Equal("#CB1309", bad.OutageSoonColour);
+        Assert.Equal("#00ff00", bad.OutageBackColour);
+        Assert.DoesNotContain("OutageOnly", d.ToJson());
+
+        Assert.Equal(((byte)0xCB, (byte)0x13, (byte)0x09), OutageColour.Parse("#CB1309"));
+        Assert.Equal(((byte)0xFF, (byte)0x96, (byte)0x24), OutageColour.Parse(" ff9624 "));
+        Assert.Null(OutageColour.Parse("#FFF"));
+        Assert.Null(OutageColour.Parse(null));
+        Assert.Equal("#0A0B0C", OutageColour.Text(10, 11, 12));
+    }
 }

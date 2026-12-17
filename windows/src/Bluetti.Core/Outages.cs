@@ -92,8 +92,34 @@ public sealed record OutageCountdown(OffPeriod Period, DateTimeOffset Target, Ti
     }
 }
 
+/// <summary>
+/// Outage-only mode's timer, from the schedule alone (no station says whether the grid
+/// is really off): to the planned end of the outage that is on, or to the start of the
+/// next one.
+/// </summary>
+/// <param name="GridOff">An outage is on: the timer counts down to the power coming back.</param>
+public sealed record OutageTimer(OffPeriod Period, bool GridOff, DateTimeOffset Target, TimeSpan Left)
+{
+    /// <summary>Whole minutes, rounded up, with no sign: "1:20".</summary>
+    public string Text => Format.Clock(Math.Max(0, (int)Math.Ceiling(Left.TotalMinutes)));
+}
+
 public static class Outages
 {
+    /// <summary>
+    /// Outage-only mode's timer: during an outage on the schedule, the time to its planned
+    /// end; otherwise the time to the start of the next one; null when none is scheduled.
+    /// </summary>
+    public static OutageTimer? Timer(IEnumerable<OffPeriod> periods, DateTimeOffset now)
+    {
+        var list = periods as IReadOnlyCollection<OffPeriod> ?? periods.ToList();
+        if (list.Where(p => p.Start <= now && now < p.PlannedEnd).MaxBy(p => p.Start) is { } on)
+            return new OutageTimer(on, true, on.PlannedEnd, on.PlannedEnd - now);
+        // As for the forecast, a stretch of "maybe" slots alone isn't counted as an outage ahead.
+        var next = list.Where(p => p.End > p.Start && p.Start > now).MinBy(p => p.Start);
+        return next is null ? null : new OutageTimer(next, false, next.Start, next.Start - now);
+    }
+
     /// <summary>Sub-queues in the order the operators list them.</summary>
     public static readonly IReadOnlyList<string> Queues =
         Enumerable.Range(1, 6).SelectMany(q => new[] { $"{q}.1", $"{q}.2" }).ToArray();

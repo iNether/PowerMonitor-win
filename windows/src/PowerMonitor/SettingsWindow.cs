@@ -72,6 +72,16 @@ sealed class SettingsWindow : Window
     readonly HyperlinkButton _outageCredit = new() { Padding = new Thickness(0) };
     readonly StackPanel _outagePanel = new() { Spacing = 8 };
     readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
+    // Outage-only mode: the station side switched off, and the bolt that stands in for the battery.
+    readonly ToggleSwitch _stationOn = new();
+    readonly StackPanel _stationPanel = new() { Spacing = 16 };
+    readonly List<UIElement> _stationOnly = [];
+    readonly ToggleSwitch _boltIcon = new();
+    readonly ToggleSwitch _boltColours = new();
+    readonly StackPanel _onlyPanel = new() { Spacing = 16 };
+    readonly StackPanel _colourRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    string _soonColour = OutageColour.SoonDefault, _backColour = OutageColour.BackDefault;
+    Border? _soonSwatch, _backSwatch;
 
     AppSettings _draft;
     CancellationTokenSource? _scanCts;
@@ -109,6 +119,21 @@ sealed class SettingsWindow : Window
         Tip(_strip, "Battery, time left and power, e.g. 62%   3:20, beside the weather. " +
             "With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way.");
 
+        Describe(_stationOn, "Power station", null,
+            "Off: no Bluetooth or Wi-Fi. The taskbar and the window show only the planned outage timer.");
+        _stationOn.Toggled += (_, _) => ShowStationSide();
+        Describe(_boltIcon, "Bolt icon on the taskbar", null,
+            "In place of the battery: crossed out while counting to the next outage, plain while counting to power back.");
+        Describe(_boltColours, "Colour the bolt", null,
+            "With the icon hidden, the timer takes the colour instead. Off: everything in the taskbar's text colour.");
+        _boltIcon.Toggled += (_, _) => ShowStationSide();
+        _boltColours.Toggled += (_, _) => ShowStationSide();
+        _colourRow.Children.Add(ColourButton("Next outage", true));
+        _colourRow.Children.Add(ColourButton("Power back", false));
+        _onlyPanel.Children.Add(_boltIcon);
+        _onlyPanel.Children.Add(_boltColours);
+        _onlyPanel.Children.Add(_colourRow);
+
         _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi.";
         Tip(_limits, "Yellow or red outside these limits, on the taskbar and in the window.");
         Tip(_gridDefaults, "For 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160).");
@@ -121,6 +146,7 @@ sealed class SettingsWindow : Window
         {
             _outagePanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
             if (_outagesOn.IsOn) ShowRegion(); // now it may load the region's queues
+            ShowStationSide();
         };
         _findAddress.Click += (_, _) => _ = FindAddressAsync();
         Describe(_keepAddress, "Keep my address to update the queue", null,
@@ -215,10 +241,18 @@ sealed class SettingsWindow : Window
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
-        root.Children.Add(Group("Station", Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel));
-        root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote)));
+        _stationPanel.Children.Add(Pair(_name, _nameNote));
+        _stationPanel.Children.Add(_connection);
+        _stationPanel.Children.Add(_bluetoothPanel);
+        _stationPanel.Children.Add(_wifiPanel);
+        root.Children.Add(Group("Station", _stationOn, _stationPanel));
+        var readings = Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote));
+        root.Children.Add(readings);
         root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
-        root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults));
+        var grid = Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
+        root.Children.Add(grid);
+        _stationOnly.AddRange([_stationPanel, readings, grid, _batteryOnStrip]);
+        _outagePanel.Children.Add(_onlyPanel);
         root.Children.Add(Group("Planned outages", _outagesOn, _outagePanel));
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
@@ -267,12 +301,19 @@ sealed class SettingsWindow : Window
         _batteryOnStrip.IsOn = _draft.TaskbarBatteryIcon;
         ShowRange(_draft.GridRange);
         _outagesOn.IsOn = _draft.OutagesOn;
+        _stationOn.IsOn = _draft.StationOn;
+        _boltIcon.IsOn = _draft.OutageIcon;
+        _boltColours.IsOn = _draft.OutageColours;
+        _soonColour = _draft.OutageSoonColour;
+        _backColour = _draft.OutageBackColour;
+        Paint();
         _keepAddress.IsOn = _draft.KeepOutageAddress;
         _address = _draft.OutageAddress;
         _outagePanel.Visibility = _draft.OutagesOn ? Visibility.Visible : Visibility.Collapsed;
         var region = OutageSources.Regions.ToList().FindIndex(r => r.Id == _draft.OutageRegion);
         _region.SelectedIndex = region >= 0 ? region : OutageSources.Regions.ToList().FindIndex(r => r.Id == OutageSources.DefaultRegion);
         ShowRegion();
+        ShowStationSide();
 
         var serial = _host.Station?.Serial;
         // One name for the station over Bluetooth and Wi-Fi, kept by its serial number.
@@ -570,10 +611,20 @@ sealed class SettingsWindow : Window
             _error.Text = wrong;
             return;
         }
+        if (!_stationOn.IsOn && !_outagesOn.IsOn)
+        {
+            _error.Text = "Turn on the power station or planned outages.";
+            return;
+        }
         var queue = PickedQueue;
         var now = _host.Settings;
         var s = _draft with
         {
+            StationOn = _stationOn.IsOn,
+            OutageIcon = _boltIcon.IsOn,
+            OutageColours = _boltColours.IsOn,
+            OutageSoonColour = _soonColour,
+            OutageBackColour = _backColour,
             OutagesOn = _outagesOn.IsOn,
             OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
             OutageQueue = queue,
@@ -604,6 +655,85 @@ sealed class SettingsWindow : Window
         _error.Text = "";
         Close();
         await _host.ApplyAsync(s);
+    }
+
+    /// <summary>
+    /// Shows the station's settings only while the station is on, and the bolt's settings
+    /// only in outage-only mode (station off, planned outages on).
+    /// </summary>
+    void ShowStationSide()
+    {
+        var station = _stationOn.IsOn;
+        foreach (var e in _stationOnly) e.Visibility = station ? Visibility.Visible : Visibility.Collapsed;
+        _strip.Header = station ? "Battery text on the taskbar" : "Outage timer on the taskbar";
+        _onlyPanel.Visibility = !station && _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _colourRow.Visibility = _boltColours.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _boltColours.Header = new TextBlock
+        {
+            Text = _boltIcon.IsOn ? "Colour the bolt" : "Colour the timer",
+            TextWrapping = TextWrapping.Wrap,
+        };
+    }
+
+    /// <summary>
+    /// A button showing one of the bolt's colours that opens a colour picker, with a
+    /// button there to go back to the default. <paramref name="soon"/>: the crossed-out
+    /// bolt's colour, before an outage; else the plain bolt's, during one.
+    /// </summary>
+    Button ColourButton(string label, bool soon)
+    {
+        var swatch = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
+        _theme.Set(swatch, Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
+        if (soon) _soonSwatch = swatch;
+        else _backSwatch = swatch;
+        var button = new Button
+        {
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children = { swatch, new TextBlock { Text = label } },
+            },
+        };
+        Tip(button, soon ? "The crossed-out bolt, while counting to the next outage." : "The plain bolt, while counting to power back.");
+        var picker = new ColorPicker
+        {
+            IsAlphaEnabled = false,
+            IsMoreButtonVisible = false,
+            IsColorChannelTextInputVisible = false,
+            IsHexInputVisible = true,
+        };
+        var reset = new Button { Content = "Use the default" };
+        var flyout = new Flyout { Content = new StackPanel { Spacing = 12, Children = { picker, reset } } };
+        flyout.Opening += (_, _) =>
+        {
+            if (OutageColour.Parse(soon ? _soonColour : _backColour) is { } c)
+                picker.Color = Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
+        };
+        picker.ColorChanged += (_, e) =>
+        {
+            var text = OutageColour.Text(e.NewColor.R, e.NewColor.G, e.NewColor.B);
+            if (soon) _soonColour = text;
+            else _backColour = text;
+            Paint();
+        };
+        reset.Click += (_, _) =>
+        {
+            var text = soon ? OutageColour.SoonDefault : OutageColour.BackDefault;
+            if (OutageColour.Parse(text) is { } c) picker.Color = Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
+        };
+        button.Flyout = flyout;
+        return button;
+    }
+
+    /// <summary>Fills both colour buttons' swatches with the chosen colours.</summary>
+    void Paint()
+    {
+        static SolidColorBrush Fill(string text) => OutageColour.Parse(text) is { } c
+            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B))
+            : new SolidColorBrush(Colors.Transparent);
+        if (_soonSwatch is not null) _soonSwatch.Background = Fill(_soonColour);
+        if (_backSwatch is not null) _backSwatch.Background = Fill(_backColour);
     }
 
     /// <summary>A section: its name, then its settings on a card.</summary>

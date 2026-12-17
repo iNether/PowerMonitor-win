@@ -40,6 +40,8 @@ sealed class FlyoutWindow : Window
     // The battery ring: a determinate ProgressRing, like the battery in Windows' quick settings.
     readonly ProgressRing _level = new() { IsIndeterminate = false, Minimum = 0, Maximum = 100, Width = 72, Height = 72 };
     readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 8 };
+    // The ring and the times beside it; hidden in outage-only mode with the rows.
+    readonly Grid _battery = new() { ColumnSpacing = 16 };
     readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
     readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
     // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
@@ -123,7 +125,7 @@ sealed class FlyoutWindow : Window
         var times = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
         times.Children.Add(_eta);
         times.Children.Add(_average);
-        var battery = new Grid { ColumnSpacing = 16 };
+        var battery = _battery;
         battery.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         battery.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         battery.Children.Add(ring);
@@ -355,8 +357,11 @@ sealed class FlyoutWindow : Window
 
     void Update()
     {
-        var r = _host.Latest;
-        _title.Text = _host.StationName ?? r?.Model ?? "Power station";
+        // Outage-only mode: no station, so just the schedule.
+        var only = _host.Settings.OutageOnly;
+        _battery.Visibility = _rows.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+        var r = only ? null : _host.Latest;
+        _title.Text = only ? "Planned outages" : _host.StationName ?? r?.Model ?? "Power station";
         // No serial number on the window: it would be in every screenshot (it's in Settings).
         _source.Text = _host.SourceText;
         _percent.Inlines.Clear();
@@ -413,6 +418,13 @@ sealed class FlyoutWindow : Window
     void UpdateStatus()
     {
         var now = DateTimeOffset.Now;
+        if (_host.Settings.OutageOnly)
+        {
+            // The schedule card says when the schedule was downloaded.
+            _status.Text = "";
+            ToolTipService.SetToolTip(_status, null);
+            return;
+        }
         // A few words beside Refresh; the whole error is in the tooltip.
         _status.Text = _host.Problem is { } p ? Format.Problem(p)
             : _host.LastReading is { } t ? Format.Ago(now - t) ?? ""

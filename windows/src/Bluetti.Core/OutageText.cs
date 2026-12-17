@@ -33,15 +33,18 @@ public sealed record OutageInfo(string Title, string Text, string? Detail, Outag
 /// <summary>Everything the outage texts are made from.</summary>
 /// <param name="Reading">The latest reading; null when there's none, or it's too old to go by.</param>
 /// <param name="OutputW">Average output: the last 10 minutes during an outage, the last hour before one.</param>
+/// <param name="StationOff">Outage-only mode: no station is read, so the schedule alone decides.</param>
 public sealed record OutageInput(string Queue, IReadOnlyList<DaySchedule> Days, IReadOnlyList<OffPeriod> Periods,
     string? Error, string? Emergency, Reading? Reading, DateTimeOffset? GridOffSince, DateTimeOffset Now,
-    Func<bool, double?>? OutputW = null);
+    Func<bool, double?>? OutputW = null, bool StationOff = false);
 
 public static class OutageText
 {
-    /// <summary>The countdown, during an outage on the schedule (or past it while the grid is still off), when a fresh reading says how the grid is.</summary>
+    /// <summary>The countdown, during an outage on the schedule (or past it while the grid is still off), when a fresh reading says how the grid is.
+    /// In outage-only mode, the countdown to the planned end of the outage on the schedule.</summary>
     public static OutageCountdown? Countdown(OutageInput i) =>
-        i.Reading is null ? null : Outages.Countdown(i.Periods, i.Now, i.GridOffSince);
+        i.StationOff ? Outages.Timer(i.Periods, i.Now) is { GridOff: true } t ? new OutageCountdown(t.Period, t.Target, t.Left) : null
+        : i.Reading is null ? null : Outages.Countdown(i.Periods, i.Now, i.GridOffSince);
 
     public static OutageForecast? Forecast(OutageInput i)
     {
@@ -64,6 +67,15 @@ public static class OutageText
 
         if (i.Days.Count == 0)
             return Make(i.Error is null ? "Loading the schedule..." : "No schedule", i.Error);
+
+        // Outage-only mode: what the schedule says, with nothing about a battery.
+        if (i.StationOff)
+        {
+            var t = Outages.Timer(i.Periods, i.Now);
+            return t is { GridOff: true }
+                ? Make($"Grid off until {Range(t.Period.PlannedEnd, t.Period.LatestEnd)}", null, countdown: Countdown(i))
+                : Make(t is null ? "No outages scheduled" : $"Next outage {Span(t.Period, i.Now)}", null);
+        }
 
         var countdown = Countdown(i);
         var f = Forecast(i);
@@ -104,6 +116,17 @@ public static class OutageText
         : c.Early ? $"Grid back early, outage planned until {Outages.Clock(c.Target)} ({c.Text})"
         : c.Overdue ? $"Outage planned until {Outages.Clock(c.Target)} ({c.Text})"
         : $"Outage ends {Outages.Clock(c.Target)} ({c.Text})";
+
+    /// <summary>Outage-only mode's taskbar text: the timer, or why there is none.</summary>
+    public static string OnlyStrip(OutageInput i, OutageTimer? t) =>
+        t is not null ? t.Text : i.Days.Count == 0 ? "No schedule" : "No outages";
+
+    /// <summary>Outage-only mode's tooltip line: "Grid off until 14:00, 1:20 left", "Next outage 16:30–20:00, in 3:20".</summary>
+    public static string OnlyTooltip(OutageInput i, OutageTimer? t) =>
+        i.Days.Count == 0 ? (i.Error is null ? "Loading the outage schedule" : "No outage schedule")
+        : t is null ? "No outages scheduled"
+        : t.GridOff ? $"Grid off until {Outages.Clock(t.Target)}, {t.Text} left"
+        : $"Next outage {Span(t.Period, i.Now)}, in {t.Text}";
 
     /// <summary>"16:30–20:00", with "tomorrow" when it isn't today.</summary>
     public static string Span(OffPeriod p, DateTimeOffset now)

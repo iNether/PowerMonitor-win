@@ -22,10 +22,17 @@ using static PowerMonitor.Native;
 namespace PowerMonitor;
 
 /// <summary>The colour of the end of the strip's second line: the grid voltage, or the outage countdown.</summary>
-enum StripTone { Normal, Success, Caution, Critical }
+enum StripTone { Normal, Success, Caution, Critical, Custom }
 
-/// <summary>Text at the end of a line of the strip, and its colour.</summary>
-readonly record struct StripPart(string Text, StripTone Tone);
+/// <summary>Text at the end of a line of the strip, and its colour (<paramref name="Colour"/> for <see cref="StripTone.Custom"/>).</summary>
+readonly record struct StripPart(string Text, StripTone Tone, (byte R, byte G, byte B)? Colour = null);
+
+/// <summary>
+/// Outage-only mode's icon in place of the battery: a bolt, crossed out while counting
+/// to the next outage, plain while counting to power back; in the primary text colour when
+/// <paramref name="Colour"/> is null.
+/// </summary>
+readonly record struct StripBolt(bool Crossed, (byte R, byte G, byte B)? Colour);
 
 sealed class TaskbarStrip : IDisposable
 {
@@ -99,6 +106,17 @@ sealed class TaskbarStrip : IDisposable
 
     TrayIconState? _battery;
     bool _batteryLow;
+    StripBolt? _bolt;
+
+    /// <summary>Outage-only mode: the bolt left of the timer (null for none). Takes effect with the next <see cref="Update"/>.</summary>
+    public void SetBolt(StripBolt? bolt)
+    {
+        if (bolt == _bolt) return;
+        _bolt = bolt;
+        _drawn = default;
+    }
+
+    bool HasIcon => _battery is not null || _bolt is not null;
 
     /// <summary>
     /// The battery icon left of the text, like the weather's icon (null for none): an
@@ -207,9 +225,9 @@ sealed class TaskbarStrip : IDisposable
     {
         using var format = DWriteFactory.CreateTextFormat(FontFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
             FontStretch.Normal, (float)(FontSize * scale), "en-us");
-        // Next to the battery icon the text starts at the icon. Without one it lines up on
+        // Next to the battery icon (or the bolt) the text starts at the icon. Without one it lines up on
         // the right beside the tray icons, and on the left elsewhere.
-        format.TextAlignment = _place == TaskbarText.Right && _battery is null ? TextAlignment.Trailing : TextAlignment.Leading;
+        format.TextAlignment = _place == TaskbarText.Right && !HasIcon ? TextAlignment.Trailing : TextAlignment.Leading;
         format.ParagraphAlignment = ParagraphAlignment.Center;
         format.WordWrapping = WordWrapping.NoWrap;
         var layout = DWriteFactory.CreateTextLayout(Text(), format, width, height);
@@ -222,11 +240,12 @@ sealed class TaskbarStrip : IDisposable
     /// <summary>Colours <paramref name="part"/> where it ends the text at <paramref name="end"/>; null if it doesn't, or has no colour.</summary>
     ID2D1SolidColorBrush? Tint(ID2D1RenderTarget target, IDWriteTextLayout layout, StripPart? part, int end)
     {
-        if (part is not { Tone: not StripTone.Normal } p || p.Text.Length == 0 || p.Text.Length > end
+        if (part is not { Tone: not StripTone.Normal } p || p.Text.Length == 0 || p is { Tone: StripTone.Custom, Colour: null } || p.Text.Length > end
             || string.CompareOrdinal(Text(), end - p.Text.Length, p.Text, 0, p.Text.Length) != 0) return null;
         // The Fluent success, caution and critical colours for the taskbar's theme.
         var color = (p.Tone, _light) switch
         {
+            (StripTone.Custom, _) => new Color4(p.Colour!.Value.R / 255f, p.Colour.Value.G / 255f, p.Colour.Value.B / 255f, 1),
             (StripTone.Success, false) => new Color4(0x6C / 255f, 0xCB / 255f, 0x5F / 255f, 1),
             (StripTone.Success, true) => new Color4(0x0F / 255f, 0x7B / 255f, 0x0F / 255f, 1),
             (StripTone.Caution, false) => new Color4(0xFC / 255f, 0xE1 / 255f, 0, 1),
@@ -248,7 +267,7 @@ sealed class TaskbarStrip : IDisposable
     // The icon box: as wide as the weather's icon, with a gap before the text.
     const float IconBox = 24f, IconGap = 2f;
 
-    float IconWidth(double scale) => _battery is null ? 0 : (float)((IconBox + IconGap) * scale);
+    float IconWidth(double scale) => !HasIcon ? 0 : (float)((IconBox + IconGap) * scale);
 
     /// <summary>
     /// The battery in the icon box, in DIPs scaled to pixels: a 10 × 17 body with a
@@ -314,6 +333,52 @@ sealed class TaskbarStrip : IDisposable
         }
     }
 
+    /// <summary>
+    /// The bolt in the icon box, scaled like the battery: a 10 × 17 lightning bolt, and,
+    /// when <paramref name="crossed"/>, a slash from its top-left to its bottom-right with a
+    /// gap cut round it. The caller disposes it.
+    /// </summary>
+    ID2D1Geometry BoltArt(ID2D1Factory d2d, bool crossed, float x, float height, double scale)
+    {
+        float k = (float)scale;
+        const float W = 10, H = 17;
+        float left = (IconBox - W) / 2, top = (height / k - H) / 2;
+        Vector2 At(float px, float py) => new(x + (left + px * W) * k, (top + py * H) * k);
+        var bolt = Polygon(d2d, [At(0.62f, 0), At(0.08f, 0.58f), At(0.45f, 0.58f), At(0.36f, 1), At(0.92f, 0.40f), At(0.55f, 0.40f)]);
+        if (!crossed) return bolt;
+        Vector2 a = At(-0.1f, 0.06f), b = At(1.1f, 0.94f);
+        using var gap = Slash(d2d, a, b, 4f * k);
+        using var slash = Slash(d2d, a, b, 1.5f * k);
+        using var cut = d2d.CreatePathGeometry();
+        using (var sink = cut.Open())
+        {
+            bolt.CombineWithGeometry(gap, CombineMode.Exclude, sink);
+            sink.Close();
+        }
+        bolt.Dispose();
+        var both = new ID2D1Geometry[] { cut, slash };
+        return d2d.CreateGeometryGroup(FillMode.Winding, both, (uint)both.Length);
+    }
+
+    static ID2D1PathGeometry Polygon(ID2D1Factory d2d, Vector2[] points)
+    {
+        var path = d2d.CreatePathGeometry();
+        using var sink = path.Open();
+        sink.BeginFigure(points[0], FigureBegin.Filled);
+        for (var i = 1; i < points.Length; i++) sink.AddLine(points[i]);
+        sink.EndFigure(FigureEnd.Closed);
+        sink.Close();
+        return path;
+    }
+
+    /// <summary>A straight band <paramref name="thickness"/> wide from <paramref name="a"/> to <paramref name="b"/>.</summary>
+    static ID2D1PathGeometry Slash(ID2D1Factory d2d, Vector2 a, Vector2 b, float thickness)
+    {
+        var dir = Vector2.Normalize(b - a);
+        var n = new Vector2(-dir.Y, dir.X) * (thickness / 2);
+        return Polygon(d2d, [a + n, b + n, b - n, a - n]);
+    }
+
     int Measure(double scale)
     {
         using var layout = MakeLayout(scale, 10000, 1000);
@@ -377,6 +442,12 @@ sealed class TaskbarStrip : IDisposable
                     : null;
                 target.FillGeometry(art, low ?? brush);
                 if (plug is not null) target.FillGeometry(plug, brush);
+            }
+            else if (_bolt is { } bolt)
+            {
+                using var art = BoltArt(_d2d, bolt.Crossed, pad, height, scale);
+                using var tint = bolt.Colour is { } c ? target.CreateSolidColorBrush(new Color4(c.R / 255f, c.G / 255f, c.B / 255f, 1)) : null;
+                target.FillGeometry(art, tint ?? brush);
             }
             target.DrawTextLayout(new Vector2(pad + iconWidth, 0), layout, brush, DrawTextOptions.None);
             if (target.EndDraw().Failure) return;
