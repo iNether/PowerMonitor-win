@@ -251,7 +251,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
         var grid = Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
-        _stationOnly.AddRange([_stationPanel, readings, grid, _batteryOnStrip]);
+        foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip }) _stationOnly.Add(e);
         _outagePanel.Children.Add(_onlyPanel);
         root.Children.Add(Group("Planned outages", _outagesOn, _outagePanel));
         var scroll = new ScrollViewer { Content = root };
