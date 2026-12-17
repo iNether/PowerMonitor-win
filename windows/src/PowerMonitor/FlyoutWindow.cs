@@ -60,6 +60,15 @@ sealed class FlyoutWindow : Window
     readonly ScheduleCard _outage;
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
     bool _releasing;
+    // Opening and closing slide like the taskbar's own flyouts (the hidden icons, the
+    // input language): from the taskbar edge with a fade, the reverse on close.
+    // _shown runs from 0 (at the edge, faded out) to 1 (in place); _target is where
+    // it's heading. Attached only: detached, it's an ordinary window.
+    PointInt32 _rest;
+    int _slidePx; // towards the taskbar: positive below, negative above
+    double _shown = 1, _from = 1, _target = 1;
+    readonly System.Diagnostics.Stopwatch _motion = new();
+    bool _moving;
     readonly ThemeBrushes _theme = new();
     bool _detached;
     bool _fromBottom; // shown above a bottom taskbar: grows upward
@@ -222,7 +231,8 @@ sealed class FlyoutWindow : Window
     /// <summary>The gear button was pressed.</summary>
     public event Action? SettingsRequested;
 
-    public bool IsOpen => AppWindow.IsVisible;
+    /// <summary>Open, and not on its way out.</summary>
+    public bool IsOpen => AppWindow.IsVisible && _target > 0;
 
     /// <summary>Detached: an ordinary window that stays open where it's put. Attached: it closes, and opens above the tray icon next time.</summary>
     void SetDetached(bool detached)
@@ -298,10 +308,20 @@ sealed class FlyoutWindow : Window
             x = Math.Clamp(sx, a.X, Math.Max(a.X, a.X + a.Width - w));
             y = Math.Clamp(sy, a.Y, Math.Max(a.Y, a.Y + a.Height - h));
         }
-        AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
+        var slide = !_detached && Native.AnimationsOn();
+        _slidePx = (int)Math.Round(Motion.SlideDip * scale) * (_fromBottom ? 1 : -1);
+        // Opening again while it closes carries on from where it is.
+        if (!AppWindow.IsVisible) _shown = slide ? 0 : 1;
+        _rest = new PointInt32(x, y);
+        AppWindow.MoveAndResize(new RectInt32(x, y + Offset(), w, h));
+        Fade(_shown);
+        // Windows' own fade and zoom for a window that appears would run on top of the slide.
+        Native.SetTransitions(WinRT.Interop.WindowNative.GetWindowHandle(this), !slide);
         AppWindow.Show(true);
         Activate();
         _clock.Start();
+        if (slide) Animate(1);
+        else Settle(1);
         FitLater();
     }
 
@@ -331,24 +351,84 @@ sealed class FlyoutWindow : Window
         if (!AppWindow.IsVisible || _root is null || ContentHeight() is not { } content) return;
         var scale = _root.XamlRoot?.RasterizationScale ?? 1;
         var chrome = Chrome();
-        var pos = AppWindow.Position;
+        // Attached, where it rests: it may be part-way through its slide.
+        var pos = _detached ? AppWindow.Position : _rest;
         var area = DisplayArea.GetFromPoint(new PointInt32(pos.X + AppWindow.Size.Width / 2, pos.Y), DisplayAreaFallback.Nearest).WorkArea;
         var m = _detached ? 0 : (int)(Margin * scale);
         var h = Math.Min((int)Math.Ceiling(content * scale) + chrome, area.Height - 2 * m);
         if (Math.Abs(h - AppWindow.Size.Height) <= 2) return;
         var y = !_detached && _fromBottom ? pos.Y + AppWindow.Size.Height - h : pos.Y;
         y = Math.Clamp(y, area.Y + m, Math.Max(area.Y + m, area.Y + area.Height - h - m));
-        AppWindow.MoveAndResize(new RectInt32(pos.X, y, AppWindow.Size.Width, h));
+        if (!_detached) _rest = new PointInt32(pos.X, y);
+        AppWindow.MoveAndResize(new RectInt32(pos.X, y + (_detached ? 0 : Offset()), AppWindow.Size.Width, h));
     }
 
     public void Hide()
     {
         _clock.Stop();
-        if (_releasing || !AppWindow.IsVisible) return;
+        if (_releasing || !AppWindow.IsVisible || _target == 0) return;
         RememberPlace(); // in case it was moved some other way, like Win+arrow
+        HideStarted?.Invoke();
+        if (!_detached && Native.AnimationsOn()) Animate(0);
+        else Settle(0);
+    }
+
+    /// <summary>Moves the window to where it rests, plus the part of the slide still to go.</summary>
+    int Offset() => (int)Math.Round(_slidePx * (1 - _shown));
+
+    void Fade(double shown)
+    {
+        if (Content is UIElement root) root.Opacity = shown;
+    }
+
+    /// <summary>Slides towards shown (1) or hidden (0), from wherever it is now.</summary>
+    void Animate(double target)
+    {
+        _from = _shown;
+        _target = target;
+        _motion.Restart();
+        if (_moving) return;
+        _moving = true;
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    void OnFrame(object? sender, object e)
+    {
+        var opening = _target > _from;
+        // A part-way start takes the matching part of the time.
+        var ms = (opening ? Motion.OpenMs : Motion.CloseMs) * Math.Abs(_target - _from);
+        var t = ms <= 0 ? 1 : Math.Min(1, _motion.Elapsed.TotalMilliseconds / ms);
+        if (t >= 1)
+        {
+            Settle(_target);
+            return;
+        }
+        var eased = opening ? Motion.Decelerate(t) : Motion.Accelerate(t);
+        _shown = _from + (_target - _from) * eased;
+        AppWindow.Move(new PointInt32(_rest.X, _rest.Y + Offset()));
+        Fade(_shown);
+    }
+
+    /// <summary>Ends the slide in place (1) or hidden (0).</summary>
+    void Settle(double target)
+    {
+        if (_moving)
+        {
+            CompositionTarget.Rendering -= OnFrame;
+            _moving = false;
+        }
+        _target = target;
+        _shown = 1; // hidden, it's put back in place for next time
+        Fade(1);
+        if (_releasing) return;
+        if (AppWindow.IsVisible && !_detached) AppWindow.Move(_rest);
+        if (target > 0) return;
         AppWindow.Hide();
         Hidden?.Invoke();
     }
+
+    /// <summary>The window started to close (it slides away first).</summary>
+    public event Action? HideStarted;
 
     /// <summary>The window was hidden (closed, or lost focus while attached).</summary>
     public event Action? Hidden;
@@ -357,6 +437,8 @@ sealed class FlyoutWindow : Window
     public void Release()
     {
         _releasing = true;
+        if (_moving) CompositionTarget.Rendering -= OnFrame;
+        _moving = false;
         _clock.Stop();
         _moved.Stop();
         _host.Changed -= Update;

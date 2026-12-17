@@ -53,6 +53,24 @@ static partial class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X, Y; }
 
+    public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint winIni);
+
+    const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>Turns Windows' own show and hide animation for a window on or off.</summary>
+    public static void SetTransitions(IntPtr hwnd, bool on)
+    {
+        var off = on ? 0 : 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref off, sizeof(int));
+    }
+
+    /// <summary>Windows' "Animation effects" setting (Accessibility, Visual effects).</summary>
+    public static bool AnimationsOn() => !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out var on, 0) || on != 0;
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern ushort RegisterClassExW(ref WNDCLASSEX wc);
 
