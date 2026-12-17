@@ -98,6 +98,7 @@ sealed partial class App : Application, IXamlMetadataProvider
             return;
         }
         _strip?.SetBolt(null);
+        _strip?.SetTimerOnly(false);
         var state = TrayText.Icon(_host.Latest, _host.Connected);
         // During a planned outage, and in the hour before one, the battery takes the forecast's colour.
         var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
@@ -146,6 +147,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.Update(IconArt.DrawBolt(_tray.IconSize, light, crossed, colour),
             "Power Monitor\n" + OutageText.OnlyTooltip(outage, timer));
         _strip?.SetBattery(null, false);
+        _strip?.SetTimerOnly(true);
         _strip?.SetBolt(s.OutageIcon && timer is not null ? new StripBolt(crossed, colour) : null);
         var text = OutageText.OnlyStrip(outage, timer);
         _strip?.Update(s.TaskbarText, text, "",

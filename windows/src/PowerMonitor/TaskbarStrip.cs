@@ -118,6 +118,19 @@ sealed class TaskbarStrip : IDisposable
 
     bool HasIcon => _battery is not null || _bolt is not null;
 
+    bool _timerOnly;
+
+    /// <summary>
+    /// Outage-only mode: the timer is the strip's one line, so it's a little bigger and its
+    /// characters a little further apart. Takes effect with the next <see cref="Update"/>.
+    /// </summary>
+    public void SetTimerOnly(bool timerOnly)
+    {
+        if (timerOnly == _timerOnly) return;
+        _timerOnly = timerOnly;
+        _drawn = default;
+    }
+
     /// <summary>
     /// The battery icon left of the text, like the weather's icon (null for none): an
     /// upright battery filled to the charge, with a plug at its top-right corner while
@@ -201,6 +214,8 @@ sealed class TaskbarStrip : IDisposable
     // weight, grayscale anti-aliasing (ClearType can't be used on a see-through window),
     // and the Fluent primary text colour for the taskbar's theme.
     const float FontSize = 12f, PercentSize = 9f;
+    // Outage-only mode's timer: a little bigger, with a little space after each character.
+    const float TimerSize = 14f, TimerSpacing = 0.75f;
     const float Padding = 6f;
 
     IDWriteFactory DWriteFactory => _dwrite ??= DWrite.DWriteCreateFactory<IDWriteFactory>(DWriteFactoryType.Shared);
@@ -224,7 +239,7 @@ sealed class TaskbarStrip : IDisposable
     IDWriteTextLayout MakeLayout(double scale, float width, float height)
     {
         using var format = DWriteFactory.CreateTextFormat(FontFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
-            FontStretch.Normal, (float)(FontSize * scale), "en-us");
+            FontStretch.Normal, (float)((_timerOnly ? TimerSize : FontSize) * scale), "en-us");
         // Next to the battery icon (or the bolt) the text starts at the icon. Without one it lines up on
         // the right beside the tray icons, and on the left elsewhere.
         format.TextAlignment = _place == TaskbarText.Right && !HasIcon ? TextAlignment.Trailing : TextAlignment.Leading;
@@ -234,6 +249,11 @@ sealed class TaskbarStrip : IDisposable
         // The % after the charge is smaller than the number, as in the window's ring.
         var percent = _top.IndexOf('%');
         if (percent > 0) layout.SetFontSize((float)(PercentSize * scale), new TextRange((uint)percent, 1));
+        if (_timerOnly && Text().Length > 0)
+        {
+            using var spaced = layout.QueryInterfaceOrNull<IDWriteTextLayout1>();
+            spaced?.SetCharacterSpacing(0, (float)(TimerSpacing * scale), 0, new TextRange(0, (uint)Text().Length));
+        }
         return layout;
     }
 
