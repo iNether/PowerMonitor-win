@@ -105,9 +105,14 @@ sealed partial class App : Application, IXamlMetadataProvider
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar(), verdict);
         var name = _host.StationName;
         // During a planned outage: the countdown to its planned end. Green when the grid is
-        // back early, red when the end has passed and it's still off.
+        // back early, red when the end has passed and it's still off. Otherwise, and while
+        // the station can't say how the grid is, the schedule's timer: to the planned end of
+        // the outage that is on, or to the start of the next one, in the plain colour.
         var countdown = outage is null ? null : OutageText.Countdown(outage);
-        _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, OutageText.TooltipLine(countdown)));
+        var timer = outage is null ? null : OutageText.ScheduleTimer(outage);
+        var timerText = countdown?.Text ?? timer?.Text;
+        var line = OutageText.TooltipLine(countdown) ?? (timer is null ? null : OutageText.ScheduleLine(outage!, timer));
+        _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, line));
         var settings = _host.Settings;
         _strip?.SetBattery(settings.TaskbarBatteryIcon ? state : null,
             state.Level == ChargeLevel.Low && !state.Charging);
@@ -117,9 +122,9 @@ sealed partial class App : Application, IXamlMetadataProvider
         // The countdown goes beside the time left, on the first line; the grid voltage
         // ends the second. Each keeps its own colour.
         _strip?.Update(settings.TaskbarText,
-            countdown is null ? top : TrayText.StripCountdown(top, countdown),
+            timerText is null ? top : TrayText.StripCountdown(top, timerText),
             TrayText.StripPower(_host.Latest, grid),
-            countdown is null ? null : new StripPart(countdown.Text, OutageTone(countdown)),
+            timerText is null ? null : new StripPart(timerText, countdown is null ? StripTone.Normal : OutageTone(countdown)),
             grid is null ? null : new StripPart(grid, level switch
             {
                 VoltageLevel.Warning => StripTone.Caution,

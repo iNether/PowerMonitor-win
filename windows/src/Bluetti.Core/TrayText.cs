@@ -73,7 +73,10 @@ public static class TrayText
     /// The first line during a planned outage: the battery and its time left, then the
     /// countdown to the planned end of the outage, which the strip colours green or red.
     /// </summary>
-    public static string StripCountdown(string top, OutageCountdown c) => $"{top}{StripGap}{c.Text}";
+    public static string StripCountdown(string top, OutageCountdown c) => StripCountdown(top, c.Text);
+
+    /// <summary>The first line with an outage timer after it: "80%   2:00   1:20".</summary>
+    public static string StripCountdown(string top, string timer) => $"{top}{StripGap}{timer}";
 
     /// <summary>
     /// The grid voltage for the strip, "229 V", while the station charges from the grid
@@ -99,7 +102,7 @@ public static class TrayText
             lines.Add(char.ToUpperInvariant(e[0]) + e[1..]);
         else if (r is null)
             lines.Add("Connecting...");
-        if (outage is not null && problem is null)
+        if (outage is not null)
             lines.Add(outage);
         var text = string.Join("\n", lines);
         return text.Length <= TooltipMax ? text : text[..(TooltipMax - 1)] + "…";

@@ -46,6 +46,19 @@ public static class OutageText
         i.StationOff ? Outages.Timer(i.Periods, i.Now) is { GridOff: true } t ? new OutageCountdown(t.Period, t.Target, t.Left) : null
         : i.Reading is null ? null : Outages.Countdown(i.Periods, i.Now, i.GridOffSince);
 
+    /// <summary>
+    /// Power station mode's timer from the schedule alone, for when the station can't say
+    /// how the grid is (no fresh reading) or no outage is on: to the planned end of the
+    /// outage on the schedule, or to the start of the next one. Null while
+    /// <see cref="Countdown"/> has something to show, since a reading says more.
+    /// </summary>
+    public static OutageTimer? ScheduleTimer(OutageInput i) =>
+        i.StationOff || Countdown(i) is not null ? null : Outages.Timer(i.Periods, i.Now);
+
+    /// <summary>The tooltip line for <see cref="ScheduleTimer"/>: "Outage ends 14:00 (1:20)", "Next outage 16:30–20:00 (3:20)".</summary>
+    public static string ScheduleLine(OutageInput i, OutageTimer t) =>
+        t.GridOff ? $"Outage ends {Outages.Clock(t.Target)} ({t.Text})" : $"Next outage {Span(t.Period, i.Now)} ({t.Text})";
+
     public static OutageForecast? Forecast(OutageInput i)
     {
         if (i.Days.Count == 0 || i.Reading is not { Soc: { } soc } r || r.CapacityWhNow is not { } cap) return null;

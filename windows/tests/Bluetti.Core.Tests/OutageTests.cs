@@ -288,6 +288,30 @@ public class OutageTests
     }
 
     [Fact]
+    public void StationModeTimerFallsBackToTheSchedule()
+    {
+        var days = new List<DaySchedule> { new(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Slots(Q62) }) };
+        var periods = Outages.OffPeriods(days, "6.2");
+        OutageInput Input(DateTimeOffset now, Reading? r, DateTimeOffset? since) => new("6.2", days, periods, null, null, r, since, now);
+
+        // Station connected, grid on, no outage yet: the time to the next one.
+        var before = OutageText.ScheduleTimer(Input(At(9), R(229, 600), null))!;
+        Assert.False(before.GridOff);
+        Assert.Equal("1:30", before.Text);
+        Assert.Equal("Next outage 10:30–14:00 (1:30)", OutageText.ScheduleLine(Input(At(9), null, null), before));
+
+        // No reading during the outage: the schedule's countdown to its planned end.
+        var during = OutageText.ScheduleTimer(Input(At(12), null, null))!;
+        Assert.True(during.GridOff);
+        Assert.Equal("Outage ends 13:30 (1:30)", OutageText.ScheduleLine(Input(At(12), null, null), during));
+
+        // A reading during the outage: the station's countdown wins.
+        Assert.Null(OutageText.ScheduleTimer(Input(At(12), R(0, 0), At(10, 31))));
+        Assert.Null(OutageText.ScheduleTimer(Input(At(12), R(0, 0), At(10, 31)) with { StationOff = true }));
+        Assert.Equal("80%   2:00   1:30", TrayText.StripCountdown("80%   2:00", during.Text));
+    }
+
+    [Fact]
     public void OutageOnlySettings()
     {
         var d = new AppSettings();

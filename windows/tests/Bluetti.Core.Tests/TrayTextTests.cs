@@ -55,6 +55,8 @@ public class TrayTextTests
             TrayText.Tooltip(R(62, 0, 546), new Eta.ToEmpty(200), "Not connected"));
         Assert.Equal("Power station\nNo Bluetti station found nearby",
             TrayText.Tooltip(null, null, "No Bluetti station found nearby"));
+        Assert.Equal("Power station\nNot connected\nNext outage 10:30–14:00 (1:30)",
+            TrayText.Tooltip(null, null, "Not connected", outage: "Next outage 10:30–14:00 (1:30)"));
 
         var longProblem = new string('x', 300);
         var text = TrayText.Tooltip(R(62, 0, 546), null, longProblem);
