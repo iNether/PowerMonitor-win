@@ -431,6 +431,11 @@ public class ChartScaleTests
         Assert.Equal(80, ChartScale.WattTop(0));
         Assert.Equal(3200, ChartScale.WattTop(3000));
         Assert.Equal(32000, ChartScale.WattTop(20000));
+        // From 1000 W up the labels are in kW.
+        Assert.Equal("450 W", ChartScale.Label(450));
+        Assert.Equal("1 kW", ChartScale.Label(1000));
+        Assert.Equal("2.25 kW", ChartScale.Label(2250));
+        Assert.Equal("1.8 kW", ChartScale.Label(1800));
     }
 
     [Fact]
