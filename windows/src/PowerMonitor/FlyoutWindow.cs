@@ -711,7 +711,7 @@ sealed class FlyoutWindow : Window
             {
                 Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(
                     new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "PowerMonitor-64.png"))),
-                Width = 28, Height = 28,
+                Width = 22, Height = 22,
             },
             Width = 36, Height = 36, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
