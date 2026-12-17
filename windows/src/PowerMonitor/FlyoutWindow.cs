@@ -423,6 +423,7 @@ sealed class FlyoutWindow : Window
         var status = _host.Outages.Status;
         if (_host.Outages.Region.Attribution is { } credit) status += $"\n{credit.Text}";
         _outage.Countdown = OutageText.Countdown(input);
+        _outage.IfGridOffNow = _host.IfGridOffNow(input);
         _outage.Show(OutageText.Info(input), status);
     }
 

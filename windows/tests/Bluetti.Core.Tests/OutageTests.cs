@@ -312,6 +312,45 @@ public class OutageTests
     }
 
     [Fact]
+    public void BatteryTimeIfTheGridWentOffNow()
+    {
+        var days = new List<DaySchedule> { new(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Slots(Q62) }) };
+        var periods = Outages.OffPeriods(days, "6.2");
+        OutageInput Input(DateTimeOffset now, Reading? r, DateTimeOffset? since) => new("6.2", days, periods, null, null, r, since, now);
+
+        // One 3072 Wh pack at 60% is 1843 Wh: about 6 h 9 min at 300 W.
+        var p = OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 300)!;
+        Assert.Equal(369, p.Minutes);
+        Assert.Equal("If the grid goes off now: ~6 h 9 min", p.Text);
+        Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), null)!.Minutes); // the reading's own output
+        Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Minutes);
+        Assert.Equal("If the grid goes off now: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Text);
+
+        // Already off, no reading, or outage-only mode: nothing to project.
+        Assert.Null(OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300));
+        Assert.Null(OutageText.IfGridOffNow(Input(At(9), null, null), 300));
+        Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null) with { StationOff = true }, 300));
+    }
+
+    [Fact]
+    public void RecentOutputAveragesTheLastSeconds()
+    {
+        var o = new RecentOutput();
+        o.Add(100, 300);
+        o.Add(103, 500);
+        o.Add(103, 9999); // not newer
+        Assert.Equal(400, o.Last(5, 104));
+        // Nothing in the last 5 seconds (Wi-Fi reads every 15 s at most): the latest reading.
+        Assert.Equal(500, o.Last(5, 120));
+        Assert.Equal(400, o.Average(0));
+        Assert.Null(o.Average(200));
+        o.Add(103 + RecentOutput.Keep + 1, 50); // an hour on, the old ones go
+        Assert.Equal(50, o.Average(0));
+        o.Clear();
+        Assert.Null(o.Last(5, 120));
+    }
+
+    [Fact]
     public void OutageOnlySettings()
     {
         var d = new AppSettings();

@@ -45,6 +45,9 @@ sealed class ScheduleCard
     /// <summary>The countdown to the planned end of the outage, beside the title (Windows only, as the user asked).</summary>
     public OutageCountdown? Countdown { get; set; }
 
+    /// <summary>The battery time if the grid went off now, above the countdown in the top-right corner; null for none.</summary>
+    public GridOffProjection? IfGridOffNow { get; set; }
+
     /// <summary>The card got taller or shorter: collapsed, expanded, or another view.</summary>
     public event Action? HeightChanged;
 
@@ -71,6 +74,25 @@ sealed class ScheduleCard
         _info = info;
         _status = status;
         if (Signature() != _drawn) Draw();
+        else ShowProjection();
+    }
+
+    TextBlock? _projection;
+
+    TextBlock MakeProjection()
+    {
+        var line = Caption("");
+        line.HorizontalAlignment = HorizontalAlignment.Right;
+        line.Margin = new Thickness(0, 0, 0, -4);
+        return line;
+    }
+
+    void ShowProjection()
+    {
+        if (_projection is null || IfGridOffNow is not { } p) return;
+        _projection.Text = p.Text;
+        ToolTipService.SetToolTip(_projection, p.Tip);
+        AutomationProperties.SetName(_projection, p.Text);
     }
 
     /// <summary>Everything Draw shows, with now to the minute.</summary>
@@ -79,7 +101,7 @@ sealed class ScheduleCard
         if (_info is not { } i) return "";
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
-            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Day(i.Today), Day(i.Tomorrow), i.DayStart,
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, IfGridOffNow is null, Day(i.Today), Day(i.Tomorrow), i.DayStart,
             Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
@@ -94,6 +116,16 @@ sealed class ScheduleCard
         var slots = _tomorrow ? info.Tomorrow : info.Today;
         var now = OutageCard.NowSlot(info);
         _stack.Children.Clear();
+        _projection = null;
+
+        // Over the head, on the right: how long the battery would last if the grid went off now.
+        // Its words change with every reading, so Show sets them without redrawing the card.
+        if (IfGridOffNow is not null)
+        {
+            _projection = MakeProjection(); // new each draw: it takes the theme's colours
+            _stack.Children.Add(_projection);
+            ShowProjection();
+        }
 
         // Title, then in the top-right corner the countdown, the view and collapse.
         var collapsed = _collapsed();

@@ -30,6 +30,15 @@ public sealed class GridWatch
 public sealed record OutageInfo(string Title, string Text, string? Detail, OutageVerdict? Verdict, OutageCountdown? Countdown,
     string? Emergency, Slot[]? Today, Slot[]? Tomorrow, DateTimeOffset DayStart, DateTimeOffset Now);
 
+/// <summary>The battery time if the grid went off now; <paramref name="Minutes"/> is null when nothing draws power.</summary>
+public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
+{
+    public string Text => Minutes is { } m ? $"If the grid goes off now: ~{Format.Minutes(m)}" : "If the grid goes off now: nothing draws power";
+
+    public string Tip => $"At {Format.Power(LoadW)}, the average output of the last 5 seconds, from {Soc:0}%. "
+        + "Over Wi-Fi the station is read every 15 seconds at most, so it's the latest reading.";
+}
+
 /// <summary>Everything the outage texts are made from.</summary>
 /// <param name="Reading">The latest reading; null when there's none, or it's too old to go by.</param>
 /// <param name="OutputW">Average output: the last 10 minutes during an outage, the last hour before one.</param>
@@ -58,6 +67,21 @@ public static class OutageText
     /// <summary>The tooltip line for <see cref="ScheduleTimer"/>: "Outage ends 14:00 (1:20)", "Next outage 16:30–20:00 (3:20)".</summary>
     public static string ScheduleLine(OutageInput i, OutageTimer t) =>
         t.GridOff ? $"Outage ends {Outages.Clock(t.Target)} ({t.Text})" : $"Next outage {Span(t.Period, i.Now)} ({t.Text})";
+
+    /// <summary>
+    /// How long the battery would last if the grid went off right now, at <paramref name="loadW"/>
+    /// (the last few seconds' average output). Null in outage-only mode, without a fresh reading or a
+    /// known capacity, and while the grid is already off, when the battery time says it.
+    /// </summary>
+    public static GridOffProjection? IfGridOffNow(OutageInput i, double? loadW)
+    {
+        if (i.StationOff || i.Reading is not { Soc: { } soc } r || r.CapacityWhNow is not { } cap) return null;
+        if (Outages.GridOff(r, i.Periods, i.Now, wasOff: false) || Countdown(i) is { Early: false }) return null;
+        var watts = loadW ?? r.TotalOut;
+        if (watts <= PowerAverage.IdleWatts) return new GridOffProjection(watts, soc, null);
+        var minutes = (int)Math.Round(soc / 100 * cap / watts * 60, MidpointRounding.AwayFromZero);
+        return new GridOffProjection(watts, soc, Math.Min(minutes, Reading.MaxEtaMinutes));
+    }
 
     public static OutageForecast? Forecast(OutageInput i)
     {

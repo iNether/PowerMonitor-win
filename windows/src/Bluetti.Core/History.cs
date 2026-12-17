@@ -81,19 +81,6 @@ public sealed class History
         return true;
     }
 
-    /// <summary>Average output over the readings since <paramref name="since"/> (Unix seconds); null if there are none.</summary>
-    public double? AverageOutput(double since)
-    {
-        double sum = 0;
-        var n = 0;
-        for (var i = _raw.Count - 1; i >= 0 && _raw[i].T >= since; i--)
-        {
-            sum += _raw[i].Output;
-            n++;
-        }
-        return n > 0 ? sum / n : null;
-    }
-
     public bool Add(Reading r) =>
         r.Soc is { } soc && Add(r.Updated.ToUnixTimeMilliseconds() / 1000.0, r.TotalIn, r.TotalOut, soc);
 
@@ -178,6 +165,45 @@ public sealed class History
 
     /// <summary>Saves atomically: a crash mid-write leaves the previous file.</summary>
     public void Save(string path) => Files.WriteAtomic(path, ToJson());
+}
+
+/// <summary>
+/// The station's output over the last hour, in memory only, for the outage forecast and the
+/// battery time if the grid went off now. Kept whether or not Gather Data (Local) is on.
+/// </summary>
+public sealed class RecentOutput
+{
+    public const double Keep = 3600;
+    readonly List<(double T, double W)> _points = [];
+
+    public void Add(double t, double watts)
+    {
+        if (_points.Count > 0 && t <= _points[^1].T) return;
+        _points.Add((t, watts));
+        var drop = _points.FindIndex(p => p.T >= t - Keep);
+        if (drop > 0) _points.RemoveRange(0, drop);
+    }
+
+    public void Clear() => _points.Clear();
+
+    /// <summary>Average output of the readings since <paramref name="since"/> (Unix seconds); null if there are none.</summary>
+    public double? Average(double since)
+    {
+        double sum = 0;
+        var n = 0;
+        for (var i = _points.Count - 1; i >= 0 && _points[i].T >= since; i--)
+        {
+            sum += _points[i].W;
+            n++;
+        }
+        return n > 0 ? sum / n : null;
+    }
+
+    /// <summary>
+    /// Average output of the last <paramref name="seconds"/>; with no reading in that time
+    /// (over Wi-Fi the station is read every 15 seconds at most), the latest reading's.
+    /// </summary>
+    public double? Last(double seconds, double now) => Average(now - seconds) ?? (_points.Count > 0 ? _points[^1].W : null);
 }
 
 public static class HistoryMath

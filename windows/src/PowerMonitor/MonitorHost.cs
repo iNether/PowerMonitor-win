@@ -20,6 +20,8 @@ sealed class MonitorHost : IAsyncDisposable
     DateTimeOffset _savedAt = DateTimeOffset.Now;
     // Readings came in since the last save; nothing is written while the station is away.
     bool _unsaved;
+    // Output power over the last hour, in memory only, for the outage forecast.
+    readonly RecentOutput _recent = new();
 
     public MonitorHost(DispatcherQueue ui)
     {
@@ -120,7 +122,11 @@ sealed class MonitorHost : IAsyncDisposable
         _monitor.Connected += station =>
         {
             ConnectionLog.Write($"Connected to the {station.Model}.");
-            if (Station is { } old && (old.Model, old.Serial) != (station.Model, station.Serial)) _ui.TryEnqueue(_grid.Reset);
+            if (Station is { } old && (old.Model, old.Serial) != (station.Model, station.Serial))
+            {
+                _ui.TryEnqueue(_grid.Reset);
+                lock (_recent) _recent.Clear();
+            }
             Station = station;
             Connected = true;
             lock (_history) _unsaved |= _history.SetDevice($"{station.Model}/{station.Serial}");
@@ -134,6 +140,7 @@ sealed class MonitorHost : IAsyncDisposable
             ConnectingSince = null;
             // On the UI thread, where the outage texts read it.
             _ui.TryEnqueue(() => _grid.Update(r, Outages.Periods));
+            lock (_recent) _recent.Add(r.Updated.ToUnixTimeMilliseconds() / 1000.0, r.TotalOut);
             // Locked: the window reads the history for its chart on the UI thread.
             if (_settings.GatherData)
                 lock (_history)
@@ -270,7 +277,18 @@ sealed class MonitorHost : IAsyncDisposable
             // The load changes a lot (a kettle, a fridge starting). During an outage the
             // last 10 minutes show what is running now; hours ahead of one, the last hour
             // says more than a recent spike.
-            off => { lock (_history) return _history.AverageOutput(now.AddMinutes(off ? -10 : -60).ToUnixTimeMilliseconds() / 1000.0); });
+            off => { lock (_recent) return _recent.Average(now.AddMinutes(off ? -10 : -60).ToUnixTimeMilliseconds() / 1000.0); });
+    }
+
+    /// <summary>
+    /// The battery time if the grid went off now, at the last 5 seconds' average output
+    /// (the latest reading when none came in that time); null where <see cref="OutageText.IfGridOffNow"/> says.
+    /// </summary>
+    public GridOffProjection? IfGridOffNow(OutageInput input)
+    {
+        double? load;
+        lock (_recent) load = _recent.Last(5, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+        return OutageText.IfGridOffNow(input, load);
     }
 
     /// <summary>After sleep: the Bluetooth link and the TCP socket are both dead.</summary>
