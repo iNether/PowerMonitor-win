@@ -25,6 +25,7 @@ sealed class HistoryChart
     static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
 
     readonly Func<double> _range;
+    readonly Func<double> _kept;
     readonly Action<double> _setRange;
     readonly Canvas _canvas = new() { Height = ChartHeight, Background = new SolidColorBrush(Colors.Transparent) };
     readonly StackPanel _picker = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -36,9 +37,10 @@ sealed class HistoryChart
 
     public StackPanel View { get; } = new() { Spacing = 6 };
 
-    public HistoryChart(Func<double> range, Action<double> setRange)
+    public HistoryChart(Func<double> range, Func<double> kept, Action<double> setRange)
     {
         _range = range;
+        _kept = kept;
         _setRange = setRange;
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -70,12 +72,13 @@ sealed class HistoryChart
         Draw();
     }
 
-    /// <summary>The span buttons: 15 min, 1 h, 24 h, the chosen one filled.</summary>
+    /// <summary>The span buttons: 15 min, 1 h, 24 h, the chosen one filled; none longer than the history kept.</summary>
     void Picker()
     {
         _picker.Children.Clear();
         foreach (var (seconds, label) in new[] { (900.0, "15 min"), (3600.0, "1 h"), (86400.0, "24 h") })
         {
+            if (seconds > _kept()) continue;
             var on = _range() == seconds;
             var button = new ToggleButton
             {

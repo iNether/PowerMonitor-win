@@ -49,6 +49,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _keepConnected = new();
     readonly ToggleSwitch _gather = new();
     readonly ComboBox _saveEvery = new() { Header = "Save the history every", Width = 260 };
+    readonly ComboBox _keep = new() { Header = "Keep in memory for the chart", Width = 260 };
     readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -87,7 +88,10 @@ sealed class SettingsWindow : Window
         foreach (var m in AppSettings.SaveChoices) _saveEvery.Items.Add(m < 60 ? $"{m} min" : $"{m / 60} h");
         Tip(_saveEvery, "Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; " +
             "a crash or power cut loses the readings since the last save.");
-        _gather.Toggled += (_, _) => _saveEvery.IsEnabled = _gather.IsOn;
+        foreach (var m in AppSettings.KeepChoices) _keep.Items.Add(m < 60 ? $"{m} min" : m == 60 ? "1 hour" : $"{m / 60} hours");
+        Tip(_keep, "How far back the chart goes. Less keeps less in memory, and the saved file holds the same span. " +
+            "24 hours of readings take about 0.2 MB.");
+        _gather.Toggled += (_, _) => _saveEvery.IsEnabled = _keep.IsEnabled = _gather.IsOn;
         Describe(_batteryOnStrip, "Battery icon on the taskbar", null,
             "Left of the text, like the weather's icon. Red below 20 % unless charging.");
         Describe(_gridOnStrip, "Show grid voltage while charging", null,
@@ -182,7 +186,7 @@ sealed class SettingsWindow : Window
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
         root.Children.Add(Group("Station", Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel));
-        root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _gather, _saveEvery));
+        root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _gather, _keep, _saveEvery));
         root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
         root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults));
         var scroll = new ScrollViewer { Content = root };
@@ -229,6 +233,8 @@ sealed class SettingsWindow : Window
         _gather.IsOn = _draft.GatherData;
         _saveEvery.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.SaveChoices, _draft.HistorySaveMinutes));
         _saveEvery.IsEnabled = _gather.IsOn;
+        _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
+        _keep.IsEnabled = _gather.IsOn;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
@@ -422,6 +428,7 @@ sealed class SettingsWindow : Window
             KeepConnected = _keepConnected.IsOn,
             GatherData = _gather.IsOn,
             HistorySaveMinutes = _saveEvery.SelectedIndex >= 0 ? AppSettings.SaveChoices[_saveEvery.SelectedIndex] : 30,
+            HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : 1440,
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))

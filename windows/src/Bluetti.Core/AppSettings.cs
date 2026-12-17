@@ -52,6 +52,13 @@ public sealed record AppSettings
     /// <summary>The history chart's span in seconds: 15 minutes, an hour or a day (<see cref="ChartScale.Ranges"/>).</summary>
     public double ChartRange { get; set; } = 3600;
 
+    /// <summary>How much history to keep in memory for the chart, in minutes (<see cref="KeepChoices"/>).</summary>
+    public int HistoryKeepMinutes { get; set; } = 1440;
+    public static readonly int[] KeepChoices = [15, 60, 1440];
+
+    /// <summary>The chart's span, no longer than the history kept.</summary>
+    public double ChartRangeKept => Math.Min(ChartRange, HistoryKeepMinutes * 60.0);
+
     /// <summary>Where the detached window was put, top-left in physical pixels; null before it was moved.</summary>
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
@@ -100,6 +107,7 @@ public sealed record AppSettings
             if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };
             // A save interval Settings doesn't offer goes back to half an hour.
             if (s is not null && !SaveChoices.Contains(s.HistorySaveMinutes)) s = s with { HistorySaveMinutes = 30 };
+            if (s is not null && !KeepChoices.Contains(s.HistoryKeepMinutes)) s = s with { HistoryKeepMinutes = 1440 };
             return s;
         }
         catch (JsonException)

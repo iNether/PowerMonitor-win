@@ -91,7 +91,10 @@ sealed partial class App : Application, IXamlMetadataProvider
         _host.Start();
     }
 
-    /// <summary>The window, built when it's needed (it's freed again when it closes).</summary>
+    /// <summary>
+    /// The window, built the first time it's needed and then kept: closing hides it. A WinUI
+    /// window that is closed and built again each time doesn't give all of its memory back.
+    /// </summary>
     FlyoutWindow Flyout()
     {
         if (_flyout is { } open) return open;
@@ -99,17 +102,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         flyout.SettingsRequested += ShowSettings;
         // A click on the icon while it slides away mustn't open it again straight away.
         flyout.HideStarted += () => _flyoutHiddenAt = DateTimeOffset.Now;
-        flyout.Hidden += () =>
-        {
-            _flyoutHiddenAt = DateTimeOffset.Now;
-            // Once the hide has finished: let go of the window and its controls.
-            _ui?.TryEnqueue(DispatcherQueuePriority.Low, () =>
-            {
-                if (_flyout != flyout || flyout.IsOpen) return;
-                _flyout = null;
-                flyout.Release();
-            });
-        };
+        flyout.Hidden += () => _flyoutHiddenAt = DateTimeOffset.Now;
         return _flyout = flyout;
     }
 

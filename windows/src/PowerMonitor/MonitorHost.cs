@@ -25,7 +25,7 @@ sealed class MonitorHost : IAsyncDisposable
         _ui = ui;
         _settings = AppSettings.Load();
         // With Gather Data (Local) off nothing is read from or written to history.json.
-        _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now) : new History();
+        _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(_settings)) : new History();
     }
 
     /// <summary>Something shown changed: a reading, a connection or an error. Raised on the UI thread.</summary>
@@ -148,6 +148,8 @@ sealed class MonitorHost : IAsyncDisposable
         TrySave(() => _settings.Save());
     }
 
+    static double KeepSeconds(AppSettings s) => s.HistoryKeepMinutes * 60.0;
+
     /// <summary>Saves settings from the Settings window and starts over with them.</summary>
     public async Task ApplyAsync(AppSettings settings)
     {
@@ -161,7 +163,14 @@ sealed class MonitorHost : IAsyncDisposable
                     SaveHistory();
                     _history.Clear();
                 }
-                else _history.Replace(History.Load(Files.HistoryPath, DateTimeOffset.Now));
+                else _history.Replace(History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(settings)));
+            }
+        if (settings.HistoryKeepMinutes != _settings.HistoryKeepMinutes)
+            lock (_history)
+            {
+                // A shorter limit drops what's older straight away.
+                _history.Keep = KeepSeconds(settings);
+                _history.Trim(DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
             }
         _settings = settings;
         TrySave(() => _settings.Save());
