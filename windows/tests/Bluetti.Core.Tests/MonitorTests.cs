@@ -86,6 +86,25 @@ public class HistoryTests
     }
 
     [Fact]
+    public void KeepsNoMoreThanTheLimit()
+    {
+        // 15 minutes kept: raw and minutes both stop at 15 minutes back.
+        var h = new History { Keep = 900 };
+        for (var t = 0; t <= 3600; t += 5) h.Add(t, 100, 50, 60);
+        Assert.Equal(2700, h.Raw[0].T);
+        Assert.True(h.Minutes[0].T >= 3600 - 900 - 60);
+        Assert.True(h.Points(900, 3600).Count > 100); // every reading for the 15-minute view
+
+        // A shorter limit set later drops the rest on the next trim.
+        var day = new History();
+        for (var t = 0; t <= 7200; t += 5) day.Add(t, 100, 50, 60);
+        day.Keep = 900;
+        day.Trim(7200);
+        Assert.Equal(6300, day.Raw[0].T);
+        Assert.True(day.Minutes[0].T >= 7200 - 900);
+    }
+
+    [Fact]
     public void SavesAndLoads()
     {
         var h = new History();
@@ -474,6 +493,12 @@ public class ChartScaleTests
         Assert.Equal(30, new AppSettings().HistorySaveMinutes);
         Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 60 }.ToJson())!.HistorySaveMinutes);
         Assert.Equal(30, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 7 }.ToJson())!.HistorySaveMinutes);
+        Assert.Equal(1440, new AppSettings().HistoryKeepMinutes);
+        Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 60 }.ToJson())!.HistoryKeepMinutes);
+        Assert.Equal(1440, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 9 }.ToJson())!.HistoryKeepMinutes);
+        // The chart never asks for more than is kept.
+        Assert.Equal(900, new AppSettings { ChartRange = 86400, HistoryKeepMinutes = 15 }.ChartRangeKept);
+        Assert.Equal(3600, new AppSettings { ChartRange = 3600 }.ChartRangeKept);
         Assert.Equal(900, AppSettings.FromJson(new AppSettings { ChartRange = 900 }.ToJson())!.ChartRange);
         Assert.Equal(3600, AppSettings.FromJson(new AppSettings { ChartRange = 1234 }.ToJson())!.ChartRange);
     }

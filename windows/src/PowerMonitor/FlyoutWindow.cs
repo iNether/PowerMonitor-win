@@ -165,7 +165,7 @@ sealed class FlyoutWindow : Window
         var body = new StackPanel { Padding = new Thickness(16, 16, 12, 0), Spacing = 16 };
         body.Children.Add(battery);
         body.Children.Add(_rows);
-        _chart = new HistoryChart(() => _host.Settings.ChartRange, range =>
+        _chart = new HistoryChart(() => _host.Settings.ChartRangeKept, () => _host.Settings.HistoryKeepMinutes * 60.0, range =>
         {
             _host.Remember(x => x with { ChartRange = range });
             Update();
@@ -216,7 +216,10 @@ sealed class FlyoutWindow : Window
         {
             if (_detached && e.DidPositionChange) _moved.Start(); // restarts while it moves
         };
-        root.LayoutUpdated += (_, _) => UpdateCaption();
+        // Not LayoutUpdated: that fires for every layout on this thread, any window's, so it
+        // kept a closed window alive and ran on it after it closed (opening Settings crashed).
+        root.SizeChanged += (_, _) => UpdateCaption();
+        _names.SizeChanged += (_, _) => UpdateCaption();
         _detached = host.Settings.WindowDetached;
         ShowDetached();
 
@@ -224,8 +227,14 @@ sealed class FlyoutWindow : Window
         _clock.Interval = TimeSpan.FromSeconds(1);
         _clock.Tick += (_, _) => UpdateStatus();
 
-        _host.Changed += Update;
+        // Hidden, it waits: Show brings it up to date first.
+        _host.Changed += UpdateIfOpen;
         Update();
+    }
+
+    void UpdateIfOpen()
+    {
+        if (!_releasing && AppWindow.IsVisible) Update();
     }
 
     /// <summary>The gear button was pressed.</summary>
@@ -260,6 +269,7 @@ sealed class FlyoutWindow : Window
     /// <summary>Makes the header the title bar while detached, and nothing while attached.</summary>
     void UpdateCaption()
     {
+        if (_releasing) return; // closed: there's no AppWindow any more
         RectInt32? caption = null;
         if (_detached && _names.XamlRoot is { } xamlRoot && _names.ActualWidth > 0)
         {
@@ -441,7 +451,7 @@ sealed class FlyoutWindow : Window
         _moving = false;
         _clock.Stop();
         _moved.Stop();
-        _host.Changed -= Update;
+        _host.Changed -= UpdateIfOpen;
         Close();
     }
 
@@ -491,7 +501,7 @@ sealed class FlyoutWindow : Window
         }
 
         // The station's history; outage-only mode reads no station, so it has none.
-        if (!_host.Settings.OutageOnly && _host.Settings.GatherData) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
+        if (!_host.Settings.OutageOnly && _host.Settings.GatherData) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept));
         UpdateOutage();
         UpdateStatus();
         FitLater();

@@ -18,6 +18,14 @@ public sealed class History
     public const double RawKeep = 3600;
     public const double MinutesKeep = 24 * 3600;
 
+    /// <summary>
+    /// How far back to keep anything, in seconds (Settings: 15 min, 1 h or 24 h). Raw readings
+    /// stay for an hour at most and minutes for a day at most, both cut to this.
+    /// </summary>
+    public double Keep { get; set; } = MinutesKeep;
+    double RawWindow => Math.Min(RawKeep, Keep);
+    double MinutesWindow => Math.Min(MinutesKeep, Keep);
+
     List<HistoryPoint> _raw = [];
     List<HistoryPoint> _minutes = [];
     Bucket? _bucket;
@@ -53,6 +61,7 @@ public sealed class History
         _minutes = other._minutes;
         _bucket = other._bucket;
         _last = other._last;
+        Keep = other.Keep;
     }
 
     public void Clear()
@@ -69,7 +78,7 @@ public sealed class History
         if (t <= _last) return false;
         _last = t;
         _raw.Add(new HistoryPoint(t, input, output, soc));
-        _raw.RemoveAll(p => p.T < t - RawKeep);
+        _raw.RemoveAll(p => p.T < t - RawWindow);
 
         var minute = Math.Floor(t / 60) * 60;
         if (_bucket is { } b && b.Minute != minute) Flush();
@@ -89,14 +98,14 @@ public sealed class History
         if (_bucket is not { } b) return;
         _bucket = null;
         _minutes.Add(b.Point);
-        _minutes.RemoveAll(p => p.T < b.Minute - MinutesKeep);
+        _minutes.RemoveAll(p => p.T < b.Minute - MinutesWindow);
     }
 
     /// <summary>Points of the last <paramref name="range"/> seconds, oldest first.</summary>
     public List<HistoryPoint> Points(double range, double now)
     {
         var from = now - range;
-        if (range <= RawKeep)
+        if (range <= RawWindow)
         {
             // Every reading, after the minutes from before the app started (only those are saved).
             var firstRaw = _raw.Count > 0 ? _raw[0].T : double.PositiveInfinity;
@@ -113,8 +122,8 @@ public sealed class History
     /// <summary>Drops points that fell out of the kept windows (after loading from disk).</summary>
     public void Trim(double now)
     {
-        _raw.RemoveAll(p => p.T < now - RawKeep);
-        _minutes.RemoveAll(p => p.T < now - MinutesKeep);
+        _raw.RemoveAll(p => p.T < now - RawWindow);
+        _minutes.RemoveAll(p => p.T < now - MinutesWindow);
         _last = Math.Max(_last, _raw.Count > 0 ? _raw[^1].T : 0);
     }
 
@@ -131,7 +140,7 @@ public sealed class History
         HistoryJson.Default.FileData);
 
     /// <summary>Reads a saved history; null if the text is not one.</summary>
-    public static History? FromJson(string json, double now)
+    public static History? FromJson(string json, double now, double keep = MinutesKeep)
     {
         FileData? d;
         try
@@ -143,7 +152,7 @@ public sealed class History
             return null;
         }
         if (d is not { Version: 1 }) return null;
-        var h = new History { Device = d.Device ?? "", _raw = d.Raw ?? [], _minutes = d.Minutes ?? [], _last = d.Last };
+        var h = new History { Keep = keep, Device = d.Device ?? "", _raw = d.Raw ?? [], _minutes = d.Minutes ?? [], _last = d.Last };
         if (d.Bucket is { N: > 0 } fb) h._bucket = new Bucket(fb.Minute) { N = fb.N, Input = fb.Input, Output = fb.Output, Soc = fb.Soc };
         h._raw.Sort((a, b) => a.T.CompareTo(b.T));
         h._minutes.Sort((a, b) => a.T.CompareTo(b.T));
@@ -152,15 +161,15 @@ public sealed class History
     }
 
     /// <summary>Loads the history saved at <paramref name="path"/>, or an empty one.</summary>
-    public static History Load(string path, DateTimeOffset now)
+    public static History Load(string path, DateTimeOffset now, double keep = MinutesKeep)
     {
         try
         {
-            if (File.Exists(path) && FromJson(File.ReadAllText(path), now.ToUnixTimeMilliseconds() / 1000.0) is { } h) return h;
+            if (File.Exists(path) && FromJson(File.ReadAllText(path), now.ToUnixTimeMilliseconds() / 1000.0, keep) is { } h) return h;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return new History();
+        return new History { Keep = keep };
     }
 
     /// <summary>Saves atomically: a crash mid-write leaves the previous file.</summary>
