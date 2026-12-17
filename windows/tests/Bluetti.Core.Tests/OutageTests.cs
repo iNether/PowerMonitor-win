@@ -321,10 +321,11 @@ public class OutageTests
         // One 3072 Wh pack at 60% is 1843 Wh: about 6 h 9 min at 300 W.
         var p = OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 300)!;
         Assert.Equal(369, p.Minutes);
-        Assert.Equal("If the grid goes off now: ~6 h 9 min", p.Text);
+        Assert.Equal("If the grid goes off now: until 15:09 (~6 h 9 min)", p.Until(At(9)));
+        Assert.Equal(12.3, p.Slots!.Value, 6);
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), null)!.Minutes); // the reading's own output
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Minutes);
-        Assert.Equal("If the grid goes off now: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Text);
+        Assert.Equal("If the grid goes off now: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Until(At(9)));
 
         // Already off, no reading, or outage-only mode: nothing to project.
         Assert.Null(OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300));

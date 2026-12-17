@@ -33,10 +33,13 @@ public sealed record OutageInfo(string Title, string Text, string? Detail, Outag
 /// <summary>The battery time if the grid went off now; <paramref name="Minutes"/> is null when nothing draws power.</summary>
 public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
 {
-    public string Text => Minutes is { } m ? $"If the grid goes off now: ~{Format.Minutes(m)}" : "If the grid goes off now: nothing draws power";
+    /// <summary>Where the battery would run out, in the schedule bar's half-hour slots after now; null for no end.</summary>
+    public double? Slots => Minutes is { } m ? m / 30.0 : null;
 
-    public string Tip => $"At {Format.Power(LoadW)}, the average output of the last 5 seconds, from {Soc:0}%. "
-        + "Over Wi-Fi the station is read every 15 seconds at most, so it's the latest reading.";
+    /// <summary>The hover line on the schedule bar: "If the grid goes off now: until 21:09 (~6 h 9 min)".</summary>
+    public string Until(DateTimeOffset now) => Minutes is { } m
+        ? $"If the grid goes off now: until {Outages.Clock(now.AddMinutes(m))} (~{Format.Minutes(m)})"
+        : "If the grid goes off now: nothing draws power";
 }
 
 /// <summary>Everything the outage texts are made from.</summary>

@@ -45,7 +45,10 @@ sealed class ScheduleCard
     /// <summary>The countdown to the planned end of the outage, beside the title (Windows only, as the user asked).</summary>
     public OutageCountdown? Countdown { get; set; }
 
-    /// <summary>The battery time if the grid went off now, above the countdown in the top-right corner; null for none.</summary>
+    /// <summary>
+    /// The battery time if the grid went off now; null for none. Hovering today's bar shows it as
+    /// a blue band from now that fades out where the battery would run out, and a line under the times.
+    /// </summary>
     public GridOffProjection? IfGridOffNow { get; set; }
 
     /// <summary>The card got taller or shorter: collapsed, expanded, or another view.</summary>
@@ -77,22 +80,33 @@ sealed class ScheduleCard
         else ShowProjection();
     }
 
-    TextBlock? _projection;
+    // Today's bar's band for IfGridOffNow, so a new reading moves its end without a redraw.
+    (Grid Band, Rectangle Fill, double Now)? _band;
 
-    TextBlock MakeProjection()
-    {
-        var line = Caption("");
-        line.HorizontalAlignment = HorizontalAlignment.Right;
-        line.Margin = new Thickness(0, 0, 0, -4);
-        return line;
-    }
-
+    /// <summary>Sizes the band to the battery time: solid blue from now, fading out over its last 1.5 hours.</summary>
     void ShowProjection()
     {
-        if (_projection is null || IfGridOffNow is not { } p) return;
-        _projection.Text = p.Text;
-        ToolTipService.SetToolTip(_projection, p.Tip);
-        AutomationProperties.SetName(_projection, p.Text);
+        if (_band is not { } b || IfGridOffNow is not { } p) return;
+        var room = 48 - b.Now;
+        // No end in sight (nothing draws power, or past the bar): it fades out at the bar's end.
+        var length = Math.Clamp(p.Slots ?? room, 0, room);
+        b.Band.ColumnDefinitions[0].Width = new GridLength(b.Now, GridUnitType.Star);
+        b.Band.ColumnDefinitions[1].Width = new GridLength(Math.Max(length, 0.001), GridUnitType.Star);
+        b.Band.ColumnDefinitions[2].Width = new GridLength(Math.Max(room - length, 0.001), GridUnitType.Star);
+        var fadeFrom = length > 0 ? Math.Max(0, 1 - 3 / length) : 0;
+        b.Fill.Fill = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5),
+            GradientStops =
+            {
+                new GradientStop { Color = Color.FromArgb(150, Blue.R, Blue.G, Blue.B), Offset = 0 },
+                new GradientStop { Color = Color.FromArgb(150, Blue.R, Blue.G, Blue.B), Offset = fadeFrom },
+                // A smooth ease out rather than a straight ramp.
+                new GradientStop { Color = Color.FromArgb(70, Blue.R, Blue.G, Blue.B), Offset = fadeFrom + (1 - fadeFrom) * 0.5 },
+                new GradientStop { Color = Color.FromArgb(18, Blue.R, Blue.G, Blue.B), Offset = fadeFrom + (1 - fadeFrom) * 0.8 },
+                new GradientStop { Color = Color.FromArgb(0, Blue.R, Blue.G, Blue.B), Offset = 1 },
+            },
+        };
     }
 
     /// <summary>Everything Draw shows, with now to the minute.</summary>
@@ -116,16 +130,7 @@ sealed class ScheduleCard
         var slots = _tomorrow ? info.Tomorrow : info.Today;
         var now = OutageCard.NowSlot(info);
         _stack.Children.Clear();
-        _projection = null;
-
-        // Over the head, on the right: how long the battery would last if the grid went off now.
-        // Its words change with every reading, so Show sets them without redrawing the card.
-        if (IfGridOffNow is not null)
-        {
-            _projection = MakeProjection(); // new each draw: it takes the theme's colours
-            _stack.Children.Add(_projection);
-            ShowProjection();
-        }
+        _band = null;
 
         // Title, then in the top-right corner the countdown, the view and collapse.
         var collapsed = _collapsed();
@@ -422,7 +427,8 @@ sealed class ScheduleCard
     /// A label like a tooltip with the exact times of the stretch under the mouse, drawn
     /// in the card itself: it shows whether or not the window has the focus.
     /// </summary>
-    void Hover(Panel host, UIElement[] targets, string key, Slot[] slots, Func<Point, int?> slotAt)
+    void Hover(Panel host, UIElement[] targets, string key, Slot[] slots, Func<Point, int?> slotAt,
+        Func<string?>? extra = null, Action<bool>? hovering = null)
     {
         var text = new TextBlock { FontSize = 12, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
         var label = new Border
@@ -441,7 +447,7 @@ sealed class ScheduleCard
         {
             if (slotAt(at) is not { } slot) return false;
             slot = Math.Clamp(slot, 0, slots.Length - 1);
-            text.Text = OutageCard.RangeText(slots, slot);
+            text.Text = OutageCard.RangeText(slots, slot) + (extra?.Invoke() is { } more ? "\n" + more : "");
             label.Visibility = Visibility.Visible;
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var size = label.DesiredSize;
@@ -458,18 +464,24 @@ sealed class ScheduleCard
             target.PointerMoved += (_, e) =>
             {
                 var at = e.GetCurrentPoint(host).Position;
-                if (Place(at)) _hover = (key, at);
-                else { Hide(); _hover = null; }
+                if (Place(at)) { _hover = (key, at); hovering?.Invoke(true); }
+                else { Hide(); _hover = null; hovering?.Invoke(false); }
             };
             target.PointerExited += (_, _) =>
             {
                 Hide();
+                hovering?.Invoke(false);
                 if (_hover?.Key == key) _hover = null;
             };
         }
         // Redrawn while the mouse is on it: put the label back where it was.
         if (_hover is { } h && h.Key == key)
-            host.Loaded += (_, _) => { if (_hover is { } still && still.Key == key) Place(still.At); };
+            host.Loaded += (_, _) =>
+            {
+                if (_hover is not { } still || still.Key != key) return;
+                Place(still.At);
+                hovering?.Invoke(true);
+            };
     }
 
     /// <summary>
@@ -656,6 +668,20 @@ sealed class ScheduleCard
             }
             Grid.SetColumnSpan(lines, Math.Max(1, bar.ColumnDefinitions.Count));
             bar.Children.Add(lines);
+
+            // Today: how long the battery would last if the grid went off now, shown while hovered.
+            if (now is >= 0 and < 48 && IfGridOffNow is not null)
+            {
+                var band = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+                for (var i = 0; i < 3; i++) band.ColumnDefinitions.Add(new ColumnDefinition());
+                var fill = new Rectangle();
+                Grid.SetColumn(fill, 1);
+                band.Children.Add(fill);
+                Grid.SetColumnSpan(band, Math.Max(1, bar.ColumnDefinitions.Count));
+                bar.Children.Add(band);
+                _band = (band, fill, now.Value);
+                ShowProjection();
+            }
         }
 
         var strip = new Grid { Height = StripHeight, Opacity = selected ? 1 : 0.85 };
@@ -664,8 +690,11 @@ sealed class ScheduleCard
         if (slots is not null)
         {
             bar.Background = new SolidColorBrush(Colors.Transparent);
+            var band = _band is { } b && b.Band.Parent == bar ? b.Band : null;
             Hover(strip, [bar], "bar " + label, slots,
-                p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null);
+                p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null,
+                band is null ? null : () => _info is { } i ? IfGridOffNow?.Until(i.Now) : null,
+                band is null ? null : on => band.Visibility = on ? Visibility.Visible : Visibility.Collapsed);
         }
         if (now is >= 0 and < 48)
         {
