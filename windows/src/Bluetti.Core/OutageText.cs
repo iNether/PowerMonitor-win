@@ -71,12 +71,18 @@ public static class OutageText
     /// <summary>
     /// How long the battery would last if the grid went off right now, at <paramref name="loadW"/>
     /// (the last few seconds' average output). Null in outage-only mode, without a fresh reading or a
-    /// known capacity, and while the grid is already off, when the battery time says it.
+    /// known capacity, and while the schedule card counts down an outage the station is in.
     /// </summary>
+    /// <remarks>
+    /// Shown whenever the station is connected otherwise. The grid-off guess alone doesn't hide it:
+    /// over Wi-Fi an AC300 or AC500 may say "off grid" with 0 V and no grid input while the grid is
+    /// there (a full battery, or a mode that runs the load from the battery), and the line then
+    /// went missing with the grid on.
+    /// </remarks>
     public static GridOffProjection? IfGridOffNow(OutageInput i, double? loadW)
     {
         if (i.StationOff || i.Reading is not { Soc: { } soc } r || r.CapacityWhNow is not { } cap) return null;
-        if (Outages.GridOff(r, i.Periods, i.Now, wasOff: false) || Countdown(i) is { Early: false }) return null;
+        if (Countdown(i) is { Early: false }) return null;
         var watts = loadW ?? r.TotalOut;
         if (watts <= PowerAverage.IdleWatts) return new GridOffProjection(watts, soc, null);
         var minutes = (int)Math.Round(soc / 100 * cap / watts * 60, MidpointRounding.AwayFromZero);

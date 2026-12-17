@@ -330,6 +330,11 @@ public class OutageTests
         Assert.Null(OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300));
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), null, null), 300));
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null) with { StationOff = true }, 300));
+
+        // Outside a planned outage, a reading that looks like the grid is off (0 V and no grid
+        // input, as an AC500 can say over Wi-Fi with the grid there) still shows it.
+        Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(0, 0), At(8, 30)), 300)!.Minutes);
+        Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(0, 0), null), 300)!.Minutes);
     }
 
     [Fact]
