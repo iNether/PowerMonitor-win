@@ -43,6 +43,9 @@ public sealed record AppSettings
 
     /// <summary>The window was detached from the taskbar: a free window that stays open where it was put.</summary>
     public bool WindowDetached { get; set; }
+    /// <summary>The history chart's span in seconds: 15 minutes, an hour or a day (<see cref="ChartScale.Ranges"/>).</summary>
+    public double ChartRange { get; set; } = 3600;
+
     /// <summary>Where the detached window was put, top-left in physical pixels; null before it was moved.</summary>
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
@@ -86,7 +89,10 @@ public sealed record AppSettings
         {
             var s = JsonSerializer.Deserialize(json, CoreJson.Default.AppSettings);
             // A missing, null or nonsensical range goes back to the defaults.
-            return s is not null && (s.GridRange is null || s.GridRange.Check() is not null) ? s with { GridRange = new() } : s;
+            if (s is not null && (s.GridRange is null || s.GridRange.Check() is not null)) s = s with { GridRange = new() };
+            // A chart span the window doesn't offer goes back to an hour.
+            if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };
+            return s;
         }
         catch (JsonException)
         {

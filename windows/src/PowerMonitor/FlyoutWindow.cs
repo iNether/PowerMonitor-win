@@ -17,7 +17,7 @@ namespace PowerMonitor;
 
 sealed class FlyoutWindow : Window
 {
-    const int WidthDip = 340, HeightDip = 400, Margin = 12;
+    const int WidthDip = 340, HeightDip = 580, Margin = 12;
 
     readonly MonitorHost _host;
     // Windows' own type ramp (Body, BodyStrong, Caption, Subtitle) and theme brushes,
@@ -39,6 +39,7 @@ sealed class FlyoutWindow : Window
     // The battery ring: a determinate ProgressRing, like the battery in Windows' quick settings.
     readonly ProgressRing _level = new() { IsIndeterminate = false, Minimum = 0, Maximum = 100, Width = 72, Height = 72 };
     readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 8 };
+    readonly HistoryChart _chart;
     readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
     readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
     // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
@@ -140,6 +141,12 @@ sealed class FlyoutWindow : Window
         body.Children.Add(header);
         body.Children.Add(battery);
         body.Children.Add(_rows);
+        _chart = new HistoryChart(() => _host.Settings.ChartRange, range =>
+        {
+            _host.Remember(x => x with { ChartRange = range });
+            Update();
+        });
+        body.Children.Add(_chart.View);
         footer.Margin = new Thickness(4);
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -332,6 +339,7 @@ sealed class FlyoutWindow : Window
             SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
+        _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
         UpdateStatus();
     }
 
