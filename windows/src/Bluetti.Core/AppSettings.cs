@@ -81,6 +81,15 @@ public sealed record AppSettings
     public string OutageSoonColour { get; set; } = OutageColour.SoonDefault;
     /// <summary>Outage-only mode: the plain bolt, while the timer counts down to the power coming back.</summary>
     public string OutageBackColour { get; set; } = OutageColour.BackDefault;
+    /// <summary>The schedule's power-on colour, "#RRGGBB"; null for the theme's green.</summary>
+    public string? ScheduleOnColour { get; set; }
+    /// <summary>The schedule's outage colour; null for the secondary text colour.</summary>
+    public string? ScheduleOffColour { get; set; }
+    /// <summary>The schedule's possible-outage colour; null for orange.</summary>
+    public string? ScheduleMaybeColour { get; set; }
+    /// <summary>The three schedule colours together.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ScheduleColours ScheduleColours => new(ScheduleOnColour, ScheduleOffColour, ScheduleMaybeColour);
     /// <summary>Outage-only mode is on: planned outages on and the station off.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OutageOnly => OutagesOn && !StationOn;
@@ -130,6 +139,9 @@ public sealed record AppSettings
             // A colour that can't be read goes back to its default.
             if (s is not null && OutageColour.Parse(s.OutageSoonColour) is null) s = s with { OutageSoonColour = OutageColour.SoonDefault };
             if (s is not null && OutageColour.Parse(s.OutageBackColour) is null) s = s with { OutageBackColour = OutageColour.BackDefault };
+            if (s is not null && s.ScheduleOnColour is not null && OutageColour.Parse(s.ScheduleOnColour) is null) s = s with { ScheduleOnColour = null };
+            if (s is not null && s.ScheduleOffColour is not null && OutageColour.Parse(s.ScheduleOffColour) is null) s = s with { ScheduleOffColour = null };
+            if (s is not null && s.ScheduleMaybeColour is not null && OutageColour.Parse(s.ScheduleMaybeColour) is null) s = s with { ScheduleMaybeColour = null };
             return s;
         }
         catch (JsonException)

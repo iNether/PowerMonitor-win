@@ -84,7 +84,8 @@ sealed class FlyoutWindow : Window
         _outage = new ScheduleCard(() => _host.Settings.ScheduleStyle,
             style => _host.Remember(x => x with { ScheduleStyle = style }),
             () => _host.Settings.ScheduleCollapsed,
-            collapsed => _host.Remember(x => x with { ScheduleCollapsed = collapsed }));
+            collapsed => _host.Remember(x => x with { ScheduleCollapsed = collapsed }),
+            () => _host.Settings.ScheduleColours);
         _outage.HeightChanged += FitLater;
         _theme.Set(_level, Control.BackgroundProperty, "ControlStrongFillColorDefaultBrush"); // the ring's track
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

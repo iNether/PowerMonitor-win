@@ -81,7 +81,9 @@ sealed class SettingsWindow : Window
     readonly StackPanel _onlyPanel = new() { Spacing = 16 };
     readonly StackPanel _colourRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     string _soonColour = OutageColour.SoonDefault, _backColour = OutageColour.BackDefault;
-    Border? _soonSwatch, _backSwatch;
+    string? _onColour, _offColour, _maybeColour;
+    readonly List<(Border Swatch, Func<Windows.UI.Color> Shown)> _swatches = [];
+    readonly StackPanel _scheduleColours = new() { Spacing = 8 };
 
     AppSettings _draft;
     CancellationTokenSource? _scanCts;
@@ -128,8 +130,22 @@ sealed class SettingsWindow : Window
             "With the icon hidden, the timer takes the colour instead. Off: everything in the taskbar's text colour.");
         _boltIcon.Toggled += (_, _) => ShowStationSide();
         _boltColours.Toggled += (_, _) => ShowStationSide();
-        _colourRow.Children.Add(ColourButton("Next outage", true));
-        _colourRow.Children.Add(ColourButton("Power back", false));
+        _colourRow.Children.Add(ColourButton("Next outage", "The crossed-out bolt, while counting to the next outage.",
+            () => _soonColour, v => _soonColour = v ?? OutageColour.SoonDefault, OutageColour.SoonDefault,
+            () => Parsed(_soonColour) ?? Colors.Transparent));
+        _colourRow.Children.Add(ColourButton("Power back", "The plain bolt, while counting to power back.",
+            () => _backColour, v => _backColour = v ?? OutageColour.BackDefault, OutageColour.BackDefault,
+            () => Parsed(_backColour) ?? Colors.Transparent));
+        // The schedule's colours: the ring, the bars and the day list in the window.
+        var scheduleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        scheduleButtons.Children.Add(ColourButton("Power on", "Power on, in the schedule. Default: green.",
+            () => _onColour, v => _onColour = v, null, () => Parsed(_onColour) ?? ThemeColour("SystemFillColorSuccessBrush")));
+        scheduleButtons.Children.Add(ColourButton("Outage", "Outages, in the schedule. Default: the text colour.",
+            () => _offColour, v => _offColour = v, null, () => Parsed(_offColour) ?? ThemeColour("TextFillColorSecondaryBrush")));
+        scheduleButtons.Children.Add(ColourButton("Possible outage", "Possible outages, in the schedule. Default: orange.",
+            () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
+        _scheduleColours.Children.Add(new TextBlock { Text = "Schedule colours" });
+        _scheduleColours.Children.Add(scheduleButtons);
         _onlyPanel.Children.Add(_boltIcon);
         _onlyPanel.Children.Add(_boltColours);
         _onlyPanel.Children.Add(_colourRow);
@@ -252,6 +268,8 @@ sealed class SettingsWindow : Window
         var grid = Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip }) _stationOnly.Add(e);
+        // Above the source credit, which stays last.
+        _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _scheduleColours);
         _outagePanel.Children.Add(_onlyPanel);
         root.Children.Add(Group("Planned outages", _outagesOn, _outagePanel));
         var scroll = new ScrollViewer { Content = root };
@@ -306,6 +324,9 @@ sealed class SettingsWindow : Window
         _boltColours.IsOn = _draft.OutageColours;
         _soonColour = _draft.OutageSoonColour;
         _backColour = _draft.OutageBackColour;
+        _onColour = _draft.ScheduleOnColour;
+        _offColour = _draft.ScheduleOffColour;
+        _maybeColour = _draft.ScheduleMaybeColour;
         Paint();
         _keepAddress.IsOn = _draft.KeepOutageAddress;
         _address = _draft.OutageAddress;
@@ -625,6 +646,9 @@ sealed class SettingsWindow : Window
             OutageColours = _boltColours.IsOn,
             OutageSoonColour = _soonColour,
             OutageBackColour = _backColour,
+            ScheduleOnColour = _onColour,
+            ScheduleOffColour = _offColour,
+            ScheduleMaybeColour = _maybeColour,
             OutagesOn = _outagesOn.IsOn,
             OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
             OutageQueue = queue,
@@ -676,16 +700,16 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>
-    /// A button showing one of the bolt's colours that opens a colour picker, with a
-    /// button there to go back to the default. <paramref name="soon"/>: the crossed-out
-    /// bolt's colour, before an outage; else the plain bolt's, during one.
+    /// A button showing a colour that opens a colour picker, with a button there to go
+    /// back to the default. <paramref name="get"/> and <paramref name="set"/> hold the
+    /// chosen "#RRGGBB" (null: the default); <paramref name="shown"/> is the colour it
+    /// stands for, the default included.
     /// </summary>
-    Button ColourButton(string label, bool soon)
+    Button ColourButton(string label, string tip, Func<string?> get, Action<string?> set, string? defaultText, Func<Windows.UI.Color> shown)
     {
         var swatch = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
         _theme.Set(swatch, Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
-        if (soon) _soonSwatch = swatch;
-        else _backSwatch = swatch;
+        _swatches.Add((swatch, shown));
         var button = new Button
         {
             Content = new StackPanel
@@ -695,7 +719,7 @@ sealed class SettingsWindow : Window
                 Children = { swatch, new TextBlock { Text = label } },
             },
         };
-        Tip(button, soon ? "The crossed-out bolt, while counting to the next outage." : "The plain bolt, while counting to power back.");
+        Tip(button, tip);
         var picker = new ColorPicker
         {
             IsAlphaEnabled = false,
@@ -703,37 +727,37 @@ sealed class SettingsWindow : Window
             IsColorChannelTextInputVisible = false,
             IsHexInputVisible = true,
         };
+        var quiet = false;
+        void Show(Windows.UI.Color c) { quiet = true; picker.Color = c; quiet = false; }
         var reset = new Button { Content = "Use the default" };
         var flyout = new Flyout { Content = new StackPanel { Spacing = 12, Children = { picker, reset } } };
-        flyout.Opening += (_, _) =>
-        {
-            if (OutageColour.Parse(soon ? _soonColour : _backColour) is { } c)
-                picker.Color = Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
-        };
+        flyout.Opening += (_, _) => Show(shown());
         picker.ColorChanged += (_, e) =>
         {
-            var text = OutageColour.Text(e.NewColor.R, e.NewColor.G, e.NewColor.B);
-            if (soon) _soonColour = text;
-            else _backColour = text;
+            if (quiet) return;
+            set(OutageColour.Text(e.NewColor.R, e.NewColor.G, e.NewColor.B));
             Paint();
         };
         reset.Click += (_, _) =>
         {
-            var text = soon ? OutageColour.SoonDefault : OutageColour.BackDefault;
-            if (OutageColour.Parse(text) is { } c) picker.Color = Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
+            set(defaultText);
+            Show(shown());
+            Paint();
         };
         button.Flyout = flyout;
         return button;
     }
 
-    /// <summary>Fills both colour buttons' swatches with the chosen colours.</summary>
+    static Windows.UI.Color? Parsed(string? text) =>
+        OutageColour.Parse(text) is { } c ? Windows.UI.Color.FromArgb(255, c.R, c.G, c.B) : null;
+
+    static Windows.UI.Color ThemeColour(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var b) && b is SolidColorBrush brush ? brush.Color : Colors.Gray;
+
+    /// <summary>Fills the colour buttons' swatches with the chosen colours.</summary>
     void Paint()
     {
-        static SolidColorBrush Fill(string text) => OutageColour.Parse(text) is { } c
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B))
-            : new SolidColorBrush(Colors.Transparent);
-        if (_soonSwatch is not null) _soonSwatch.Background = Fill(_soonColour);
-        if (_backSwatch is not null) _backSwatch.Background = Fill(_backColour);
+        foreach (var (swatch, shown) in _swatches) swatch.Background = new SolidColorBrush(shown());
     }
 
     /// <summary>A section: its name, then its settings on a card.</summary>

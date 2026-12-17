@@ -38,6 +38,7 @@ sealed class ScheduleCard
     string _drawn = "";
     // Where the hover label is, so a redraw (once a minute, for the "now" hand) keeps it.
     (string Key, Point At)? _hover;
+    readonly Func<ScheduleColours> _colours;
 
     public Border View { get; } = new() { Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
 
@@ -47,8 +48,10 @@ sealed class ScheduleCard
     /// <summary>The card got taller or shorter: collapsed, expanded, or another view.</summary>
     public event Action? HeightChanged;
 
-    public ScheduleCard(Func<ScheduleStyle> style, Action<ScheduleStyle> setStyle, Func<bool> collapsed, Action<bool> setCollapsed)
+    public ScheduleCard(Func<ScheduleStyle> style, Action<ScheduleStyle> setStyle, Func<bool> collapsed, Action<bool> setCollapsed,
+        Func<ScheduleColours> colours)
     {
+        _colours = colours;
         _style = style;
         _setStyle = setStyle;
         _collapsed = collapsed;
@@ -77,7 +80,7 @@ sealed class ScheduleCard
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
             Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Day(i.Today), Day(i.Tomorrow), i.DayStart,
-            Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme);
+            Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
     void Draw()
@@ -225,7 +228,6 @@ sealed class ScheduleCard
         if (stretches.Count > 1)
         {
             _stack.Children.Add(DayList(stretches, shown, _tomorrow ? null : info.Now));
-            _stack.Children.Add(Legend(stretches.Any(x => x.State == Slot.Maybe)));
         }
 
         if (_status.Length > 0) _stack.Children.Add(Caption(_status));
@@ -438,11 +440,10 @@ sealed class ScheduleCard
             host.Loaded += (_, _) => { if (_hover is { } still && still.Key == key) Place(still.At); };
     }
 
-    /// <summary>The outage symbol: a lightning bolt crossed out by one line.</summary>
     /// <summary>
     /// The whole day in two columns, read down the first, then the second: each stretch's
-    /// times and length, outages with a crossed-out bolt, possible outages with "!", and
-    /// power-on times in orange. The stretch under way stands out; those past are faded.
+    /// times and length, outages with a crossed-out bolt, possible outages with "!", in the
+    /// bar's colours. The stretch under way stands out; those past are faded.
     /// </summary>
     FrameworkElement DayList(IReadOnlyList<DayStretch> stretches, DateTimeOffset day, DateTimeOffset? now)
     {
@@ -451,10 +452,12 @@ sealed class ScheduleCard
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var rows = (stretches.Count + 1) / 2;
         for (var r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        // The power-on orange: the bolt's default colour on a dark window, darker on a light one so it reads.
-        var orange = new SolidColorBrush(_stack.ActualTheme == ElementTheme.Light
-            ? Windows.UI.Color.FromArgb(255, 0xB8, 0x5A, 0x00) : Windows.UI.Color.FromArgb(255, 0xFF, 0x96, 0x24));
+        // The bar's colours (green with power, orange for a possible outage, outages in the
+        // secondary text colour), or the ones chosen in Settings.
+        var green = new SolidColorBrush(OnColour());
+        var orange = new SolidColorBrush(MaybeColour());
         var secondary = Brush("TextFillColorSecondaryBrush");
+        var off = _colours().Off is { } o && Custom(o) is { } oc ? new SolidColorBrush(oc) : secondary;
         for (var i = 0; i < stretches.Count; i++)
         {
             var x = stretches[i];
@@ -462,17 +465,17 @@ sealed class ScheduleCard
             cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            if (x.State == Slot.Off) cell.Children.Add(PowerOffIcon(12, secondary));
+            if (x.State == Slot.Off) cell.Children.Add(PowerOffIcon(12, off));
             else if (x.State == Slot.Maybe)
             {
-                var maybe = new FontIcon { Glyph = "\uEB90", FontSize = 12, Foreground = secondary, VerticalAlignment = VerticalAlignment.Center };
+                var maybe = new FontIcon { Glyph = "\uEB90", FontSize = 12, Foreground = orange, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(maybe, "Possible outage");
                 cell.Children.Add(maybe);
             }
             var range = new TextBlock
             {
                 Text = OutageCard.StretchText(x, day), Style = Style("BodyTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
-                Foreground = x.State == Slot.On ? orange : secondary,
+                Foreground = x.State switch { Slot.On => green, Slot.Maybe => orange, _ => off },
                 FontSize = 13,
             };
             Grid.SetColumn(range, 1);
@@ -496,21 +499,6 @@ sealed class ScheduleCard
             grid.Children.Add(cell);
         }
         return grid;
-    }
-
-    /// <summary>What the list's icons mean, on one line.</summary>
-    FrameworkElement Legend(bool maybe)
-    {
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var secondary = Brush("TextFillColorSecondaryBrush");
-        line.Children.Add(PowerOffIcon(12, secondary));
-        line.Children.Add(Caption("Outage"));
-        if (maybe)
-        {
-            line.Children.Add(new FontIcon { Glyph = "\uEB90", FontSize = 12, Foreground = secondary, Margin = new Thickness(10, 0, 0, 0) });
-            line.Children.Add(Caption("Possible outage"));
-        }
-        return line;
     }
 
     static FrameworkElement PowerOffIcon(double size, Brush brush)
@@ -668,23 +656,33 @@ sealed class ScheduleCard
         return row;
     }
 
-    /// <summary>Green with power, the text colour at half strength without, orange for maybe; faded when past.</summary>
-    static Brush SlotBrush(Slot? slot, bool emergency, bool past)
+    /// <summary>
+    /// Green with power, the text colour at half strength without, orange for maybe, or the
+    /// colours chosen in Settings; faded when past.
+    /// </summary>
+    Brush SlotBrush(Slot? slot, bool emergency, bool past)
     {
         var ink = Ink();
+        var offColour = _colours().Off is { } o ? Custom(o) : null;
         (Color color, double opacity) = emergency && slot is not null
             ? (Colour("SystemFillColorCriticalBrush"), 0.45)
             : slot switch
             {
-                Slot.On => (Colour("SystemFillColorSuccessBrush"), 1.0),
-                Slot.Off => (ink, 0.5),
-                Slot.Maybe => (Orange, 1.0),
+                Slot.On => (OnColour(), 1.0),
+                Slot.Off => offColour is { } c ? (c, 1.0) : (ink, 0.5),
+                Slot.Maybe => (MaybeColour(), 1.0),
                 _ => (ink, 0.08),
             };
         return new SolidColorBrush(color) { Opacity = past ? opacity * 0.35 : opacity };
     }
 
     static Color Ink() => Colour("TextFillColorPrimaryBrush");
+
+    Color OnColour() => _colours().On is { } t && Custom(t) is { } c ? c : Colour("SystemFillColorSuccessBrush");
+
+    Color MaybeColour() => _colours().Maybe is { } t && Custom(t) is { } c ? c : Orange;
+
+    static Color? Custom(string text) => OutageColour.Parse(text) is { } c ? Color.FromArgb(255, c.R, c.G, c.B) : null;
 
     static Color Colour(string key) => Brush(key) is SolidColorBrush b ? b.Color : Colors.Gray;
 

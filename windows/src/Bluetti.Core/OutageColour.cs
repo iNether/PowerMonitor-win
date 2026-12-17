@@ -24,3 +24,10 @@ public static class OutageColour
     /// <summary>"#FF180B".</summary>
     public static string Text(byte r, byte g, byte b) => $"#{r:X2}{g:X2}{b:X2}";
 }
+
+/// <summary>
+/// The schedule's colours, shared by the ring, the bars and the day list. Null keeps the
+/// default: the theme's green with power, the secondary text colour for an outage, orange
+/// (#FF9500) for a possible outage.
+/// </summary>
+public sealed record ScheduleColours(string? On = null, string? Off = null, string? Maybe = null);
