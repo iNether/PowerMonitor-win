@@ -43,6 +43,8 @@ public sealed record AppSettings
 
     /// <summary>The window was detached from the taskbar: a free window that stays open where it was put.</summary>
     public bool WindowDetached { get; set; }
+    /// <summary>The history chart shows in the window.</summary>
+    public bool ShowChart { get; set; } = true;
     /// <summary>The history chart's span in seconds: 15 minutes, an hour or a day (<see cref="ChartScale.Ranges"/>).</summary>
     public double ChartRange { get; set; } = 3600;
 

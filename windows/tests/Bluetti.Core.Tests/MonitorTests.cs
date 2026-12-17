@@ -461,6 +461,8 @@ public class ChartScaleTests
     public void ChartRangeIsOneTheWindowOffers()
     {
         Assert.Equal(3600, new AppSettings().ChartRange);
+        Assert.True(new AppSettings().ShowChart);
+        Assert.False(AppSettings.FromJson(new AppSettings { ShowChart = false }.ToJson())!.ShowChart);
         Assert.Equal(900, AppSettings.FromJson(new AppSettings { ChartRange = 900 }.ToJson())!.ChartRange);
         Assert.Equal(3600, AppSettings.FromJson(new AppSettings { ChartRange = 1234 }.ToJson())!.ChartRange);
     }

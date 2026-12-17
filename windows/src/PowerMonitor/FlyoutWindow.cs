@@ -18,7 +18,7 @@ namespace PowerMonitor;
 
 sealed class FlyoutWindow : Window
 {
-    const int WidthDip = 340, HeightDip = 580, OutageHeightDip = 440, Margin = 12;
+    const int WidthDip = 340, HeightDip = 580, OutageHeightDip = 440, ChartDip = 180, Margin = 12;
 
     readonly MonitorHost _host;
     // Windows' own type ramp (Body, BodyStrong, Caption, Subtitle) and theme brushes,
@@ -295,7 +295,7 @@ sealed class FlyoutWindow : Window
         if (scale <= 0) scale = 1;
         // As tall as the content (so a collapsed schedule opens collapsed, with no frame
         // at full height first), or a guess if it can't be measured yet.
-        var height = ContentHeight() ?? HeightDip + (_host.Outages.On ? OutageHeightDip : 0);
+        var height = ContentHeight() ?? HeightDip - (_host.Settings.ShowChart ? 0 : ChartDip) + (_host.Outages.On ? OutageHeightDip : 0);
         int w = (int)(WidthDip * scale), m = (int)(Margin * scale);
         // On a small screen the window is as tall as fits; the rest scrolls.
         var h = Math.Min((int)Math.Ceiling(height * scale) + Chrome(), area.Height - 2 * m);
@@ -367,7 +367,8 @@ sealed class FlyoutWindow : Window
     {
         // Outage-only mode: no station, so just the schedule.
         var only = _host.Settings.OutageOnly;
-        _battery.Visibility = _rows.Visibility = _chart.View.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+        _battery.Visibility = _rows.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+        _chart.View.Visibility = only || !_host.Settings.ShowChart ? Visibility.Collapsed : Visibility.Visible;
         var r = only ? null : _host.Latest;
         _title.Text = only ? "Planned outages" : _host.StationName ?? r?.Model ?? "Power station";
         // No serial number on the window: it would be in every screenshot (it's in Settings).
@@ -408,7 +409,7 @@ sealed class FlyoutWindow : Window
         }
 
         // The station's history; outage-only mode reads no station, so it has none.
-        if (!_host.Settings.OutageOnly) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
+        if (!_host.Settings.OutageOnly && _host.Settings.ShowChart) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
         UpdateOutage();
         UpdateStatus();
         FitLater();

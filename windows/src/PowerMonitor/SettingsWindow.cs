@@ -48,6 +48,7 @@ sealed class SettingsWindow : Window
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _intervalNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _keepConnected = new();
+    readonly ToggleSwitch _showChart = new();
     readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -106,6 +107,8 @@ sealed class SettingsWindow : Window
         // the rest is in a tooltip on the setting itself.
         Describe(_keepConnected, "Stay connected", "The BLUETTI phone app can't connect while this is on.",
             "Faster and lighter than connecting for each reading.");
+        Describe(_showChart, "History chart in the window", null,
+            "Power in, power out and battery over the last 15 minutes, hour or day. The history is kept either way.");
         Describe(_batteryOnStrip, "Battery icon on the taskbar", null,
             "Left of the text, like the weather's icon. Red below 20 % unless charging.");
         Describe(_gridOnStrip, "Show grid voltage while charging", null,
@@ -267,7 +270,7 @@ sealed class SettingsWindow : Window
         _stationPanel.Children.Add(_bluetoothPanel);
         _stationPanel.Children.Add(_wifiPanel);
         root.Children.Add(Group("Station", _stationOn, _stationPanel));
-        var readings = Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote));
+        var readings = Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _showChart);
         root.Children.Add(readings);
         root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
         var grid = Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
@@ -318,6 +321,7 @@ sealed class SettingsWindow : Window
         _port.Value = _draft.WifiPort;
         _interval.Value = _draft.Interval;
         _keepConnected.IsOn = _draft.KeepConnected;
+        _showChart.IsOn = _draft.ShowChart;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
@@ -676,6 +680,7 @@ sealed class SettingsWindow : Window
             WifiPort = double.IsNaN(_port.Value) ? ModbusTcpClient.DefaultPort : (int)_port.Value,
             Interval = double.IsNaN(_interval.Value) ? 3 : Math.Clamp(_interval.Value, 2, 600),
             KeepConnected = _keepConnected.IsOn,
+            ShowChart = _showChart.IsOn,
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
