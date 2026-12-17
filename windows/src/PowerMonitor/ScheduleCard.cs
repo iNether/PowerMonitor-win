@@ -378,26 +378,33 @@ sealed class ScheduleCard
 
         // How long the battery would last if the grid went off now, along the ring from the
         // hand (or from midnight on tomorrow's), shown while hovered. Steady, then short arcs
-        // that ease out to nothing.
+        // that ease out to nothing. On today's ring a band that runs past midnight goes on
+        // round the clock as a second, thinner lap just inside the first, so the hours it
+        // passes over again stay readable.
         Canvas? bandLayer = null;
         if (_bandNow is { } bandNow && IfGridOffNow is not null)
         {
             bandLayer = new Canvas { Width = size, Height = size, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            double lapWidth = mini ? 5 : 7, lapRadius = r - width / 2 - 1 - lapWidth / 2;
+            var laps = dayStart == 0 ? 2 : 1;
             void Arc(double startSlot, double endSlot, Color colour)
             {
-                double a = (startSlot - dayStart) * step, e = (endSlot - dayStart) * step;
+                var lap = (int)Math.Floor((startSlot - dayStart) / 48 + 1e-9);
+                if (lap >= laps) return;
+                double radius = lap == 0 ? r : lapRadius, thickness = lap == 0 ? width : lapWidth;
+                double a = (startSlot - dayStart - lap * 48) * step, e = (endSlot - dayStart - lap * 48) * step;
                 if (e - a < 0.05) return;
-                var figure = new PathFigure { StartPoint = At(a, r), IsClosed = false };
+                var figure = new PathFigure { StartPoint = At(a, radius), IsClosed = false };
                 figure.Segments.Add(new ArcSegment
                 {
-                    Point = At(Math.Min(e, a + 359.99), r), Size = new Size(r, r),
+                    Point = At(Math.Min(e, a + 359.99), radius), Size = new Size(radius, radius),
                     IsLargeArc = e - a > 180, SweepDirection = SweepDirection.Clockwise,
                 });
                 var geometry = new PathGeometry();
                 geometry.Figures.Add(figure);
                 bandLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
                 {
-                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(colour),
+                    Data = geometry, StrokeThickness = thickness, Stroke = new SolidColorBrush(colour),
                 });
             }
             _bandUpdates.Add(() =>
@@ -405,14 +412,21 @@ sealed class ScheduleCard
                 if (IfGridOffNow is not { } p) return;
                 bandLayer.Children.Clear();
                 var band = BandSpan(p, bandNow);
-                double a = Math.Max(band.From, dayStart), b = Math.Min(band.To, dayStart + 48);
+                double a = Math.Max(band.From, dayStart), b = Math.Min(band.To, dayStart + 48 * laps);
                 if (b <= a) return;
                 // The fade in short pieces, each a step fainter (the ring can't take a gradient along it);
-                // a hair of overlap so no seams show between them.
+                // a hair of overlap so no seams show between them. Each lap ends at midnight.
                 var stops = BandStops(band, a, b);
+                for (var lap = 1; lap < laps; lap++)
+                    if (dayStart + 48 * lap is var midnight && midnight > a && midnight < b) stops.Add(midnight);
+                stops = stops.Distinct().Order().ToList();
                 for (var i = 0; i + 1 < stops.Count; i++)
-                    Arc(stops[i], stops[i + 1] + (i + 2 < stops.Count ? 0.02 : 0),
-                        BandColour(band, (stops[i] + stops[i + 1]) / 2, RingBlue));
+                {
+                    var end = stops[i + 1];
+                    var lapEnds = (end - dayStart) % 48 == 0;
+                    Arc(stops[i], end + (i + 2 < stops.Count && !lapEnds ? 0.02 : 0),
+                        BandColour(band, (stops[i] + end) / 2, RingBlue));
+                }
             });
             _bandUpdates[^1]();
             _bandHosts.Add(bandLayer);
