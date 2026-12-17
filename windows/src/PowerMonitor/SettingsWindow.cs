@@ -77,6 +77,7 @@ sealed class SettingsWindow : Window
     readonly StackPanel _stationPanel = new() { Spacing = 16 };
     readonly List<UIElement> _stationOnly = [];
     readonly ToggleSwitch _boltIcon = new();
+    readonly ToggleSwitch _timerColour = new();
     readonly ToggleSwitch _boltColours = new();
     readonly StackPanel _onlyPanel = new() { Spacing = 16 };
     readonly StackPanel _colourRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -128,7 +129,7 @@ sealed class SettingsWindow : Window
             "Crossed out while counting to the next outage, plain while counting to power back. " +
             "In front of the outage timer, or in place of the battery with the power station off.");
         Describe(_boltColours, "Colour the bolt", null,
-            "With the power station on, the outage timer takes the colour too. Off: the taskbar's text colour.");
+            "With the icon hidden, the timer takes the colour instead. Off: the taskbar's text colour.");
         _boltIcon.Toggled += (_, _) => ShowStationSide();
         _boltColours.Toggled += (_, _) => ShowStationSide();
         _colourRow.Children.Add(ColourButton("Next outage", "The crossed-out bolt, while counting to the next outage.",
@@ -147,9 +148,12 @@ sealed class SettingsWindow : Window
             () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
         _scheduleColours.Children.Add(new TextBlock { Text = "Schedule colours" });
         _scheduleColours.Children.Add(scheduleButtons);
+        Describe(_timerColour, "Colour the outage timer too", null,
+            "With the power station on, the timer next to the bolt in the same colour. Off: the taskbar's text colour.");
         _onlyPanel.Children.Add(_boltIcon);
         _onlyPanel.Children.Add(_boltColours);
         _onlyPanel.Children.Add(_colourRow);
+        _onlyPanel.Children.Add(_timerColour);
 
         _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi.";
         Tip(_limits, "Yellow or red outside these limits, on the taskbar and in the window.");
@@ -322,6 +326,7 @@ sealed class SettingsWindow : Window
         _outagesOn.IsOn = _draft.OutagesOn;
         _stationOn.IsOn = _draft.StationOn;
         _boltIcon.IsOn = _draft.OutageIcon;
+        _timerColour.IsOn = _draft.OutageTimerColour;
         _boltColours.IsOn = _draft.OutageColours;
         _soonColour = _draft.OutageSoonColour;
         _backColour = _draft.OutageBackColour;
@@ -644,6 +649,7 @@ sealed class SettingsWindow : Window
         {
             StationOn = _stationOn.IsOn,
             OutageIcon = _boltIcon.IsOn,
+            OutageTimerColour = _timerColour.IsOn,
             OutageColours = _boltColours.IsOn,
             OutageSoonColour = _soonColour,
             OutageBackColour = _backColour,
@@ -693,10 +699,11 @@ sealed class SettingsWindow : Window
         _strip.Header = station ? "Battery text on the taskbar" : "Outage timer on the taskbar";
         _onlyPanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _colourRow.Visibility = _boltColours.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        // Only where there's a coloured bolt beside a timer that could share it.
+        _timerColour.Visibility = station && _boltIcon.IsOn && _boltColours.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _boltColours.Header = new TextBlock
         {
-            Text = station ? (_boltIcon.IsOn ? "Colour the bolt and the timer" : "Colour the timer")
-                : _boltIcon.IsOn ? "Colour the bolt" : "Colour the timer",
+            Text = _boltIcon.IsOn ? "Colour the bolt" : "Colour the timer",
             TextWrapping = TextWrapping.Wrap,
         };
     }

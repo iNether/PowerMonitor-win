@@ -319,6 +319,7 @@ public class OutageTests
         Assert.False(d.OutageOnly);
         Assert.True(d.OutageIcon);
         Assert.True(d.OutageColours);
+        Assert.False(d.OutageTimerColour); // only the bolt is coloured unless Settings says so
         Assert.Equal("#FF180B", d.OutageSoonColour);
         Assert.Equal("#FF9624", d.OutageBackColour);
         Assert.True((d with { OutagesOn = true, StationOn = false }).OutageOnly);

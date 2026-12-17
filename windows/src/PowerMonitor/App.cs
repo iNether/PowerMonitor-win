@@ -115,15 +115,17 @@ sealed partial class App : Application, IXamlMetadataProvider
         var line = OutageText.TooltipLine(countdown) ?? (timer is null ? null : OutageText.ScheduleLine(outage!, timer));
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, line));
         // The outage timer's bolt, as in outage-only mode: crossed out while counting to the
-        // next outage, plain while the grid is off. The timer takes the bolt's colour, or
-        // green or red when the station says the grid is back early or still off.
+        // next outage, plain while the grid is off. The timer stays in the text colour unless
+        // Settings gives it the bolt's (or there's no bolt); green or red when the station
+        // says the grid is back early or still off.
         var crossed = countdown is null && timer is { GridOff: false };
         var tint = !settings.OutageColours || timerText is null ? null
             : OutageColour.Parse(crossed ? settings.OutageSoonColour : settings.OutageBackColour);
         var bolt = settings.OutageIcon && timerText is not null ? new StripBolt(crossed, tint) : (StripBolt?)null;
+        var timerTint = settings.OutageTimerColour || !settings.OutageIcon ? tint : null;
         var timerPart = timerText is null ? (StripPart?)null
             : countdown is { Overdue: true } || countdown is { Early: true } ? new StripPart(timerText, OutageTone(countdown))
-            : tint is { } t ? new StripPart(timerText, StripTone.Custom, t)
+            : timerTint is { } t ? new StripPart(timerText, StripTone.Custom, t)
             : new StripPart(timerText, StripTone.Normal);
         _strip?.SetInlineBolt(bolt);
         _strip?.SetBattery(settings.TaskbarBatteryIcon ? state : null,
