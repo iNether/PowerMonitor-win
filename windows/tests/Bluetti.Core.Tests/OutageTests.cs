@@ -324,8 +324,17 @@ public class OutageTests
         Assert.Equal("If the grid goes off now: until 15:09 (~6 h 9 min)", p.Until(At(9)));
         Assert.Equal(12.3, p.Slots!.Value, 6);
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), null)!.Minutes); // the reading's own output
+        // Charging from the grid at 1500 W while 300 W goes out: the time comes from the output
+        // alone, not from the balance, which would say the battery isn't draining at all.
+        Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 1500), null), 300)!.Minutes);
+        Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 1500), null), null)!.Minutes);
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Minutes);
         Assert.Equal("If the grid goes off now: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Until(At(9)));
+
+        // Past midnight: the day goes with the time.
+        Assert.Equal("If the grid goes off now: until 18:13 (~9 h 13 min)", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 200)!.Until(At(9)));
+        Assert.StartsWith("If the grid goes off now: until tomorrow 21:52 (", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 50)!.Until(At(9)));
+        Assert.StartsWith("If the grid goes off now: until Mon 13:40 (", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 35)!.Until(At(9)));
 
         // Already off, no reading, or outage-only mode: nothing to project.
         Assert.Null(OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300));
@@ -336,6 +345,29 @@ public class OutageTests
         // input, as an AC500 can say over Wi-Fi with the grid there) still shows it.
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(0, 0), At(8, 30)), 300)!.Minutes);
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(0, 0), null), 300)!.Minutes);
+    }
+
+    [Fact]
+    public void TheTimersBoltFollowsTheOutageNotTheGrid()
+    {
+        OffPeriod[] p = [new(At(10, 30), At(13, 30), At(14))];
+        OutageInput Input(DateTimeOffset now, Reading? r, DateTimeOffset? since, bool only = false) =>
+            new("6.2", new List<DaySchedule>(), p, null, null, r, since, now, StationOff: only);
+
+        // Before the outage: crossed out, counting to it.
+        Assert.True(OutageText.BoltCrossed(Input(At(9), R(229, 600), null)));
+        // During it, plain: with the grid off, with the grid back early, and with no reading.
+        Assert.False(OutageText.BoltCrossed(Input(At(12), R(0, 0), At(10, 31))));
+        Assert.True(OutageText.Countdown(Input(At(12), R(229, 600), null))!.Early);
+        Assert.False(OutageText.BoltCrossed(Input(At(12), R(229, 600), null)));
+        Assert.False(OutageText.BoltCrossed(Input(At(12), null, null)));
+        // Past the planned end with the grid still off: still the outage's.
+        Assert.False(OutageText.BoltCrossed(Input(At(14, 20), R(0, 0), At(10, 31))));
+        // Outage-only mode goes by the schedule alone.
+        Assert.True(OutageText.BoltCrossed(Input(At(9), null, null, only: true)));
+        Assert.False(OutageText.BoltCrossed(Input(At(12), null, null, only: true)));
+        // Nothing ahead: no bolt.
+        Assert.Null(OutageText.BoltCrossed(Input(At(20), R(229, 600), null)));
     }
 
     [Fact]

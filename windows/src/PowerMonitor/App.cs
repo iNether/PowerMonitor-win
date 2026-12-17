@@ -157,7 +157,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         // next outage, plain while the grid is off. The timer stays in the text colour unless
         // Settings gives it the bolt's (or there's no bolt); green or red when the station
         // says the grid is back early or still off.
-        var crossed = countdown is null && timer is { GridOff: false };
+        var crossed = outage is not null && OutageText.BoltCrossed(outage) == true;
         var tint = !settings.OutageColours || timerText is null ? null
             : OutageColour.Parse(crossed ? settings.OutageSoonColour : settings.OutageBackColour);
         var bolt = settings.OutageIcon && timerText is not null ? new StripBolt(crossed, tint) : (StripBolt?)null;
@@ -201,7 +201,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         var timer = Outages.Timer(outage.Periods, outage.Now);
         var colour = !s.OutageColours || timer is null ? null
             : OutageColour.Parse(timer.GridOff ? s.OutageBackColour : s.OutageSoonColour);
-        var crossed = timer is { GridOff: false };
+        var crossed = OutageText.BoltCrossed(outage) == true;
         _tray.Update(IconArt.DrawBolt(_tray.IconSize, light, crossed, colour),
             "Power Monitor\n" + OutageText.OnlyTooltip(outage, timer));
         _strip?.SetBattery(null, false);

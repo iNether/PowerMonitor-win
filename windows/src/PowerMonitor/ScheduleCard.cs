@@ -80,33 +80,57 @@ sealed class ScheduleCard
         else ShowProjection();
     }
 
-    // Today's bar's band for IfGridOffNow, so a new reading moves its end without a redraw.
-    (Grid Band, Rectangle Fill, double Now)? _band;
+    // Today's band for IfGridOffNow on the bar or the ring; run again with each reading so
+    // its end follows the battery time without a redraw.
+    // The battery time if the grid went off now, as a blue band from now on today's bar or
+    // ring, going on into tomorrow's when it lasts past midnight. Every bar or ring that shows
+    // a part of it adds its drawing and its layer; hovering any of them shows them all.
+    readonly List<Action> _bandUpdates = [];
+    List<UIElement> _bandHosts = [];
+    double? _bandNow; // today's now, in half-hour slots
 
-    /// <summary>Sizes the band to the battery time: solid blue from now, fading out over its last 1.5 hours.</summary>
     void ShowProjection()
     {
-        if (_band is not { } b || IfGridOffNow is not { } p) return;
-        var room = 48 - b.Now;
-        // No end in sight (nothing draws power, or past the bar): it fades out at the bar's end.
-        var length = Math.Clamp(p.Slots ?? room, 0, room);
-        b.Band.ColumnDefinitions[0].Width = new GridLength(b.Now, GridUnitType.Star);
-        b.Band.ColumnDefinitions[1].Width = new GridLength(Math.Max(length, 0.001), GridUnitType.Star);
-        b.Band.ColumnDefinitions[2].Width = new GridLength(Math.Max(room - length, 0.001), GridUnitType.Star);
-        var fadeFrom = length > 0 ? Math.Max(0, 1 - 3 / length) : 0;
-        b.Fill.Fill = new LinearGradientBrush
-        {
-            StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5),
-            GradientStops =
-            {
-                new GradientStop { Color = Color.FromArgb(150, Blue.R, Blue.G, Blue.B), Offset = 0 },
-                new GradientStop { Color = Color.FromArgb(150, Blue.R, Blue.G, Blue.B), Offset = fadeFrom },
-                // A smooth ease out rather than a straight ramp.
-                new GradientStop { Color = Color.FromArgb(70, Blue.R, Blue.G, Blue.B), Offset = fadeFrom + (1 - fadeFrom) * 0.5 },
-                new GradientStop { Color = Color.FromArgb(18, Blue.R, Blue.G, Blue.B), Offset = fadeFrom + (1 - fadeFrom) * 0.8 },
-                new GradientStop { Color = Color.FromArgb(0, Blue.R, Blue.G, Blue.B), Offset = 1 },
-            },
-        };
+        foreach (var update in _bandUpdates) update();
+    }
+
+    void ShowBands(bool on)
+    {
+        foreach (var host in _bandHosts) host.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>A darker blue for the ring than the bars' (the ring's hand is the bars' blue).</summary>
+    static readonly Color RingBlue = Color.FromArgb(255, 0x00, 0x4F, 0xC4);
+
+    /// <summary>
+    /// The band in half-hour slots from today's midnight: from now to where the battery runs
+    /// out, drawn to the end of tomorrow at most (no end, as when nothing draws power, also
+    /// stops there), fading over its last 1.5 hours before its real end.
+    /// </summary>
+    readonly record struct Band(double From, double To, double FadeFrom, double End);
+
+    static Band BandSpan(GridOffProjection p, double now)
+    {
+        var end = p.Slots is { } slots ? now + slots : double.PositiveInfinity;
+        return new Band(now, Math.Min(end, 96), Math.Max(now, end - 3), end);
+    }
+
+    /// <summary>The band's colour at a slot: steady, then easing out to nothing at its end.</summary>
+    static Color BandColour(Band band, double at, Color blue)
+    {
+        var e = at <= band.FadeFrom ? 0 : Math.Min(1, (at - band.FadeFrom) / Math.Max(1e-6, band.End - band.FadeFrom));
+        var alpha = 150 * (1 - e) * (1 - e);
+        return Color.FromArgb((byte)Math.Round(Math.Clamp(alpha, 0, 255)), blue.R, blue.G, blue.B);
+    }
+
+    /// <summary>Where the colour changes along [a, b]: its ends, and close steps over the fade.</summary>
+    static List<double> BandStops(Band band, double a, double b)
+    {
+        var stops = new List<double> { a, b };
+        var fade = Math.Max(a, band.FadeFrom);
+        for (var i = 0; i <= 16 && fade < b; i++) stops.Add(fade + (b - fade) * i / 16);
+        stops.Sort();
+        return stops.Distinct().ToList();
     }
 
     /// <summary>Everything Draw shows, with now to the minute.</summary>
@@ -130,7 +154,9 @@ sealed class ScheduleCard
         var slots = _tomorrow ? info.Tomorrow : info.Today;
         var now = OutageCard.NowSlot(info);
         _stack.Children.Clear();
-        _band = null;
+        _bandUpdates.Clear();
+        _bandHosts = [];
+        _bandNow = now is >= 0 and < 48 ? now : null;
 
         // Title, then in the top-right corner the countdown, the view and collapse.
         var collapsed = _collapsed();
@@ -196,7 +222,7 @@ sealed class ScheduleCard
 
         var emergency = info.Emergency is not null;
         if (style == ScheduleStyle.Ring)
-            _stack.Children.Add(Ring(slots, _tomorrow ? null : now, emergency, OutageCard.Center(info, _tomorrow)));
+            _stack.Children.Add(Ring(slots, _tomorrow ? null : now, emergency, OutageCard.Center(info, _tomorrow), dayStart: _tomorrow ? 48 : 0));
         else
             _stack.Children.Add(Strips(info, now, emergency));
 
@@ -271,7 +297,7 @@ sealed class ScheduleCard
     }
 
     /// <summary>The day clockwise from midnight at the top: green with power, dark without, orange for maybe.</summary>
-    FrameworkElement Ring(Slot[]? slots, double? now, bool emergency, RingCenter center, bool mini = false)
+    FrameworkElement Ring(Slot[]? slots, double? now, bool emergency, RingCenter center, bool mini = false, double dayStart = 0)
     {
         double size = mini ? MiniSize : RingSize, width = mini ? MiniWidth : RingWidth;
         var canvas = new Canvas { Width = size, Height = size };
@@ -350,6 +376,50 @@ sealed class ScheduleCard
             });
         }
 
+        // How long the battery would last if the grid went off now, along the ring from the
+        // hand (or from midnight on tomorrow's), shown while hovered. Steady, then short arcs
+        // that ease out to nothing.
+        Canvas? bandLayer = null;
+        if (_bandNow is { } bandNow && slots is not null && IfGridOffNow is not null)
+        {
+            bandLayer = new Canvas { Width = size, Height = size, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            void Arc(double startSlot, double endSlot, Color colour)
+            {
+                double a = (startSlot - dayStart) * step, e = (endSlot - dayStart) * step;
+                if (e - a < 0.05) return;
+                var figure = new PathFigure { StartPoint = At(a, r), IsClosed = false };
+                figure.Segments.Add(new ArcSegment
+                {
+                    Point = At(Math.Min(e, a + 359.99), r), Size = new Size(r, r),
+                    IsLargeArc = e - a > 180, SweepDirection = SweepDirection.Clockwise,
+                });
+                var geometry = new PathGeometry();
+                geometry.Figures.Add(figure);
+                bandLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+                {
+                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(colour),
+                });
+            }
+            _bandUpdates.Add(() =>
+            {
+                if (IfGridOffNow is not { } p) return;
+                bandLayer.Children.Clear();
+                var band = BandSpan(p, bandNow);
+                double a = Math.Max(band.From, dayStart), b = Math.Min(band.To, dayStart + 48);
+                if (b <= a) return;
+                // The fade in short pieces, each a step fainter (the ring can't take a gradient along it);
+                // a hair of overlap so no seams show between them.
+                var stops = BandStops(band, a, b);
+                for (var i = 0; i + 1 < stops.Count; i++)
+                    Arc(stops[i], stops[i + 1] + (i + 2 < stops.Count ? 0.02 : 0),
+                        BandColour(band, (stops[i] + stops[i + 1]) / 2, RingBlue));
+            });
+            _bandUpdates[^1]();
+            _bandHosts.Add(bandLayer);
+            // Over the day's colours, under the hours and the hand.
+            canvas.Children.Insert(arcs.Count, bandLayer);
+        }
+
         var ring = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
         ring.Children.Add(canvas);
         AutomationProperties.SetName(ring, $"{(_tomorrow ? "Tomorrow" : "Today")}: {center.Value} {center.Caption}. " +
@@ -360,7 +430,9 @@ sealed class ScheduleCard
             {
                 var degrees = (Math.Atan2(p.Y - c, p.X - c) * 180 / Math.PI + 90 + 360) % 360;
                 return (int)(degrees / 7.5);
-            });
+            },
+            bandLayer is null ? null : () => _info is { } i ? IfGridOffNow?.Until(i.Now) : null,
+            bandLayer is null ? null : ShowBands);
         if (mini) return ring;
 
         // The centre: how long until the power changes, or the day's total.
@@ -567,7 +639,7 @@ sealed class ScheduleCard
     {
         var panel = new StackPanel { Spacing = 10, Padding = new Thickness(0, 2, 0, 2) };
         panel.Children.Add(StripRow("Today", info.Today, now, emergency, !_tomorrow, () => { _tomorrow = false; Draw(); }, axisStep: 6));
-        panel.Children.Add(StripRow("Tomorrow", info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }, axisStep: 3));
+        panel.Children.Add(StripRow("Tomorrow", info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }, axisStep: 3, dayStart: 48));
 
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         foreach (var (slot, name) in new[] { (Slot.On, "Power on"), (Slot.Off, "Outage"), (Slot.Maybe, "Maybe") })
@@ -606,7 +678,8 @@ sealed class ScheduleCard
         return axis;
     }
 
-    FrameworkElement StripRow(string label, Slot[]? slots, double? now, bool emergency, bool selected, Action select, int axisStep = 0)
+    FrameworkElement StripRow(string label, Slot[]? slots, double? now, bool emergency, bool selected, Action select, int axisStep = 0,
+        double dayStart = 0)
     {
         var row = new StackPanel { Spacing = 3, Background = new SolidColorBrush(Colors.Transparent) };
         var head = new Grid();
@@ -625,6 +698,7 @@ sealed class ScheduleCard
 
         // The bar, inset 5 px top and bottom so the "now" hand sticks out.
         var bar = new Grid { Height = StripHeight - 10 };
+        Grid? band = null;
         var clip = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 5, 0, 5), Child = bar };
         if (slots is null)
         {
@@ -669,18 +743,37 @@ sealed class ScheduleCard
             Grid.SetColumnSpan(lines, Math.Max(1, bar.ColumnDefinitions.Count));
             bar.Children.Add(lines);
 
-            // Today: how long the battery would last if the grid went off now, shown while hovered.
-            if (now is >= 0 and < 48 && IfGridOffNow is not null)
+            // How long the battery would last if the grid went off now, shown while hovered.
+            if (_bandNow is { } bandNow && IfGridOffNow is not null)
             {
-                var band = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+                band = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
                 for (var i = 0; i < 3; i++) band.ColumnDefinitions.Add(new ColumnDefinition());
                 var fill = new Rectangle();
                 Grid.SetColumn(fill, 1);
                 band.Children.Add(fill);
                 Grid.SetColumnSpan(band, Math.Max(1, bar.ColumnDefinitions.Count));
                 bar.Children.Add(band);
-                _band = (band, fill, now.Value);
-                ShowProjection();
+                var columns = band.ColumnDefinitions;
+                _bandUpdates.Add(() =>
+                {
+                    if (IfGridOffNow is not { } p) return;
+                    var span = BandSpan(p, bandNow);
+                    double a = Math.Max(span.From, dayStart), b = Math.Min(span.To, dayStart + 48);
+                    if (b <= a)
+                    {
+                        fill.Fill = null;
+                        return;
+                    }
+                    columns[0].Width = new GridLength(Math.Max(a - dayStart, 0.001), GridUnitType.Star);
+                    columns[1].Width = new GridLength(b - a, GridUnitType.Star);
+                    columns[2].Width = new GridLength(Math.Max(dayStart + 48 - b, 0.001), GridUnitType.Star);
+                    var brush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+                    foreach (var at in BandStops(span, a, b))
+                        brush.GradientStops.Add(new GradientStop { Color = BandColour(span, at, Blue), Offset = (at - a) / (b - a) });
+                    fill.Fill = brush;
+                });
+                _bandUpdates[^1]();
+                _bandHosts.Add(band);
             }
         }
 
@@ -690,11 +783,10 @@ sealed class ScheduleCard
         if (slots is not null)
         {
             bar.Background = new SolidColorBrush(Colors.Transparent);
-            var band = _band is { } b && b.Band.Parent == bar ? b.Band : null;
             Hover(strip, [bar], "bar " + label, slots,
                 p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null,
                 band is null ? null : () => _info is { } i ? IfGridOffNow?.Until(i.Now) : null,
-                band is null ? null : on => band.Visibility = on ? Visibility.Visible : Visibility.Collapsed);
+                band is null ? null : ShowBands);
         }
         if (now is >= 0 and < 48)
         {

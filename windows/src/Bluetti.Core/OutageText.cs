@@ -38,8 +38,15 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
 
     /// <summary>The hover line on the schedule bar: "If the grid goes off now: until 21:09 (~6 h 9 min)".</summary>
     public string Until(DateTimeOffset now) => Minutes is { } m
-        ? $"If the grid goes off now: until {Outages.Clock(now.AddMinutes(m))} (~{Format.Minutes(m)})"
+        ? $"If the grid goes off now: until {Day(now, now.AddMinutes(m))}{Outages.Clock(now.AddMinutes(m))} (~{Format.Minutes(m)})"
         : "If the grid goes off now: nothing draws power";
+
+    /// <summary>"" today, "tomorrow " the next day, "Sat " after that (Kyiv days).</summary>
+    static string Day(DateTimeOffset now, DateTimeOffset at)
+    {
+        var days = (Outages.KyivDay(at) - Outages.KyivDay(now)).TotalDays;
+        return days < 0.5 ? "" : days < 1.5 ? "tomorrow " : Outages.InKyiv(at).ToString("ddd ", System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>Everything the outage texts are made from.</summary>
@@ -57,6 +64,15 @@ public static class OutageText
     public static OutageCountdown? Countdown(OutageInput i) =>
         i.StationOff ? Outages.Timer(i.Periods, i.Now) is { GridOff: true } t ? new OutageCountdown(t.Period, t.Target, t.Left) : null
         : i.Reading is null ? null : Outages.Countdown(i.Periods, i.Now, i.GridOffSince);
+
+    /// <summary>
+    /// The bolt before the outage timer on the taskbar, in both modes: plain while an outage
+    /// is on (by the schedule, or past its planned end while the grid is still off), crossed
+    /// out while counting to the next one; null with no timer. It follows the outage's period,
+    /// not the grid: when the grid comes back early, the timer turns green and the bolt stays.
+    /// </summary>
+    public static bool? BoltCrossed(OutageInput i) =>
+        Countdown(i) is not null ? false : Outages.Timer(i.Periods, i.Now) is { } t ? !t.GridOff : null;
 
     /// <summary>
     /// Power station mode's timer from the schedule alone, for when the station can't say
