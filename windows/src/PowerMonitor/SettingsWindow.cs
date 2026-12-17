@@ -7,6 +7,7 @@
 
 using Bluetti.Ble;
 using Bluetti.Core;
+using Bluetti.Core.Brands;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -37,6 +38,11 @@ sealed class SettingsWindow : Window
     readonly Button _scan = new() { Content = "Scan" };
     readonly Button _forget = new() { Content = "Forget" };
     readonly TextBlock _scanStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    // Another brand's secret (EcoFlow user ID, DJI pair key, Jackery key), and EcoFlow's one-time sign-in.
+    readonly TextBox _secret = new() { Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly Button _ecoflowSignIn = new() { Content = "Sign in to EcoFlow..." };
+    readonly StackPanel _ecoflowRow = new() { Spacing = 4 };
+    SecretKind? _secretKind;
 
     readonly TextBox _wifiHost = new() { Header = "Station IP address", PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
     readonly NumberBox _port = new() { Header = "Port", Minimum = 1, Maximum = 65535, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
@@ -209,13 +215,26 @@ sealed class SettingsWindow : Window
         _scan.Click += (_, _) => _ = ScanAsync();
         _forget.Click += (_, _) =>
         {
-            _draft = _draft with { BluetoothAddress = null, BluetoothName = null };
+            _draft = _draft with { BluetoothAddress = null, BluetoothName = null, Station = null };
             ShowStation();
         };
+        _secret.TextChanged += (_, _) =>
+        {
+            if (_secretKind is { } kind) _draft = _draft.WithSecret(kind, _secret.Text);
+        };
+        _ecoflowSignIn.Click += (_, _) => _ = EcoFlowSignInAsync();
+        _ecoflowRow.Children.Add(new TextBlock
+        {
+            Text = "Don't know it? Sign in once and the app finds it. The password is not kept.",
+            Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap,
+        });
+        _ecoflowRow.Children.Add(_ecoflowSignIn);
         var btButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         btButtons.Children.Add(_scan);
         btButtons.Children.Add(_forget);
         _bluetoothPanel.Children.Add(_station);
+        _bluetoothPanel.Children.Add(_secret);
+        _bluetoothPanel.Children.Add(_ecoflowRow);
         _bluetoothPanel.Children.Add(btButtons);
         _bluetoothPanel.Children.Add(_scanStatus);
         _bluetoothPanel.Children.Add(_found);
@@ -535,10 +554,100 @@ sealed class SettingsWindow : Window
 
     void ShowStation()
     {
+        var other = _draft.Station;
         _station.Text = _draft.BluetoothAddress is { } a
-            ? $"Station: {_draft.BluetoothName ?? "unnamed"} ({Found.FormatAddress(a)})"
-            : "Station: the first Bluetti station found nearby";
+            ? other is not null
+                ? $"Station: {other.Brand.DisplayName()} {other.Model}, experimental: {_draft.BluetoothName ?? "unnamed"} ({Found.FormatAddress(a)})"
+                : $"Station: {_draft.BluetoothName ?? "unnamed"} ({Found.FormatAddress(a)})"
+            : "Station: the first supported station found nearby, Bluetti first";
         _forget.IsEnabled = _draft.BluetoothAddress is not null;
+
+        _secretKind = null; // so filling the box below doesn't count as an edit
+        var kind = _draft.BluetoothAddress is not null ? other?.Secret : null;
+        _secret.Visibility = kind is null ? Visibility.Collapsed : Visibility.Visible;
+        _ecoflowRow.Visibility = kind == SecretKind.EcoFlowUserId ? Visibility.Visible : Visibility.Collapsed;
+        if (kind is { } k)
+        {
+            _secret.Header = k.Label();
+            _secret.PlaceholderText = k switch
+            {
+                SecretKind.EcoFlowUserId => "Your EcoFlow account's user ID",
+                SecretKind.DjiPairKey => "32 characters, from the DJI Home app",
+                _ => "Optional: most stations work without it",
+            };
+            _secret.Text = _draft.Secret(k) ?? "";
+        }
+        _secretKind = kind;
+    }
+
+    /// <summary>
+    /// Signs in to EcoFlow once to find the account's user ID. The password goes only to
+    /// EcoFlow, in this one request, and is not kept.
+    /// </summary>
+    async Task EcoFlowSignInAsync()
+    {
+        if (Content.XamlRoot is null) return;
+        var login = new TextBox { Header = "Email or phone number" };
+        var password = new PasswordBox { Header = "Password" };
+        var region = new ComboBox { Header = "Region", HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var r in EcoFlowAccount.Regions) region.Items.Add(r.Name());
+        region.SelectedIndex = 0;
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = Style("CaptionTextBlockStyle") };
+        _theme.Set(error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
+        var panel = new StackPanel { Spacing = 10, Width = 340 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Only to find your user ID, which the station asks for on every connection. " +
+                   "The password is sent once to EcoFlow and not saved.",
+            TextWrapping = TextWrapping.Wrap, Style = Style("CaptionTextBlockStyle"),
+        });
+        panel.Children.Add(login);
+        panel.Children.Add(password);
+        panel.Children.Add(region);
+        panel.Children.Add(error);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Sign in to EcoFlow",
+            Content = panel,
+            PrimaryButtonText = "Sign in",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        string? userId = null;
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            if (login.Text.Trim().Length == 0 || password.Password.Length == 0)
+            {
+                error.Text = "Enter your email or phone number and password.";
+                args.Cancel = true;
+                deferral.Complete();
+                return;
+            }
+            dialog.IsPrimaryButtonEnabled = false;
+            error.Text = "Signing in...";
+            try
+            {
+                userId = await EcoFlowAccount.UserIdAsync(login.Text, password.Password,
+                    EcoFlowAccount.Regions[Math.Max(0, region.SelectedIndex)]);
+            }
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TaskCanceledException)
+            {
+                error.Text = e is InvalidOperationException ? e.Message : $"EcoFlow sign-in failed: {e.Message}";
+                args.Cancel = true;
+            }
+            finally
+            {
+                dialog.IsPrimaryButtonEnabled = true;
+                deferral.Complete();
+            }
+        };
+        await dialog.ShowAsync();
+        password.Password = "";
+        if (userId is null) return;
+        _draft = _draft.WithSecret(SecretKind.EcoFlowUserId, userId);
+        ShowStation();
     }
 
     async Task ScanAsync()
@@ -565,7 +674,7 @@ sealed class SettingsWindow : Window
                 found.Add(f);
                 ShowFound(found);
             }), ct);
-            _scanStatus.Text = found.Count == 0 ? "No Bluetti station found nearby. Close its phone app and scan again." : "Pick a station, then Save.";
+            _scanStatus.Text = found.Count == 0 ? "No supported power station found nearby. Close its phone app and scan again." : "Pick a station, then Save.";
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
@@ -581,17 +690,27 @@ sealed class SettingsWindow : Window
     void ShowFound(List<Found> found)
     {
         var sorted = found.OrderByDescending(f => f.Rssi).ToList();
-        _found.ItemsSource = sorted.Select(f => $"{f.Name ?? "Unnamed"}  ·  {f.AddressText}  ·  {f.Rssi} dBm").ToList();
+        _found.ItemsSource = sorted.Select(Describe).ToList();
         _found.SelectionChanged -= OnPick;
         _found.Tag = sorted;
         _found.SelectionChanged += OnPick;
+    }
+
+    /// <summary>"EcoFlow River 3, experimental  ·  needs the EcoFlow user ID  ·  AA:BB:...  ·  -60 dBm".</summary>
+    static string Describe(Found f)
+    {
+        var parts = new List<string> { f.Other is null ? f.Name ?? "Unnamed" : $"{f.Title}, experimental" };
+        if (f.Other is { Secret: { } kind } && kind.IsRequired()) parts.Add($"needs the {kind.Label()}");
+        parts.Add(f.AddressText);
+        parts.Add($"{f.Rssi} dBm");
+        return string.Join("  ·  ", parts);
     }
 
     void OnPick(object sender, SelectionChangedEventArgs e)
     {
         if (_found.Tag is not List<Found> list || _found.SelectedIndex < 0 || _found.SelectedIndex >= list.Count) return;
         var f = list[_found.SelectedIndex];
-        _draft = _draft with { BluetoothAddress = f.Address, BluetoothName = f.Name };
+        _draft = _draft with { BluetoothAddress = f.Address, BluetoothName = f.Name, Station = f.Other };
         ShowStation();
     }
 

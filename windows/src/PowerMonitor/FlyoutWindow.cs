@@ -59,6 +59,7 @@ sealed class FlyoutWindow : Window
     // The planned outage card (Ukrainian build), after the Mac app's.
     readonly ScheduleCard _outage;
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
+    readonly Button _appIcon;
     bool _releasing;
     // Opening and closing slide like the taskbar's own flyouts (the hidden icons, the
     // input language): from the taskbar edge with a fade, the reverse on close.
@@ -118,15 +119,20 @@ sealed class FlyoutWindow : Window
         names.Children.Add(_title);
         names.Children.Add(_source);
         _names = names;
-        var header = new Grid();
+        // The app's icon in the top-left corner opens the project's page on GitHub.
+        _appIcon = AppIconButton();
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(_appIcon);
+        Grid.SetColumn(names, 1);
         header.Children.Add(names);
-        Grid.SetColumn(_detach, 1);
+        Grid.SetColumn(_detach, 2);
         _detach.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(_detach);
-        Grid.SetColumn(close, 2);
+        Grid.SetColumn(close, 3);
         close.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(close);
 
@@ -276,8 +282,12 @@ sealed class FlyoutWindow : Window
         {
             var scale = xamlRoot.RasterizationScale;
             var b = _names.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, _names.ActualWidth, _names.ActualHeight));
-            // From the window's top-left corner to the end of the names, so the padding above counts too.
-            caption = new RectInt32(0, 0, (int)Math.Round(b.Right * scale), (int)Math.Round(b.Bottom * scale));
+            // From the icon to the end of the names, with the padding above; the icon stays a button.
+            var left = _appIcon.ActualWidth > 0
+                ? _appIcon.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, _appIcon.ActualWidth, 0)).Right
+                : 0;
+            caption = new RectInt32((int)Math.Round(left * scale), 0, (int)Math.Round((b.Right - left) * scale),
+                (int)Math.Round(b.Bottom * scale));
         }
         if (caption.Equals(_caption)) return;
         _caption = caption;
@@ -691,6 +701,35 @@ sealed class FlyoutWindow : Window
     }
 
     /// <summary>A borderless 32x32 icon button, like the ones in Windows' own flyouts.</summary>
+    public const string ProjectPage = "https://github.com/iNether/bluetti-win";
+
+    static Button AppIconButton()
+    {
+        var button = new Button
+        {
+            Content = new Image
+            {
+                Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(
+                    new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "PowerMonitor-64.png"))),
+                Width = 28, Height = 28,
+            },
+            Width = 36, Height = 36, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
+        };
+        const string tip = "Power Monitor on GitHub";
+        ToolTipService.SetToolTip(button, tip);
+        AutomationProperties.SetName(button, tip);
+        button.Click += (_, _) =>
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ProjectPage) { UseShellExecute = true });
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        };
+        return button;
+    }
+
     static Button IconButton(string glyph, string tip, double size = 16)
     {
         var button = new Button

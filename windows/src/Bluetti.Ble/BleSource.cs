@@ -4,13 +4,17 @@
 // setOutput): open by saved address, or scan and take the first Bluetti
 // station, learn the model from the name or the device type register, read the
 // profile's fields, and write an output switch only on unencrypted stations.
+// Another brand's station goes through its driver and a DriverLink instead.
 
 using Bluetti.Core;
+using Bluetti.Core.Brands;
 
 namespace Bluetti.Ble;
 
+/// <param name="station">Another brand's station, as saved from a scan; null for Bluetti.</param>
+/// <param name="secret">That station's secret (EcoFlow user ID...), looked up when needed.</param>
 public sealed class BleSource(ulong? address, string? name = null, string? model = null, Action<string>? log = null,
-    Action<string>? trace = null) : IStationSource
+    Action<string>? trace = null, DetectedStation? station = null, Func<SecretKind, string?>? secret = null) : IStationSource
 {
     public static readonly TimeSpan ScanTime = TimeSpan.FromSeconds(12);
 
@@ -19,6 +23,8 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
     bool? _encrypted;
     // The last connection failed: the next one first waits for Windows to drop it.
     bool _failed;
+    DetectedStation? _station = station;
+    DriverLink? _driver;
 
     /// <summary>The station was picked by a scan; save it so the next start needs none.</summary>
     public event Action<Found>? StationFound;
@@ -28,9 +34,12 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
 
     public string Description => "Bluetooth";
     public TimeSpan MinInterval => TimeSpan.FromSeconds(2);
-    public bool IsConnected => _link is { IsLost: false } && _reader is { NeedsReopen: false };
+    public bool IsConnected => _station is null
+        ? _link is { IsLost: false } && _reader is { NeedsReopen: false }
+        : _driver is { IsConnected: true };
     public StationInfo? Station { get; private set; }
     public bool IsEncrypted => _link?.IsEncrypted ?? _encrypted == true;
+    public bool StaysConnected => _station is not null;
 
     void Log(string s) => log?.Invoke(s);
 
@@ -41,20 +50,28 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         if (Address is null)
         {
             // Picked automatically: the first station whose name starts with the saved
-            // name (if any) or any Bluetti station, as the Mac app does.
+            // name (if any), or a Bluetti station, or else another brand's that needs no secret.
             bool Fits(Found f) => Name is null
                 ? f.Model is not null
                 : f.Name?.StartsWith(Name, StringComparison.OrdinalIgnoreCase) == true;
+            static bool Other(Found f) => f.Other is { } o && o.Secret?.IsRequired() != true;
             Log($"Looking for {(Name is null ? "a Bluetti station" : Name)}...");
             var found = await Ble.ScanAsync(ScanTime, _ => { }, ct, Fits);
-            var pick = found.FirstOrDefault(Fits) ?? throw new InvalidOperationException(Name is null
-                ? "No Bluetti station found nearby"
-                : "Power station not found nearby");
+            var pick = found.FirstOrDefault(Fits) ?? (Name is null ? found.FirstOrDefault(Other) : null)
+                ?? throw new InvalidOperationException(Name is null
+                    ? "No supported power station found nearby"
+                    : "Power station not found nearby");
             Address = pick.Address;
             Name = pick.Name;
             _encrypted = pick.Encrypted;
+            _station = pick.Other;
             model ??= pick.Model;
             StationFound?.Invoke(pick);
+        }
+        if (_station is { } other)
+        {
+            await ConnectDriverAsync(other, ct);
+            return;
         }
         model ??= Names.ModelFromName(Name);
 
@@ -97,6 +114,48 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         }
     }
 
+    async Task ConnectDriverAsync(DetectedStation station, CancellationToken ct)
+    {
+        var info = Drivers.For(station.Brand) ?? throw new InvalidOperationException("Unsupported brand");
+        var key = station.Secret is { } kind ? secret?.Invoke(kind) : null;
+        if (station.Secret is { } needed && needed.IsRequired() && string.IsNullOrWhiteSpace(key))
+            throw new InvalidOperationException($"Enter the {needed.Label()} in Settings");
+        IStationDriver driver;
+        try
+        {
+            driver = info.Create(station, string.IsNullOrWhiteSpace(key) ? null : key.Trim());
+        }
+        catch (DriverException e)
+        {
+            throw new InvalidOperationException(e.Message);
+        }
+        try
+        {
+            _driver = await DriverLink.OpenAsync(Address!.Value, info, driver, Log, ct);
+            _failed = false;
+        }
+        catch
+        {
+            _failed = true;
+            throw;
+        }
+        Station = new StationInfo(station.Model, station.Serial, Name ?? $"{station.Brand.DisplayName()} {station.Model}");
+    }
+
+    /// <summary>
+    /// The driver's newest state. Stations that send only on change are current as long as
+    /// they are still talking.
+    /// </summary>
+    async Task<Reading> DriverReadingAsync(CancellationToken ct)
+    {
+        var link = _driver ?? throw new InvalidOperationException("Not connected");
+        link.Poll();
+        await link.WaitForReadingAsync(TimeSpan.FromSeconds(10), ct);
+        if (link.Latest is not { } reading || link.LastHeard is not { } heard || DateTimeOffset.Now - heard > TimeSpan.FromSeconds(60))
+            throw new InvalidOperationException(link.Failure ?? "No data from the power station");
+        return reading with { Updated = DateTimeOffset.Now };
+    }
+
     static async Task<string?> ReadText(BleLink link, FieldSpec f, int protocolVersion)
     {
         try
@@ -112,6 +171,7 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
 
     public async Task<Reading> ReadAsync(CancellationToken ct)
     {
+        if (_station is not null) return await DriverReadingAsync(ct);
         var link = _link ?? throw new ModbusException("not connected");
         var reader = _reader!;
         Dictionary<string, FieldValue?> values;
@@ -134,6 +194,9 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
 
     public string? CannotSwitch(Output output)
     {
+        if (_station is not null)
+            return _driver?.Latest?.CanSwitch.Contains(output) == true ? null
+                : $"{output.ToString().ToUpperInvariant()} output cannot be switched on this model";
         return _reader?.Profile.Switches.ContainsKey(output) == true ? null
             : $"{output.ToString().ToUpperInvariant()} output cannot be switched on this model";
     }
@@ -141,6 +204,17 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
     public async Task SetOutputAsync(Output output, bool on, CancellationToken ct)
     {
         if (CannotSwitch(output) is { } reason) throw new InvalidOperationException(reason);
+        if (_driver is { } driver)
+        {
+            driver.SetOutput(output, on);
+            // The new state arrives with the next update.
+            for (var i = 0; i < 10 && driver.Latest?.IsOn(output) != on; i++)
+            {
+                await Task.Delay(500, ct);
+                driver.Poll();
+            }
+            return;
+        }
         var link = _link ?? throw new ModbusException("not connected");
         var field = _reader!.Profile.Switches[output];
         link.WritableRegisters = new HashSet<int> { field.Address };
@@ -156,6 +230,11 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
 
     public async Task CloseAsync()
     {
+        if (_driver is { } driver)
+        {
+            _driver = null;
+            await driver.DisposeAsync();
+        }
         if (_link is { } link)
         {
             _link = null;

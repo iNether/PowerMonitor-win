@@ -9,16 +9,22 @@ Where it stands: milestones 1 to 5 of the port plan. The protocol core, history,
 the station monitor (the polling loop the tray app will run, over Bluetooth or
 Wi-Fi) and a console tool, `bluetti-probe`, that reads a station once or keeps
 watching it, plus a first cut of the tray app, Power Monitor
-(milestone 6). The app has a brand-neutral name so it can take other brands
-later; Bluetti is the only one it reads for now, and the Bluetti libraries and
-`bluetti-probe` keep their names.
+(milestone 6). The app has a brand-neutral name: besides Bluetti it reads
+EcoFlow, Anker SOLIX, FOSSiBOT (SYDPOWER, AFERIY), ALLPOWERS, DJI Power and
+Jackery stations over Bluetooth (milestone 7). Those drivers are ported from the
+Mac app with its tests and are **experimental**: not yet tried on real stations.
+A scan tries Bluetti first. EcoFlow needs the account's user ID (Settings can
+sign in once to find it; the password is not kept), DJI the pair key from the
+DJI Home app, and some Jackery stations a Bluetooth key. The Bluetti libraries
+and `bluetti-probe` keep their names.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows API dependencies; translated from `Sources/BluettiCore` and the Bluetti part of `StationMonitor.swift`. |
-| `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, and the Bluetooth source for the monitor. |
+| `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, the link for other brands' drivers, and the Bluetooth source for the monitor. |
+| `src/Bluetti.Core/Brands` | Other brands' drivers, translated from `Sources/BluettiCore` (EcoFlow, Anker, FOSSiBOT, ALLPOWERS, DJI, Jackery): each a protocol state machine without I/O, with the upstream notices in each file. |
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
 | `src/PowerMonitor` | `PowerMonitor.exe`, the tray app (WinUI 3): tray icon, flyout and menu. It only reads. |

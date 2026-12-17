@@ -46,6 +46,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\PowerMonitor.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\PowerMonitor-64.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- The source drawing stays out of the download. -->
     <Content Remove="Assets\PowerMonitor.svg" />
     <None Remove="Assets\PowerMonitor.svg" />

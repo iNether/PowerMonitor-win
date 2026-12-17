@@ -60,7 +60,7 @@ public sealed class PowerAverage(TimeSpan window)
     }
 
     /// <summary>The time to full or empty for <paramref name="latest"/>'s battery level at the average power.</summary>
-    public Eta? Estimate(Reading latest) => Net is { } net ? latest.EtaFor(net) : latest.Eta;
+    public Eta? Estimate(Reading latest) => latest.ReportedEta ?? (Net is { } net ? latest.EtaFor(net) : latest.Eta);
 
     public void Clear()
     {

@@ -41,6 +41,12 @@ public interface IStationSource : IAsyncDisposable
     /// <summary>Writes the output switch. The caller reads back to confirm.</summary>
     Task SetOutputAsync(Output output, bool on, CancellationToken ct);
 
+    /// <summary>
+    /// Stays connected between readings whatever the settings say: other brands' handshakes
+    /// are long and most of them send values unasked.
+    /// </summary>
+    bool StaysConnected => false;
+
     /// <summary>Closes the link (a no-op when closed). The station takes one connection, so close promptly.</summary>
     Task CloseAsync();
 }
@@ -226,7 +232,7 @@ public sealed class StationMonitor : IAsyncDisposable
             if (!ct.IsCancellationRequested) Failed?.Invoke(ShortMessage(e));
             return;
         }
-        if (ct.IsCancellationRequested || !Options.KeepConnected) await _source.CloseAsync();
+        if (ct.IsCancellationRequested || !Options.KeepConnected && !_source.StaysConnected) await _source.CloseAsync();
     }
 
     /// <summary>
@@ -247,7 +253,7 @@ public sealed class StationMonitor : IAsyncDisposable
             await _source.SetOutputAsync(output, on, ct);
             await Task.Delay(TimeSpan.FromSeconds(1), _time, ct);
             var reading = await ReadAsync(ct);
-            if (!Options.KeepConnected) await _source.CloseAsync();
+            if (!Options.KeepConnected && !_source.StaysConnected) await _source.CloseAsync();
             return reading.IsOn(output) == on;
         }
         catch
