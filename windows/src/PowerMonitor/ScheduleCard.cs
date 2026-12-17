@@ -164,7 +164,7 @@ sealed class ScheduleCard
         {
             var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var red = Brush("SystemFillColorCriticalBrush");
-            label.Children.Add(new FontIcon { Glyph = "", FontSize = 14, Foreground = red });
+            label.Children.Add(new FontIcon { Glyph = "\uE7BA", FontSize = 14, Foreground = red });
             label.Children.Add(new TextBlock { Text = "Emergency outages", Style = Style("BodyStrongTextBlockStyle"), Foreground = red });
             _stack.Children.Add(label);
             _stack.Children.Add(Caption(notice));

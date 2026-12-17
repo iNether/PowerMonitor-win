@@ -82,19 +82,18 @@ static class IconArt
 
             if (state.Charging)
             {
-                // A bolt across the middle, edged in the taskbar's colour so it reads over the fill.
+                // Windows' LightningBolt glyph across the middle, the same bolt as on the taskbar,
+                // edged in the taskbar's colour so it reads over the fill.
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                float cx = bodyW / 2f, cy = size / 2f, h = bodyH + 2f * pen, w = h * 0.55f;
-                PointF[] bolt =
-                [
-                    new(cx + w * 0.15f, cy - h / 2), new(cx - w * 0.45f, cy + h * 0.06f), new(cx - w * 0.02f, cy + h * 0.06f),
-                    new(cx - w * 0.15f, cy + h / 2), new(cx + w * 0.45f, cy - h * 0.06f), new(cx + w * 0.02f, cy - h * 0.06f),
-                ];
                 var edge = light ? Color.FromArgb(alpha, 255, 255, 255) : Color.FromArgb(alpha, 32, 32, 32);
-                using var edgePen = new Pen(edge, pen) { LineJoin = LineJoin.Round };
+                using var family = new FontFamily(IconFamilyName());
+                using var path = new GraphicsPath();
+                using var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoClip };
+                path.AddString("\uE945", family, (int)FontStyle.Regular, (bodyH + 2f * pen) * 1.05f, new RectangleF(0, 0, bodyW, size), centre);
+                using var edgePen = new Pen(edge, 2f * pen) { LineJoin = LineJoin.Round };
                 using var boltBrush = new SolidBrush(ink);
-                g.DrawPolygon(edgePen, bolt);
-                g.FillPolygon(boltBrush, bolt);
+                g.DrawPath(edgePen, path);
+                g.FillPath(boltBrush, path);
             }
         }
         return bmp.GetHicon();
@@ -113,14 +112,16 @@ static class IconArt
             g.Clear(Color.Transparent);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var ink = colour is { } c ? Color.FromArgb(c.R, c.G, c.B) : light ? Color.Black : Color.White;
-            float h = size * 0.94f, w = h * 0.6f, l = (size - w) / 2, t = (size - h) / 2;
-            PointF At(float x, float y) => new(l + x * w, t + y * h);
+            // Windows' own LightningBolt glyph, as on the taskbar and in the window.
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            using (var font = IconFont(size))
             using (var fill = new SolidBrush(ink))
-                g.FillPolygon(fill, [At(0.62f, 0), At(0.08f, 0.58f), At(0.45f, 0.58f), At(0.36f, 1), At(0.92f, 0.40f), At(0.55f, 0.40f)]);
+            using (var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoClip })
+                g.DrawString("\uE945", font, fill, new RectangleF(0, 0, size, size), centre);
             if (crossed)
             {
                 // A gap cleared round the slash, then the slash, as Windows crosses out icons.
-                PointF a = new(size * 0.1f, size * 0.1f), b = new(size * 0.9f, size * 0.9f);
+                PointF a = new(size * 0.12f, size * 0.12f), b = new(size * 0.88f, size * 0.88f);
                 var stroke = Math.Max(1.5f, size / 12f);
                 g.CompositingMode = CompositingMode.SourceCopy;
                 using (var gap = new Pen(Color.Transparent, stroke * 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
@@ -132,6 +133,14 @@ static class IconArt
         }
         return bmp.GetHicon();
     }
+
+    /// <summary>Segoe Fluent Icons (Windows 11), or Segoe MDL2 Assets where it's missing, at a size that fills the icon.</summary>
+    static Font IconFont(int size) => new(IconFamilyName(), size * 0.9f, FontStyle.Regular, GraphicsUnit.Pixel);
+
+    static string? _iconFamily;
+
+    static string IconFamilyName() => _iconFamily ??=
+        FontFamily.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
 
     /// <summary>Windows 11's success, caution and critical colours, in the taskbar's light or dark tone.</summary>
     static Color LevelColor(ChargeLevel level, bool light) => level switch
