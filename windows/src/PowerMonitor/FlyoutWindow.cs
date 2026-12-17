@@ -54,7 +54,7 @@ sealed class FlyoutWindow : Window
         VerticalAlignment = VerticalAlignment.Center,
     };
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
-    DateTimeOffset _hiddenAt;
+    bool _releasing;
     readonly ThemeBrushes _theme = new();
     bool _detached;
     // Detached, the header (left of the buttons) is the window's title bar: Windows
@@ -169,6 +169,7 @@ sealed class FlyoutWindow : Window
         AppWindow.IsShownInSwitchers = false;
         AppWindow.Closing += (_, e) =>
         {
+            if (_releasing) return;
             e.Cancel = true; // Alt+F4 hides it; Quit is in the tray menu
             Hide();
         };
@@ -252,27 +253,13 @@ sealed class FlyoutWindow : Window
         _host.Remember(s => s with { WindowX = at.X, WindowY = at.Y });
     }
 
-    /// <summary>Opens above the tray icon, or closes if it's open. The point is in physical pixels.</summary>
-    public void Toggle(Native.POINT anchor)
-    {
-        if (IsOpen)
-        {
-            Hide();
-            return;
-        }
-        // A click on the icon while open first takes focus away (which hides the
-        // window), then arrives here: don't reopen straight away.
-        if (DateTimeOffset.Now - _hiddenAt < TimeSpan.FromMilliseconds(300)) return;
-        Show(anchor);
-    }
-
     public void Show(Native.POINT anchor)
     {
         Update();
         var area = DisplayArea.GetFromPoint(new PointInt32(anchor.X, anchor.Y), DisplayAreaFallback.Nearest).WorkArea;
         var scale = Native.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
-        int w = (int)(WidthDip * scale), h = (int)((HeightDip + (_host.Settings.ShowChart ? ChartDip : 0)) * scale), m = (int)(Margin * scale);
+        int w = (int)(WidthDip * scale), h = (int)((HeightDip + (_host.Settings.GatherData ? ChartDip : 0)) * scale), m = (int)(Margin * scale);
         // Next to the icon, inside the work area (which leaves out the taskbar,
         // wherever it is). Detached, where it was put, if that's still on a screen.
         var x = Math.Clamp(anchor.X - w / 2, area.X + m, area.X + area.Width - w - m);
@@ -293,10 +280,23 @@ sealed class FlyoutWindow : Window
     public void Hide()
     {
         _clock.Stop();
-        if (!AppWindow.IsVisible) return;
+        if (_releasing || !AppWindow.IsVisible) return;
         RememberPlace(); // in case it was moved some other way, like Win+arrow
         AppWindow.Hide();
-        _hiddenAt = DateTimeOffset.Now;
+        Hidden?.Invoke();
+    }
+
+    /// <summary>The window was hidden (closed, or lost focus while attached).</summary>
+    public event Action? Hidden;
+
+    /// <summary>Closes the window for good and lets go of the host, so its memory can be freed.</summary>
+    public void Release()
+    {
+        _releasing = true;
+        _clock.Stop();
+        _moved.Stop();
+        _host.Changed -= Update;
+        Close();
     }
 
     void Update()
@@ -339,8 +339,8 @@ sealed class FlyoutWindow : Window
             SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
-        _chart.View.Visibility = _host.Settings.ShowChart ? Visibility.Visible : Visibility.Collapsed;
-        if (_host.Settings.ShowChart) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
+        _chart.View.Visibility = _host.Settings.GatherData ? Visibility.Visible : Visibility.Collapsed;
+        if (_host.Settings.GatherData) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
         UpdateStatus();
     }
 

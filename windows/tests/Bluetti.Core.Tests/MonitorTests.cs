@@ -92,12 +92,20 @@ public class HistoryTests
         Assert.False(h.SetDevice("AC500/2300000000001"));
         h.Add(60, 100, 10, 50);
         h.Add(125, 0, 0, 52);
-        var loaded = History.FromJson(h.ToJson(), 130)!;
+        var json = h.ToJson();
+        // Compact, and only the minutes: every reading of the last hour stays in memory.
+        Assert.DoesNotContain("\n", json);
+        Assert.Contains("\"raw\":[]", json);
+        var loaded = History.FromJson(json, 130)!;
         Assert.Equal("AC500/2300000000001", loaded.Device);
-        Assert.Equal(h.Raw, loaded.Raw);
+        Assert.Empty(loaded.Raw);
         Assert.Equal(h.Minutes, loaded.Minutes);
         Assert.Equal(h.Points(86400, 130), loaded.Points(86400, 130));
+        // The hour view falls back to the saved minutes, then the new readings follow.
+        Assert.Equal([new HistoryPoint(90, 100, 10, 50), new HistoryPoint(150, 0, 0, 52)], loaded.Points(3600, 130));
         Assert.False(loaded.Add(125, 1, 1, 1)); // remembers the last reading
+        Assert.True(loaded.Add(200, 50, 5, 53));
+        Assert.Equal([90.0, 150.0, 200.0], loaded.Points(3600, 200).Select(p => p.T));
 
         // A day later only the minutes that are still within 24 hours stay.
         Assert.Empty(History.FromJson(h.ToJson(), 200000)!.Raw);
@@ -105,7 +113,7 @@ public class HistoryTests
         Assert.Null(History.FromJson("{\"version\":2}", 0));
 
         Assert.False(loaded.SetDevice("AC500/2300000000001")); // same station keeps it
-        Assert.Equal(h.Raw, loaded.Raw);
+        Assert.Single(loaded.Raw);
         Assert.True(loaded.SetDevice("AC300/1"));
         Assert.Empty(loaded.Raw); // another station starts afresh
     }
@@ -461,8 +469,11 @@ public class ChartScaleTests
     public void ChartRangeIsOneTheWindowOffers()
     {
         Assert.Equal(3600, new AppSettings().ChartRange);
-        Assert.True(new AppSettings().ShowChart);
-        Assert.False(AppSettings.FromJson(new AppSettings { ShowChart = false }.ToJson())!.ShowChart);
+        Assert.True(new AppSettings().GatherData);
+        Assert.False(AppSettings.FromJson(new AppSettings { GatherData = false }.ToJson())!.GatherData);
+        Assert.Equal(30, new AppSettings().HistorySaveMinutes);
+        Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 60 }.ToJson())!.HistorySaveMinutes);
+        Assert.Equal(30, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 7 }.ToJson())!.HistorySaveMinutes);
         Assert.Equal(900, AppSettings.FromJson(new AppSettings { ChartRange = 900 }.ToJson())!.ChartRange);
         Assert.Equal(3600, AppSettings.FromJson(new AppSettings { ChartRange = 1234 }.ToJson())!.ChartRange);
     }

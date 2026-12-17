@@ -47,7 +47,8 @@ sealed class SettingsWindow : Window
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _intervalNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _keepConnected = new();
-    readonly ToggleSwitch _showChart = new();
+    readonly ToggleSwitch _gather = new();
+    readonly ComboBox _saveEvery = new() { Header = "Save the history every", Width = 260 };
     readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -80,8 +81,13 @@ sealed class SettingsWindow : Window
         // the rest is in a tooltip on the setting itself.
         Describe(_keepConnected, "Stay connected", "The BLUETTI phone app can't connect while this is on.",
             "Faster and lighter than connecting for each reading.");
-        Describe(_showChart, "History chart in the window", null,
-            "Power in, power out and battery over the last 15 minutes, hour or day. The history is kept either way.");
+        Describe(_gather, "Gather Data (Local)", null,
+            "Keeps power and battery readings on this PC for the history chart in the window. " +
+            "Off: no chart, and nothing is recorded or written.");
+        foreach (var m in AppSettings.SaveChoices) _saveEvery.Items.Add(m < 60 ? $"{m} min" : $"{m / 60} h");
+        Tip(_saveEvery, "Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; " +
+            "a crash or power cut loses the readings since the last save.");
+        _gather.Toggled += (_, _) => _saveEvery.IsEnabled = _gather.IsOn;
         Describe(_batteryOnStrip, "Battery icon on the taskbar", null,
             "Left of the text, like the weather's icon. Red below 20 % unless charging.");
         Describe(_gridOnStrip, "Show grid voltage while charging", null,
@@ -176,7 +182,7 @@ sealed class SettingsWindow : Window
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
         root.Children.Add(Group("Station", Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel));
-        root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _showChart));
+        root.Children.Add(Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _gather, _saveEvery));
         root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
         root.Children.Add(Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults));
         var scroll = new ScrollViewer { Content = root };
@@ -220,7 +226,9 @@ sealed class SettingsWindow : Window
         _port.Value = _draft.WifiPort;
         _interval.Value = _draft.Interval;
         _keepConnected.IsOn = _draft.KeepConnected;
-        _showChart.IsOn = _draft.ShowChart;
+        _gather.IsOn = _draft.GatherData;
+        _saveEvery.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.SaveChoices, _draft.HistorySaveMinutes));
+        _saveEvery.IsEnabled = _gather.IsOn;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
@@ -412,7 +420,8 @@ sealed class SettingsWindow : Window
             WifiPort = double.IsNaN(_port.Value) ? ModbusTcpClient.DefaultPort : (int)_port.Value,
             Interval = double.IsNaN(_interval.Value) ? 3 : Math.Clamp(_interval.Value, 2, 600),
             KeepConnected = _keepConnected.IsOn,
-            ShowChart = _showChart.IsOn,
+            GatherData = _gather.IsOn,
+            HistorySaveMinutes = _saveEvery.SelectedIndex >= 0 ? AppSettings.SaveChoices[_saveEvery.SelectedIndex] : 30,
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))

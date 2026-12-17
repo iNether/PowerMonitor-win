@@ -17,12 +17,15 @@ sealed class MonitorHost : IAsyncDisposable
     AppSettings _settings;
     StationMonitor? _monitor;
     DateTimeOffset _savedAt = DateTimeOffset.Now;
+    // Readings came in since the last save; nothing is written while the station is away.
+    bool _unsaved;
 
     public MonitorHost(DispatcherQueue ui)
     {
         _ui = ui;
         _settings = AppSettings.Load();
-        _history = History.Load(Files.HistoryPath, DateTimeOffset.Now);
+        // With Gather Data (Local) off nothing is read from or written to history.json.
+        _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now) : new History();
     }
 
     /// <summary>Something shown changed: a reading, a connection or an error. Raised on the UI thread.</summary>
@@ -94,7 +97,7 @@ sealed class MonitorHost : IAsyncDisposable
             ConnectionLog.Write($"Connected to the {station.Model}.");
             Station = station;
             Connected = true;
-            lock (_history) _history.SetDevice($"{station.Model}/{station.Serial}");
+            lock (_history) _unsaved |= _history.SetDevice($"{station.Model}/{station.Serial}");
             Post();
         };
         _monitor.ReadingReceived += r =>
@@ -104,15 +107,13 @@ sealed class MonitorHost : IAsyncDisposable
             LastReading = r.Updated;
             ConnectingSince = null;
             // Locked: the window reads the history for its chart on the UI thread.
-            lock (_history)
-            {
-                _history.Add(r);
-                if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(5))
+            if (_settings.GatherData)
+                lock (_history)
                 {
-                    _savedAt = DateTimeOffset.Now;
-                    TrySave(() => _history.Save(Files.HistoryPath));
+                    _unsaved |= _history.Add(r);
+                    // A checkpoint every so often (Settings, half an hour by default), and on quit.
+                    if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(_settings.HistorySaveMinutes)) SaveHistory();
                 }
-            }
             Post();
         };
         _monitor.Failed += message =>
@@ -151,6 +152,17 @@ sealed class MonitorHost : IAsyncDisposable
     public async Task ApplyAsync(AppSettings settings)
     {
         await StopMonitorAsync();
+        if (settings.GatherData != _settings.GatherData)
+            lock (_history)
+            {
+                // Off: save what was gathered, then keep nothing in memory. On: pick up the saved history.
+                if (!settings.GatherData)
+                {
+                    SaveHistory();
+                    _history.Clear();
+                }
+                else _history.Replace(History.Load(Files.HistoryPath, DateTimeOffset.Now));
+            }
         _settings = settings;
         TrySave(() => _settings.Save());
         Station = null;
@@ -207,6 +219,21 @@ sealed class MonitorHost : IAsyncDisposable
 
     void Post() => _ui.TryEnqueue(() => Changed?.Invoke());
 
+    /// <summary>Writes history.json if anything was gathered since the last write. Call with the history locked.</summary>
+    void SaveHistory()
+    {
+        _savedAt = DateTimeOffset.Now;
+        if (!_unsaved || !_settings.GatherData) return;
+        _unsaved = false;
+        TrySave(() => _history.Save(Files.HistoryPath));
+    }
+
+    /// <summary>Windows is signing out or shutting down: write the history now, as on quit.</summary>
+    public void SaveNow()
+    {
+        lock (_history) SaveHistory();
+    }
+
     static void TrySave(Action save)
     {
         try { save(); }
@@ -216,6 +243,6 @@ sealed class MonitorHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopMonitorAsync();
-        lock (_history) TrySave(() => _history.Save(Files.HistoryPath));
+        SaveNow();
     }
 }

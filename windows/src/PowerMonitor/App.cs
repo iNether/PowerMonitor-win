@@ -29,10 +29,15 @@ sealed partial class App : Application, IXamlMetadataProvider
     SettingsWindow? _settingsWindow;
     MenuWindow? _menu;
     TaskbarStrip? _strip;
+    DispatcherQueue? _ui;
+    DateTimeOffset _flyoutHiddenAt;
     bool _quitting;
 
     public App()
     {
+        // The app lives in the tray: closing its last window doesn't quit it, Quit does.
+        // (The window is freed when it closes, so at times there is no window at all.)
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         // Errors thrown in UI callbacks land here, not in Program's try block.
         UnhandledException += (_, e) =>
         {
@@ -56,20 +61,24 @@ sealed partial class App : Application, IXamlMetadataProvider
         var ui = DispatcherQueue.GetForCurrentThread();
         Startup.MoveOldEntry();
 
+        _ui = ui;
         _host = new MonitorHost(ui);
         _tray = new TrayIcon();
-        _flyout = new FlyoutWindow(_host);
 
         _host.Changed += UpdateTray;
         _tray.AppearanceChanged += UpdateTray;
-        _tray.Clicked += at => _flyout.Toggle(at);
+        _tray.Clicked += ToggleFlyout;
         _tray.MenuRequested += ShowMenu;
-        _flyout.SettingsRequested += ShowSettings;
         _strip = new TaskbarStrip(ui);
-        _strip.Clicked += at => _flyout.Toggle(at);
+        _strip.Clicked += ToggleFlyout;
         _strip.MenuRequested += ShowMenu;
         // Save in Settings starts over, as a relaunch would: choose the strip's place again.
         _host.SettingsApplied += () => _strip?.Resnap();
+        // The only other times the taskbar can move: Explorer restarted, or the screens changed.
+        _tray.TaskbarCreatedAgain += () => _strip?.Resnap();
+        _tray.DisplayChanged += () => _strip?.Resnap();
+        // Signing out or shutting down: write the history, as Quit does.
+        _tray.SessionEnding += () => _host?.SaveNow();
 
         // After sleep the Bluetooth link and the TCP socket are dead: reconnect at once.
         PowerManager.SystemSuspendStatusChanged += (_, _) =>
@@ -80,6 +89,41 @@ sealed partial class App : Application, IXamlMetadataProvider
 
         UpdateTray();
         _host.Start();
+    }
+
+    /// <summary>The window, built when it's needed (it's freed again when it closes).</summary>
+    FlyoutWindow Flyout()
+    {
+        if (_flyout is { } open) return open;
+        var flyout = new FlyoutWindow(_host!);
+        flyout.SettingsRequested += ShowSettings;
+        flyout.Hidden += () =>
+        {
+            _flyoutHiddenAt = DateTimeOffset.Now;
+            // Once the hide has finished: let go of the window and its controls.
+            _ui?.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                if (_flyout != flyout || flyout.IsOpen) return;
+                _flyout = null;
+                flyout.Release();
+            });
+        };
+        return _flyout = flyout;
+    }
+
+    /// <summary>Opens the window above the icon, or closes it if it's open. The point is in physical pixels.</summary>
+    void ToggleFlyout(Native.POINT at)
+    {
+        if (_host is null) return;
+        if (_flyout is { IsOpen: true } open)
+        {
+            open.Hide();
+            return;
+        }
+        // A click on the icon while open first takes focus away (which hides the
+        // window), then arrives here: don't reopen straight away.
+        if (DateTimeOffset.Now - _flyoutHiddenAt < TimeSpan.FromMilliseconds(300)) return;
+        Flyout().Show(at);
     }
 
     void UpdateTray()
@@ -100,15 +144,15 @@ sealed partial class App : Application, IXamlMetadataProvider
 
     void ShowMenu(Native.POINT at)
     {
-        if (_host is null || _flyout is null) return;
-        _flyout.Hide();
+        if (_host is null) return;
+        _flyout?.Hide();
         var host = _host;
         var settings = host.Settings;
         var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
         _menu ??= new MenuWindow();
         _menu.Show(at,
         [
-            new("Open", () => _flyout.Show(at), "\uE8A7"),
+            new("Open", () => Flyout().Show(at), "\uE8A7"),
             new("Settings...", ShowSettings, "\uE713"),
             new("Refresh now", host.Refresh, "\uE72C"),
             new("Reconnect", host.Reconnect, "\uE895"),
@@ -146,7 +190,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         _strip = null;
         if (_host is not null) await _host.DisposeAsync();
         _settingsWindow?.Close();
-        _flyout?.Close();
+        _flyout?.Release();
         _menu?.Close();
         Exit();
     }

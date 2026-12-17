@@ -43,8 +43,12 @@ public sealed record AppSettings
 
     /// <summary>The window was detached from the taskbar: a free window that stays open where it was put.</summary>
     public bool WindowDetached { get; set; }
-    /// <summary>The history chart shows in the window.</summary>
-    public bool ShowChart { get; set; } = true;
+    /// <summary>"Gather Data (Local)": keeps power and battery readings on this PC and shows the
+    /// history chart. Off: nothing is recorded or written, and the window has no chart.</summary>
+    public bool GatherData { get; set; } = true;
+    /// <summary>Minutes between saves of the history file (<see cref="SaveChoices"/>); it's saved on quit too.</summary>
+    public int HistorySaveMinutes { get; set; } = 30;
+    public static readonly int[] SaveChoices = [5, 15, 30, 60, 120];
     /// <summary>The history chart's span in seconds: 15 minutes, an hour or a day (<see cref="ChartScale.Ranges"/>).</summary>
     public double ChartRange { get; set; } = 3600;
 
@@ -94,6 +98,8 @@ public sealed record AppSettings
             if (s is not null && (s.GridRange is null || s.GridRange.Check() is not null)) s = s with { GridRange = new() };
             // A chart span the window doesn't offer goes back to an hour.
             if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };
+            // A save interval Settings doesn't offer goes back to half an hour.
+            if (s is not null && !SaveChoices.Contains(s.HistorySaveMinutes)) s = s with { HistorySaveMinutes = 30 };
             return s;
         }
         catch (JsonException)
