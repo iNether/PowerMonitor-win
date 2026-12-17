@@ -22,5 +22,6 @@
     <OptimizationPreference>Size</OptimizationPreference>
     <Product>Power Monitor</Product>
     <AssemblyTitle>Power Monitor</AssemblyTitle>
+    <ApplicationIcon>..\PowerMonitor\Assets\PowerMonitor.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

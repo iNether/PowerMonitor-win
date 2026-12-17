@@ -80,6 +80,7 @@ sealed class FlyoutWindow : Window
     {
         _host = host;
         Title = "Power Monitor";
+        AppIcon.Apply(AppWindow);
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
         foreach (var t in new[] { _source, _average, _status })

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D63E5" />
+      <stop offset="55%" stop-color="#0044B8" />
+      <stop offset="100%" stop-color="#00277A" />
+    </linearGradient>
+
+    
+    <radialGradient id="topGlow" cx="25%" cy="15%" r="65%">
+      <stop offset="0%" stop-color="#3B93FF" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#0044B8" stop-opacity="0" />
+    </radialGradient>
+
+    
+    <filter id="boltShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#001A57" flood-opacity="0.4" />
+    </filter>
+  </defs>
+
+  
+  <rect x="8" y="8" width="240" height="240" rx="56" ry="56" fill="url(#bgGrad)" />
+  <rect x="8" y="8" width="240" height="240" rx="56" ry="56" fill="url(#topGlow)" />
+
+  
+  <path d="M148 44 L80 140 H124 L106 212 L176 116 H132 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" filter="url(#boltShadow)" />
+</svg>
