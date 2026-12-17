@@ -97,6 +97,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_flyout is { } open) return open;
         var flyout = new FlyoutWindow(_host!);
         flyout.SettingsRequested += ShowSettings;
+        // A click on the icon while it slides away mustn't open it again straight away.
+        flyout.HideStarted += () => _flyoutHiddenAt = DateTimeOffset.Now;
         flyout.Hidden += () =>
         {
             _flyoutHiddenAt = DateTimeOffset.Now;
