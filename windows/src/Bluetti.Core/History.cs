@@ -202,6 +202,54 @@ public static class HistoryMath
 }
 
 /// <summary>
+/// The history chart's scales. One grid, from the battery's percent on the left (0, 25,
+/// 50, 75, 100); the watts on the right use a square-root scale, so 50 W still shows
+/// beside 3000 W, and their labels sit on the same lines: a quarter of the height is a
+/// sixteenth of the top, a half a quarter, three quarters nine sixteenths. The top is
+/// picked so those come out round.
+/// </summary>
+public static class ChartScale
+{
+    /// <summary>The spans the chart offers, in seconds: 15 minutes, an hour, a day.</summary>
+    public static readonly double[] Ranges = [15 * 60, 3600, 24 * 3600];
+
+    /// <summary>The percent gridlines, as fractions of the height.</summary>
+    public static readonly double[] Lines = [0.25, 0.5, 0.75, 1];
+
+    static readonly double[] Units = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+
+    /// <summary>The watt axis's top: 16 round units, at or above the highest value with a little room.</summary>
+    public static double WattTop(double highest)
+    {
+        foreach (var u in Units)
+            if (16 * u >= highest * 1.05) return 16 * u;
+        return 16 * Units[^1] * Math.Ceiling(highest * 1.05 / (16 * Units[^1]));
+    }
+
+    /// <summary>Height of <paramref name="watts"/> on the axis, 0 to 1.</summary>
+    public static double WattHeight(double watts, double top) =>
+        top <= 0 ? 0 : Math.Sqrt(Math.Clamp(watts, 0, top) / top);
+
+    /// <summary>The watts at a height on the axis (a gridline).</summary>
+    public static double WattsAt(double height, double top) => top * height * height;
+
+    /// <summary>
+    /// Time marks on round local times, every 5 minutes, 15 minutes or 6 hours, kept away
+    /// from both edges so their labels aren't cut off.
+    /// </summary>
+    /// <param name="offset">The local time's offset from UTC, in seconds.</param>
+    public static List<double> TimeTicks(double from, double to, double offset)
+    {
+        var range = to - from;
+        var step = range <= 15 * 60 ? 5 * 60 : range <= 3600 ? 15 * 60 : 6 * 3600;
+        var margin = range * 0.08;
+        var ticks = new List<double>();
+        for (var t = Math.Ceiling((from + margin + offset) / step) * step - offset; t <= to - margin; t += step) ticks.Add(t);
+        return ticks;
+    }
+}
+
+/// <summary>
 /// Where the app keeps its files: %LOCALAPPDATA%\PowerMonitor. Earlier builds used
 /// %LOCALAPPDATA%\PowerStationMonitor, ChargingStationMonitor and BluettiMonitor; the
 /// first use copies settings.json and history.json from the newest of those that has them,

@@ -49,6 +49,12 @@ sealed class MonitorHost : IAsyncDisposable
     /// <summary>The name the user gave the station in Settings, else its model (the Bluetooth name holds the serial number).</summary>
     public string? StationName => Station is { } s ? _settings.NameFor(s.Serial) ?? s.Model ?? s.Name : null;
     public Reading? Latest => _monitor?.Latest;
+
+    /// <summary>The chart's points for the last <paramref name="range"/> seconds, oldest first.</summary>
+    public List<HistoryPoint> HistoryPoints(double range)
+    {
+        lock (_history) return _history.Points(range, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+    }
     public Eta? Estimate => _monitor?.Estimate;
     public PowerAverage? Average => _monitor?.Average;
     public StationInfo? Station { get; private set; }
@@ -114,7 +120,7 @@ sealed class MonitorHost : IAsyncDisposable
             if (Station is { } old && (old.Model, old.Serial) != (station.Model, station.Serial)) _ui.TryEnqueue(_grid.Reset);
             Station = station;
             Connected = true;
-            _history.SetDevice($"{station.Model}/{station.Serial}");
+            lock (_history) _history.SetDevice($"{station.Model}/{station.Serial}");
             Post();
         };
         _monitor.ReadingReceived += r =>
@@ -123,13 +129,17 @@ sealed class MonitorHost : IAsyncDisposable
             Problem = null;
             LastReading = r.Updated;
             ConnectingSince = null;
-            _history.Add(r);
             // On the UI thread, where the outage texts read it.
             _ui.TryEnqueue(() => _grid.Update(r, Outages.Periods));
-            if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(5))
+            // Locked: the window reads the history for its chart on the UI thread.
+            lock (_history)
             {
-                _savedAt = DateTimeOffset.Now;
-                TrySave(() => _history.Save(Files.HistoryPath));
+                _history.Add(r);
+                if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(5))
+                {
+                    _savedAt = DateTimeOffset.Now;
+                    TrySave(() => _history.Save(Files.HistoryPath));
+                }
             }
             Post();
         };
@@ -248,7 +258,7 @@ sealed class MonitorHost : IAsyncDisposable
             // The load changes a lot (a kettle, a fridge starting). During an outage the
             // last 10 minutes show what is running now; hours ahead of one, the last hour
             // says more than a recent spike.
-            off => _history.AverageOutput(now.AddMinutes(off ? -10 : -60).ToUnixTimeMilliseconds() / 1000.0));
+            off => { lock (_history) return _history.AverageOutput(now.AddMinutes(off ? -10 : -60).ToUnixTimeMilliseconds() / 1000.0); });
     }
 
     /// <summary>After sleep: the Bluetooth link and the TCP socket are both dead.</summary>
@@ -271,6 +281,6 @@ sealed class MonitorHost : IAsyncDisposable
     {
         await StopMonitorAsync();
         Outages.Dispose();
-        TrySave(() => _history.Save(Files.HistoryPath));
+        lock (_history) TrySave(() => _history.Save(Files.HistoryPath));
     }
 }

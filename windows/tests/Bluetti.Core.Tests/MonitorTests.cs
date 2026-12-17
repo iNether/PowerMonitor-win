@@ -418,3 +418,45 @@ public class ModbusTcpSourceTests
         Assert.Equal(1, station.Connections);
     }
 }
+
+public class ChartScaleTests
+{
+    [Fact]
+    public void WattAxisIsRoundOnThePercentLines()
+    {
+        // 600 W of charge: the top is 800 W, and the lines read 50, 200, 450 and 800 W.
+        var top = ChartScale.WattTop(600);
+        Assert.Equal(800, top);
+        Assert.Equal([50.0, 200.0, 450.0, 800.0], ChartScale.Lines.Select(h => ChartScale.WattsAt(h, top)));
+        Assert.Equal(80, ChartScale.WattTop(0));
+        Assert.Equal(3200, ChartScale.WattTop(3000));
+        Assert.Equal(32000, ChartScale.WattTop(20000));
+    }
+
+    [Fact]
+    public void SquareRootKeepsSmallLoadsVisible()
+    {
+        // 50 W next to a 3000 W charge still takes an eighth of the height, not a sixtieth.
+        Assert.Equal(0.125, ChartScale.WattHeight(50, 3200), 3);
+        Assert.Equal(0.5, ChartScale.WattHeight(800, 3200), 3);
+        Assert.Equal(0, ChartScale.WattHeight(-5, 3200));
+        Assert.Equal(1, ChartScale.WattHeight(9999, 3200));
+    }
+
+    [Fact]
+    public void TimeTicksAreRoundAndAwayFromTheEdges()
+    {
+        // An hour ending 12:07 UTC (shown here in UTC): marks every 15 minutes, none within 8 % of an edge.
+        var to = new DateTimeOffset(2026, 12, 17, 12, 7, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var ticks = ChartScale.TimeTicks(to - 3600, to, 7200);
+        Assert.Equal(["11:15", "11:30", "11:45", "12:00"], ticks.Select(t => DateTimeOffset.FromUnixTimeSeconds((long)t).ToString("HH:mm")));
+    }
+
+    [Fact]
+    public void ChartRangeIsOneTheWindowOffers()
+    {
+        Assert.Equal(3600, new AppSettings().ChartRange);
+        Assert.Equal(900, AppSettings.FromJson(new AppSettings { ChartRange = 900 }.ToJson())!.ChartRange);
+        Assert.Equal(3600, AppSettings.FromJson(new AppSettings { ChartRange = 1234 }.ToJson())!.ChartRange);
+    }
+}

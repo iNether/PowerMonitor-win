@@ -18,7 +18,7 @@ namespace PowerMonitor;
 
 sealed class FlyoutWindow : Window
 {
-    const int WidthDip = 340, HeightDip = 400, OutageHeightDip = 440, Margin = 12;
+    const int WidthDip = 340, HeightDip = 580, OutageHeightDip = 440, Margin = 12;
 
     readonly MonitorHost _host;
     // Windows' own type ramp (Body, BodyStrong, Caption, Subtitle) and theme brushes,
@@ -42,6 +42,7 @@ sealed class FlyoutWindow : Window
     readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 8 };
     // The ring and the times beside it; hidden in outage-only mode with the rows.
     readonly Grid _battery = new() { ColumnSpacing = 16 };
+    readonly HistoryChart _chart;
     readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
     readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
     // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
@@ -155,6 +156,12 @@ sealed class FlyoutWindow : Window
         var body = new StackPanel { Padding = new Thickness(16, 16, 12, 0), Spacing = 16 };
         body.Children.Add(battery);
         body.Children.Add(_rows);
+        _chart = new HistoryChart(() => _host.Settings.ChartRange, range =>
+        {
+            _host.Remember(x => x with { ChartRange = range });
+            Update();
+        });
+        body.Children.Add(_chart.View);
         body.Children.Add(_outage.View);
         footer.Margin = new Thickness(4);
         var root = new Grid();
@@ -360,7 +367,7 @@ sealed class FlyoutWindow : Window
     {
         // Outage-only mode: no station, so just the schedule.
         var only = _host.Settings.OutageOnly;
-        _battery.Visibility = _rows.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+        _battery.Visibility = _rows.Visibility = _chart.View.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
         var r = only ? null : _host.Latest;
         _title.Text = only ? "Planned outages" : _host.StationName ?? r?.Model ?? "Power station";
         // No serial number on the window: it would be in every screenshot (it's in Settings).
@@ -400,6 +407,8 @@ sealed class FlyoutWindow : Window
             SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
+        // The station's history; outage-only mode reads no station, so it has none.
+        if (!_host.Settings.OutageOnly) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
         UpdateOutage();
         UpdateStatus();
         FitLater();
