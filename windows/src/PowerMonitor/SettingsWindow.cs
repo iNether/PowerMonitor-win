@@ -99,6 +99,7 @@ sealed class SettingsWindow : Window
         _ui = DispatcherQueue.GetForCurrentThread();
         _draft = host.Settings;
         Title = "Power Monitor settings";
+        AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
         foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _queueStatus, _nameNote, _addressNote })

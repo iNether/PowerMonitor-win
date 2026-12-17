@@ -23,6 +23,8 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Rendered from Assets/PowerMonitor.svg at 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 px. -->
+    <ApplicationIcon>Assets\PowerMonitor.ico</ApplicationIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Program.cs starts the app itself, so the tray icon exists before any window. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
@@ -41,6 +43,12 @@
     <!-- UI Automation, to find where the taskbar shows the weather (the same interop FlaUI uses). -->
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\PowerMonitor.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The source drawing stays out of the download. -->
+    <Content Remove="Assets\PowerMonitor.svg" />
+    <None Remove="Assets\PowerMonitor.svg" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Bluetti.Ble\Bluetti.Ble.csproj" />
