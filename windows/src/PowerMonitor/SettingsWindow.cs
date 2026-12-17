@@ -125,9 +125,10 @@ sealed class SettingsWindow : Window
             "Off: no Bluetooth or Wi-Fi. The taskbar and the window show only the planned outage timer.");
         _stationOn.Toggled += (_, _) => ShowStationSide();
         Describe(_boltIcon, "Bolt icon on the taskbar", null,
-            "In place of the battery: crossed out while counting to the next outage, plain while counting to power back.");
+            "Crossed out while counting to the next outage, plain while counting to power back. " +
+            "In front of the outage timer, or in place of the battery with the power station off.");
         Describe(_boltColours, "Colour the bolt", null,
-            "With the icon hidden, the timer takes the colour instead. Off: everything in the taskbar's text colour.");
+            "With the power station on, the outage timer takes the colour too. Off: the taskbar's text colour.");
         _boltIcon.Toggled += (_, _) => ShowStationSide();
         _boltColours.Toggled += (_, _) => ShowStationSide();
         _colourRow.Children.Add(ColourButton("Next outage", "The crossed-out bolt, while counting to the next outage.",
@@ -683,18 +684,19 @@ sealed class SettingsWindow : Window
 
     /// <summary>
     /// Shows the station's settings only while the station is on, and the bolt's settings
-    /// only in outage-only mode (station off, planned outages on).
+    /// while planned outages are on: in front of the timer, or in place of the battery.
     /// </summary>
     void ShowStationSide()
     {
         var station = _stationOn.IsOn;
         foreach (var e in _stationOnly) e.Visibility = station ? Visibility.Visible : Visibility.Collapsed;
         _strip.Header = station ? "Battery text on the taskbar" : "Outage timer on the taskbar";
-        _onlyPanel.Visibility = !station && _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _onlyPanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _colourRow.Visibility = _boltColours.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _boltColours.Header = new TextBlock
         {
-            Text = _boltIcon.IsOn ? "Colour the bolt" : "Colour the timer",
+            Text = station ? (_boltIcon.IsOn ? "Colour the bolt and the timer" : "Colour the timer")
+                : _boltIcon.IsOn ? "Colour the bolt" : "Colour the timer",
             TextWrapping = TextWrapping.Wrap,
         };
     }

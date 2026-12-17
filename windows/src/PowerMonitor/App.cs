@@ -99,6 +99,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         }
         _strip?.SetBolt(null);
         _strip?.SetTimerOnly(false);
+        var settings = _host.Settings;
         var state = TrayText.Icon(_host.Latest, _host.Connected);
         // During a planned outage, and in the hour before one, the battery takes the forecast's colour.
         var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
@@ -113,7 +114,18 @@ sealed partial class App : Application, IXamlMetadataProvider
         var timerText = countdown?.Text ?? timer?.Text;
         var line = OutageText.TooltipLine(countdown) ?? (timer is null ? null : OutageText.ScheduleLine(outage!, timer));
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, line));
-        var settings = _host.Settings;
+        // The outage timer's bolt, as in outage-only mode: crossed out while counting to the
+        // next outage, plain while the grid is off. The timer takes the bolt's colour, or
+        // green or red when the station says the grid is back early or still off.
+        var crossed = countdown is null && timer is { GridOff: false };
+        var tint = !settings.OutageColours || timerText is null ? null
+            : OutageColour.Parse(crossed ? settings.OutageSoonColour : settings.OutageBackColour);
+        var bolt = settings.OutageIcon && timerText is not null ? new StripBolt(crossed, tint) : (StripBolt?)null;
+        var timerPart = timerText is null ? (StripPart?)null
+            : countdown is { Overdue: true } || countdown is { Early: true } ? new StripPart(timerText, OutageTone(countdown))
+            : tint is { } t ? new StripPart(timerText, StripTone.Custom, t)
+            : new StripPart(timerText, StripTone.Normal);
+        _strip?.SetInlineBolt(bolt);
         _strip?.SetBattery(settings.TaskbarBatteryIcon ? state : null,
             state.Level == ChargeLevel.Low && !state.Charging);
         var top = TrayText.Strip(_host.Latest, _host.Estimate);
@@ -122,9 +134,9 @@ sealed partial class App : Application, IXamlMetadataProvider
         // The countdown goes beside the time left, on the first line; the grid voltage
         // ends the second. Each keeps its own colour.
         _strip?.Update(settings.TaskbarText,
-            timerText is null ? top : TrayText.StripCountdown(top, timerText),
+            timerText is null ? top : TrayText.StripCountdown(top, bolt is null ? timerText : $"{TaskbarStrip.BoltGlyph} {timerText}"),
             TrayText.StripPower(_host.Latest, grid),
-            timerText is null ? null : new StripPart(timerText, countdown is null ? StripTone.Normal : OutageTone(countdown)),
+            timerPart,
             grid is null ? null : new StripPart(grid, level switch
             {
                 VoltageLevel.Warning => StripTone.Caution,
@@ -152,6 +164,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.Update(IconArt.DrawBolt(_tray.IconSize, light, crossed, colour),
             "Power Monitor\n" + OutageText.OnlyTooltip(outage, timer));
         _strip?.SetBattery(null, false);
+        _strip?.SetInlineBolt(null);
         _strip?.SetTimerOnly(true);
         _strip?.SetBolt(s.OutageIcon && timer is not null ? new StripBolt(crossed, colour) : null);
         var text = OutageText.OnlyStrip(outage, timer);

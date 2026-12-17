@@ -73,13 +73,13 @@ public sealed record AppSettings
     /// outage timer (outage-only mode): no station is looked for or connected to.
     /// </summary>
     public bool StationOn { get; set; } = true;
-    /// <summary>Outage-only mode: a lightning bolt in place of the battery on the taskbar.</summary>
+    /// <summary>A lightning bolt on the taskbar: in front of the outage timer, or in outage-only mode in place of the battery.</summary>
     public bool OutageIcon { get; set; } = true;
-    /// <summary>Outage-only mode: the bolt (or, with no bolt, the timer) in the two colours below; off, the taskbar's text colour.</summary>
+    /// <summary>The bolt in the two colours below, and the outage timer too with the station on (or with no bolt); off, the taskbar's text colour.</summary>
     public bool OutageColours { get; set; } = true;
-    /// <summary>Outage-only mode: the crossed-out bolt, while the timer counts down to the next outage.</summary>
+    /// <summary>The crossed-out bolt, while the timer counts down to the next outage.</summary>
     public string OutageSoonColour { get; set; } = OutageColour.SoonDefault;
-    /// <summary>Outage-only mode: the plain bolt, while the timer counts down to the power coming back.</summary>
+    /// <summary>The plain bolt, while the timer counts down to the power coming back.</summary>
     public string OutageBackColour { get; set; } = OutageColour.BackDefault;
     /// <summary>The schedule's power-on colour, "#RRGGBB"; null for the theme's green.</summary>
     public string? ScheduleOnColour { get; set; }

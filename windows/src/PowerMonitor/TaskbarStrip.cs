@@ -118,6 +118,22 @@ sealed class TaskbarStrip : IDisposable
 
     bool HasIcon => _battery is not null || _bolt is not null;
 
+    StripBolt? _inlineBolt;
+
+    /// <summary>
+    /// Power station mode: the bolt in front of the outage timer, where the first line has
+    /// <see cref="BoltGlyph"/> (null for none). Takes effect with the next <see cref="Update"/>.
+    /// </summary>
+    public void SetInlineBolt(StripBolt? bolt)
+    {
+        if (bolt == _inlineBolt) return;
+        _inlineBolt = bolt;
+        _drawn = default;
+    }
+
+    /// <summary>Where the first line has the inline bolt; -1 for none.</summary>
+    int InlineBoltAt => _inlineBolt is null ? -1 : _top.LastIndexOf(BoltGlyph, StringComparison.Ordinal);
+
     bool _timerOnly;
 
     /// <summary>
@@ -249,6 +265,12 @@ sealed class TaskbarStrip : IDisposable
         // The % after the charge is smaller than the number, as in the window's ring.
         var percent = _top.IndexOf('%');
         if (percent > 0) layout.SetFontSize((float)(PercentSize * scale), new TextRange((uint)percent, 1));
+        // The inline bolt takes its room in the icon font; Draw paints it over the top.
+        if (InlineBoltAt is >= 0 and var at)
+        {
+            layout.SetFontFamilyName(IconFamily(), new TextRange((uint)at, 1));
+            layout.SetFontSize((float)(InlineBoltSize * scale), new TextRange((uint)at, 1));
+        }
         if (_timerOnly && Text().Length > 0)
         {
             using var spaced = layout.QueryInterfaceOrNull<IDWriteTextLayout1>();
@@ -345,8 +367,8 @@ sealed class TaskbarStrip : IDisposable
     }
 
     // The bolt is Windows' own LightningBolt glyph, as in the window and the tray.
-    const string BoltGlyph = "\uE945";
-    const float BoltSize = 16f, BadgeSize = 11f;
+    internal const string BoltGlyph = "\uE945";
+    const float BoltSize = 16f, BadgeSize = 11f, InlineBoltSize = 12f;
     string? _iconFamily;
 
     /// <summary>Segoe Fluent Icons (Windows 11), or Segoe MDL2 Assets where it's missing.</summary>
@@ -359,27 +381,31 @@ sealed class TaskbarStrip : IDisposable
     }
 
     /// <summary>
-    /// The bolt in the icon box, centred, and when <paramref name="crossed"/> a slash from
-    /// its top-left to its bottom-right with a gap cut round it, as the tray icon has.
+    /// The bolt, <paramref name="size"/> DIPs, centred in <paramref name="box"/>, and when
+    /// <paramref name="crossed"/> a slash from its top-left to its bottom-right with a gap
+    /// cut round it, as the tray icon has.
     /// </summary>
-    void DrawBolt(ID2D1RenderTarget target, ID2D1Factory d2d, bool crossed, float x, float height, double scale, ID2D1Brush brush)
+    void DrawBolt(ID2D1RenderTarget target, ID2D1Factory d2d, bool crossed, RawRectF box, float size, double scale, ID2D1Brush brush)
     {
-        float k = (float)scale, w = IconBox * k;
+        float k = (float)scale, w = box.Right - box.Left, h = box.Bottom - box.Top;
         using var format = DWriteFactory.CreateTextFormat(IconFamily(), null, FontWeight.Normal, DWriteFontStyle.Normal,
-            FontStretch.Normal, BoltSize * k, "en-us");
+            FontStretch.Normal, size * k, "en-us");
         format.TextAlignment = TextAlignment.Center;
         format.ParagraphAlignment = ParagraphAlignment.Center;
-        using var glyph = DWriteFactory.CreateTextLayout(BoltGlyph, format, w, height);
+        using var glyph = DWriteFactory.CreateTextLayout(BoltGlyph, format, w, h);
+        var origin = new Vector2(box.Left, box.Top);
         if (!crossed)
         {
-            target.DrawTextLayout(new Vector2(x, 0), glyph, brush, DrawTextOptions.None);
+            target.DrawTextLayout(origin, glyph, brush, DrawTextOptions.None);
             return;
         }
-        float half = BoltSize / 2 * k * 0.76f, cx = x + w / 2, cy = height / 2;
+        float half = size / 2 * k * 0.76f, cx = box.Left + w / 2, cy = box.Top + h / 2;
         Vector2 a = new(cx - half, cy - half), b = new(cx + half, cy + half);
-        var box = new RawRectF(x, 0, x + w, height);
+        // Room round the glyph's ink, which can reach past a tight box.
+        float room = size * k * 0.25f;
+        box = new RawRectF(box.Left - room, box.Top - room, box.Right + room, box.Bottom + room);
         using var all = d2d.CreateRectangleGeometry(box);
-        using var gap = Slash(d2d, a, b, 4f * k);
+        using var gap = Slash(d2d, a, b, 4f * k * size / BoltSize);
         using var mask = d2d.CreatePathGeometry();
         using (var sink = mask.Open())
         {
@@ -395,9 +421,9 @@ sealed class TaskbarStrip : IDisposable
             MaskTransform = Matrix3x2.Identity,
             Opacity = 1,
         }, layer);
-        target.DrawTextLayout(new Vector2(x, 0), glyph, brush, DrawTextOptions.None);
+        target.DrawTextLayout(origin, glyph, brush, DrawTextOptions.None);
         target.PopLayer();
-        using var slash = Slash(d2d, a, b, Math.Max(1.25f, BoltSize / 10) * k);
+        using var slash = Slash(d2d, a, b, Math.Max(1.25f, size / 10) * k);
         target.FillGeometry(slash, brush);
     }
 
@@ -469,6 +495,10 @@ sealed class TaskbarStrip : IDisposable
             // takes its own colour, so both show during an outage while the station charges.
             using var topBrush = Tint(target, layout, _topTail, _top.Length);
             using var bottomBrush = _bottom.Length > 0 ? Tint(target, layout, _bottomTail, Text().Length) : null;
+            // The inline bolt keeps its room in the line, drawn see-through, and is painted over it below.
+            var inlineAt = InlineBoltAt;
+            using var hidden = inlineAt >= 0 ? target.CreateSolidColorBrush(new Color4(0, 0, 0, 0)) : null;
+            if (hidden is not null) layout.SetDrawingEffect(hidden, new TextRange((uint)inlineAt, 1));
             target.BeginDraw();
             // Alpha 1, not 0: fully clear pixels of a layered window let clicks through.
             target.Clear(new Color4(0, 0, 0, 1 / 255f));
@@ -495,9 +525,18 @@ sealed class TaskbarStrip : IDisposable
             else if (_bolt is { } bolt)
             {
                 using var tint = bolt.Colour is { } c ? target.CreateSolidColorBrush(new Color4(c.R / 255f, c.G / 255f, c.B / 255f, 1)) : null;
-                DrawBolt(target, _d2d, bolt.Crossed, pad, height, scale, tint ?? brush);
+                DrawBolt(target, _d2d, bolt.Crossed, new RawRectF(pad, 0, pad + IconBox * (float)scale, height), BoltSize, scale, tint ?? brush);
             }
-            target.DrawTextLayout(new Vector2(pad + iconWidth, 0), layout, brush, DrawTextOptions.None);
+            var textAt = new Vector2(pad + iconWidth, 0);
+            target.DrawTextLayout(textAt, layout, brush, DrawTextOptions.None);
+            if (inlineAt >= 0 && _inlineBolt is { } inline)
+            {
+                layout.HitTestTextPosition((uint)inlineAt, false, out _, out _, out var m);
+                using var tint = inline.Colour is { } c ? target.CreateSolidColorBrush(new Color4(c.R / 255f, c.G / 255f, c.B / 255f, 1)) : null;
+                DrawBolt(target, _d2d, inline.Crossed,
+                    new RawRectF(textAt.X + m.Left, textAt.Y + m.Top, textAt.X + m.Left + m.Width, textAt.Y + m.Top + m.Height),
+                    InlineBoltSize, scale, tint ?? brush);
+            }
             if (target.EndDraw().Failure) return;
 
             var size = new SIZE { Width = width, Height = height };
