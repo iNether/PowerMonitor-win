@@ -71,7 +71,7 @@ public static class TrayText
 
     /// <summary>
     /// The first line during a planned outage: the battery and its time left, then the
-    /// countdown to the planned end of the outage, which the strip colours green or red.
+    /// countdown to the planned end of the outage, which the strip colours orange or red.
     /// </summary>
     public static string StripCountdown(string top, OutageCountdown c) => StripCountdown(top, c.Text);
 

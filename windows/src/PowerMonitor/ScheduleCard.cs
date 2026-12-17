@@ -173,10 +173,10 @@ sealed class ScheduleCard
             var countdown = new TextBlock
             {
                 Text = c.Text, Style = Style("SubtitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Brush(c.Overdue ? "SystemFillColorCriticalBrush"
-                    : c.Early ? "SystemFillColorSuccessBrush" : "TextFillColorPrimaryBrush"),
+                Foreground = c.Early ? new SolidColorBrush(MaybeColour())
+                    : Brush(c.Overdue ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"),
             };
-            ToolTipService.SetToolTip(countdown, "Time to the planned end of the outage. Green: the grid is back early. "
+            ToolTipService.SetToolTip(countdown, "Time to the planned end of the outage. Orange: the grid is back before it. "
                 + "Red: the planned end has passed and the grid is still off.");
             AutomationProperties.SetName(countdown, OutageWords(c));
             Grid.SetColumn(countdown, 1);

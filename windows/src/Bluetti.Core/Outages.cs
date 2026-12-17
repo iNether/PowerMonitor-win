@@ -76,11 +76,11 @@ public sealed record OutageCountdown(OffPeriod Period, DateTimeOffset Target, Ti
     /// <summary>Past the planned end and the grid is still off: shown in red.</summary>
     public bool Overdue => Left <= TimeSpan.Zero;
 
-    /// <summary>The grid came back before the planned end: shown in green.</summary>
+    /// <summary>The grid came back before the planned end: shown in orange.</summary>
     public bool Early => GridOn && !Overdue;
 
     /// <summary>Whole minutes, rounded up either way, with no sign: "1:20" until the end, "0:15" after it
-    /// (green or red says which).</summary>
+    /// (orange or red says which).</summary>
     public string Text
     {
         get

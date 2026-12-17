@@ -134,8 +134,8 @@ OE_OUTAGE_DATA and outage-data-ua mirrors for the other regions).
 The window shows the queue's outages for today and tomorrow and whether the
 battery lasts through the current or next one. During an outage, the time to
 its planned end shows in the window, the tray tooltip and the taskbar text:
-green (`+1:20`) until the end, red (`−0:15`) once the end has passed and the
-grid is still off. The planned end is where the operator's table ends the
+orange when the grid comes back before the end, red once the end has passed
+and the grid is still off, with no sign either way. The planned end is where the operator's table ends the
 outage; the half hour after it, while the grid is switched back, already counts
 as past it. Over Bluetooth the grid voltage says whether the grid is off. Over
 Wi-Fi the AC300 and AC500 don't send it, so no power coming in from the grid

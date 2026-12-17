@@ -144,8 +144,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var verdict = outage is null ? null : OutageCard.IconVerdict(OutageText.Forecast(outage), outage.Now);
         var icon = IconArt.Draw(state, _tray.IconSize, IconArt.LightTaskbar(), verdict);
         var name = _host.StationName;
-        // During a planned outage: the countdown to its planned end. Green when the grid is
-        // back early, red when the end has passed and it's still off. Otherwise, and while
+        // During a planned outage: the countdown to its planned end. Orange when the grid is
+        // back early (the schedule's colour for a possible outage), red when the end has passed and it's still off. Otherwise, and while
         // the station can't say how the grid is, the schedule's timer: to the planned end of
         // the outage that is on, or to the start of the next one, in the plain colour.
         var countdown = outage is null ? null : OutageText.Countdown(outage);
@@ -155,7 +155,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.Update(icon, TrayText.Tooltip(_host.Latest, _host.Estimate, _host.Problem, name, line));
         // The outage timer's bolt, as in outage-only mode: crossed out while counting to the
         // next outage, plain while the grid is off. The timer stays in the text colour unless
-        // Settings gives it the bolt's (or there's no bolt); green or red when the station
+        // Settings gives it the bolt's (or there's no bolt); orange or red when the station
         // says the grid is back early or still off.
         var crossed = outage is not null && OutageText.BoltCrossed(outage) == true;
         var tint = !settings.OutageColours || timerText is null ? null
@@ -163,7 +163,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var bolt = settings.OutageIcon && timerText is not null ? new StripBolt(crossed, tint) : (StripBolt?)null;
         var timerTint = settings.OutageTimerColour || !settings.OutageIcon ? tint : null;
         var timerPart = timerText is null ? (StripPart?)null
-            : countdown is { Overdue: true } || countdown is { Early: true } ? new StripPart(timerText, OutageTone(countdown))
+            : countdown is { Overdue: true } ? new StripPart(timerText, StripTone.Critical)
+            : countdown is { Early: true } ? new StripPart(timerText, StripTone.Custom, EarlyColour(settings))
             : timerTint is { } t ? new StripPart(timerText, StripTone.Custom, t)
             : new StripPart(timerText, StripTone.Normal);
         _strip?.SetInlineBolt(bolt);
@@ -213,9 +214,12 @@ sealed partial class App : Application, IXamlMetadataProvider
             !s.OutageIcon && colour is { } c ? new StripPart(text, StripTone.Custom, c) : null, null, light);
     }
 
-    /// <summary>Red past the planned end, green when the grid is back early, plain otherwise.</summary>
-    internal static StripTone OutageTone(OutageCountdown c) =>
-        c.Overdue ? StripTone.Critical : c.Early ? StripTone.Success : StripTone.Normal;
+    /// <summary>
+    /// The timer's colour while the grid is back before the planned end of the outage: the
+    /// schedule's colour for a possible outage, orange unless Settings changes it.
+    /// </summary>
+    internal static (byte R, byte G, byte B) EarlyColour(AppSettings s) =>
+        OutageColour.Parse(s.ScheduleMaybeColour) ?? ((byte)0xFF, (byte)0x95, (byte)0x00);
 
     void ShowMenu(Native.POINT at)
     {

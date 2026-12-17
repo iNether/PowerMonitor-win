@@ -69,7 +69,7 @@ public static class OutageText
     /// The bolt before the outage timer on the taskbar, in both modes: plain while an outage
     /// is on (by the schedule, or past its planned end while the grid is still off), crossed
     /// out while counting to the next one; null with no timer. It follows the outage's period,
-    /// not the grid: when the grid comes back early, the timer turns green and the bolt stays.
+    /// not the grid: when the grid comes back early, the timer turns orange and the bolt stays.
     /// </summary>
     public static bool? BoltCrossed(OutageInput i) =>
         Countdown(i) is not null ? false : Outages.Timer(i.Periods, i.Now) is { } t ? !t.GridOff : null;
