@@ -31,6 +31,12 @@ sealed class TrayIcon : IDisposable
 
     /// <summary>The DPI or the taskbar theme changed, so the icon should be drawn again.</summary>
     public event Action? AppearanceChanged;
+    /// <summary>Explorer restarted, so the taskbar is a new window.</summary>
+    public event Action? TaskbarCreatedAgain;
+    /// <summary>Screens, resolution, scaling or taskbar settings changed: the taskbar may have moved.</summary>
+    public event Action? DisplayChanged;
+    /// <summary>Windows is signing out or shutting down.</summary>
+    public event Action? SessionEnding;
 
     public TrayIcon()
     {
@@ -127,9 +133,16 @@ sealed class TrayIcon : IDisposable
         {
             _added = false;
             Apply();
+            TaskbarCreatedAgain?.Invoke();
             return IntPtr.Zero;
         }
         if (msg is WM_DPICHANGED or WM_SETTINGCHANGE) AppearanceChanged?.Invoke();
+        if (msg is WM_DPICHANGED or WM_SETTINGCHANGE or WM_DISPLAYCHANGE) DisplayChanged?.Invoke();
+        if (msg == WM_QUERYENDSESSION || (msg == WM_ENDSESSION && wParam != IntPtr.Zero))
+        {
+            SessionEnding?.Invoke();
+            if (msg == WM_QUERYENDSESSION) return 1; // fine to end
+        }
         return DefWindowProcW(_hwnd, msg, wParam, lParam);
     }
 

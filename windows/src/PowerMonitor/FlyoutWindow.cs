@@ -59,7 +59,7 @@ sealed class FlyoutWindow : Window
     // The planned outage card (Ukrainian build), after the Mac app's.
     readonly ScheduleCard _outage;
     readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
-    DateTimeOffset _hiddenAt;
+    bool _releasing;
     readonly ThemeBrushes _theme = new();
     bool _detached;
     bool _fromBottom; // shown above a bottom taskbar: grows upward
@@ -190,6 +190,7 @@ sealed class FlyoutWindow : Window
         AppWindow.IsShownInSwitchers = false;
         AppWindow.Closing += (_, e) =>
         {
+            if (_releasing) return;
             e.Cancel = true; // Alt+F4 hides it; Quit is in the tray menu
             Hide();
         };
@@ -273,20 +274,6 @@ sealed class FlyoutWindow : Window
         _host.Remember(s => s with { WindowX = at.X, WindowY = at.Y });
     }
 
-    /// <summary>Opens above the tray icon, or closes if it's open. The point is in physical pixels.</summary>
-    public void Toggle(Native.POINT anchor)
-    {
-        if (IsOpen)
-        {
-            Hide();
-            return;
-        }
-        // A click on the icon while open first takes focus away (which hides the
-        // window), then arrives here: don't reopen straight away.
-        if (DateTimeOffset.Now - _hiddenAt < TimeSpan.FromMilliseconds(300)) return;
-        Show(anchor);
-    }
-
     public void Show(Native.POINT anchor)
     {
         Update();
@@ -295,7 +282,7 @@ sealed class FlyoutWindow : Window
         if (scale <= 0) scale = 1;
         // As tall as the content (so a collapsed schedule opens collapsed, with no frame
         // at full height first), or a guess if it can't be measured yet.
-        var height = ContentHeight() ?? HeightDip - (_host.Settings.ShowChart ? 0 : ChartDip) + (_host.Outages.On ? OutageHeightDip : 0);
+        var height = ContentHeight() ?? HeightDip - (_host.Settings.GatherData ? 0 : ChartDip) + (_host.Outages.On ? OutageHeightDip : 0);
         int w = (int)(WidthDip * scale), m = (int)(Margin * scale);
         // On a small screen the window is as tall as fits; the rest scrolls.
         var h = Math.Min((int)Math.Ceiling(height * scale) + Chrome(), area.Height - 2 * m);
@@ -357,10 +344,23 @@ sealed class FlyoutWindow : Window
     public void Hide()
     {
         _clock.Stop();
-        if (!AppWindow.IsVisible) return;
+        if (_releasing || !AppWindow.IsVisible) return;
         RememberPlace(); // in case it was moved some other way, like Win+arrow
         AppWindow.Hide();
-        _hiddenAt = DateTimeOffset.Now;
+        Hidden?.Invoke();
+    }
+
+    /// <summary>The window was hidden (closed, or lost focus while attached).</summary>
+    public event Action? Hidden;
+
+    /// <summary>Closes the window for good and lets go of the host, so its memory can be freed.</summary>
+    public void Release()
+    {
+        _releasing = true;
+        _clock.Stop();
+        _moved.Stop();
+        _host.Changed -= Update;
+        Close();
     }
 
     void Update()
@@ -368,7 +368,7 @@ sealed class FlyoutWindow : Window
         // Outage-only mode: no station, so just the schedule.
         var only = _host.Settings.OutageOnly;
         _battery.Visibility = _rows.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
-        _chart.View.Visibility = only || !_host.Settings.ShowChart ? Visibility.Collapsed : Visibility.Visible;
+        _chart.View.Visibility = only || !_host.Settings.GatherData ? Visibility.Collapsed : Visibility.Visible;
         var r = only ? null : _host.Latest;
         _title.Text = only ? "Planned outages" : _host.StationName ?? r?.Model ?? "Power station";
         // No serial number on the window: it would be in every screenshot (it's in Settings).
@@ -409,7 +409,7 @@ sealed class FlyoutWindow : Window
         }
 
         // The station's history; outage-only mode reads no station, so it has none.
-        if (!_host.Settings.OutageOnly && _host.Settings.ShowChart) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
+        if (!_host.Settings.OutageOnly && _host.Settings.GatherData) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRange));
         UpdateOutage();
         UpdateStatus();
         FitLater();

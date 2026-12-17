@@ -2,6 +2,8 @@
 // Power and battery history for the chart: every reading for the last hour,
 // one-minute averages for the last 24 hours. Translated from
 // Sources/BluettiCore/History.swift; the file format is the Windows app's own.
+// Only the minute averages go to disk, as compact JSON: the last hour's every
+// reading lives in memory, and after a restart the chart shows minutes there.
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -41,6 +43,16 @@ public sealed class History
         if (id.Length > 0 && Device.Length > 0 && id != Device) Clear();
         if (id.Length > 0) Device = id;
         return cleared;
+    }
+
+    /// <summary>Takes over another history's points (one loaded from disk).</summary>
+    public void Replace(History other)
+    {
+        Device = other.Device;
+        _raw = other._raw;
+        _minutes = other._minutes;
+        _bucket = other._bucket;
+        _last = other._last;
     }
 
     public void Clear()
@@ -97,7 +109,15 @@ public sealed class History
     public List<HistoryPoint> Points(double range, double now)
     {
         var from = now - range;
-        if (range <= RawKeep) return _raw.Where(p => p.T >= from).ToList();
+        if (range <= RawKeep)
+        {
+            // Every reading, after the minutes from before the app started (only those are saved).
+            var firstRaw = _raw.Count > 0 ? _raw[0].T : double.PositiveInfinity;
+            var early = _minutes.Where(p => p.T >= from && p.T + 30 <= firstRaw).ToList();
+            if (_bucket is { N: > 0 } open && open.Point is var current && current.T >= from && current.T + 30 <= firstRaw) early.Add(current);
+            early.AddRange(_raw.Where(p => p.T >= from));
+            return early;
+        }
         var pts = _minutes.Where(p => p.T >= from).ToList();
         if (_bucket is { N: > 0 } b) pts.Add(b.Point);
         return pts;
@@ -108,18 +128,20 @@ public sealed class History
     {
         _raw.RemoveAll(p => p.T < now - RawKeep);
         _minutes.RemoveAll(p => p.T < now - MinutesKeep);
-        _last = _raw.Count > 0 ? _raw[^1].T : 0;
+        _last = Math.Max(_last, _raw.Count > 0 ? _raw[^1].T : 0);
     }
 
     // MARK: file
 
     internal sealed record FileBucket(double Minute, int N, double Input, double Output, double Soc);
-    internal sealed record FileData(int Version, string Device, List<HistoryPoint> Raw, List<HistoryPoint> Minutes, FileBucket? Bucket);
+    /// <param name="Last">When the last reading was taken, so one isn't counted twice after a restart.</param>
+    internal sealed record FileData(int Version, string Device, List<HistoryPoint> Raw, List<HistoryPoint> Minutes, FileBucket? Bucket, double Last = 0);
 
+    /// <summary>The file's text: the minute averages and the minute under way, without the raw readings, unindented.</summary>
     public string ToJson() => JsonSerializer.Serialize(
-        new FileData(1, Device, _raw, _minutes,
-            _bucket is { } b ? new FileBucket(b.Minute, b.N, b.Input, b.Output, b.Soc) : null),
-        CoreJson.Default.FileData);
+        new FileData(1, Device, [], _minutes,
+            _bucket is { } b ? new FileBucket(b.Minute, b.N, b.Input, b.Output, b.Soc) : null, _last),
+        HistoryJson.Default.FileData);
 
     /// <summary>Reads a saved history; null if the text is not one.</summary>
     public static History? FromJson(string json, double now)
@@ -127,14 +149,14 @@ public sealed class History
         FileData? d;
         try
         {
-            d = JsonSerializer.Deserialize(json, CoreJson.Default.FileData);
+            d = JsonSerializer.Deserialize(json, HistoryJson.Default.FileData);
         }
         catch (JsonException)
         {
             return null;
         }
         if (d is not { Version: 1 }) return null;
-        var h = new History { Device = d.Device ?? "", _raw = d.Raw ?? [], _minutes = d.Minutes ?? [] };
+        var h = new History { Device = d.Device ?? "", _raw = d.Raw ?? [], _minutes = d.Minutes ?? [], _last = d.Last };
         if (d.Bucket is { N: > 0 } fb) h._bucket = new Bucket(fb.Minute) { N = fb.N, Input = fb.Input, Output = fb.Output, Soc = fb.Soc };
         h._raw.Sort((a, b) => a.T.CompareTo(b.T));
         h._minutes.Sort((a, b) => a.T.CompareTo(b.T));
@@ -316,3 +338,8 @@ public static class Files
 [JsonSerializable(typeof(History.FileData))]
 [JsonSerializable(typeof(AppSettings))]
 internal sealed partial class CoreJson : JsonSerializerContext;
+
+/// <summary>The history file: compact, since it's rewritten at every checkpoint.</summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(History.FileData))]
+internal sealed partial class HistoryJson : JsonSerializerContext;

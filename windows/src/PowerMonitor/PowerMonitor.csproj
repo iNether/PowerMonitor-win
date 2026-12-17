@@ -26,7 +26,15 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Program.cs starts the app itself, so the tray icon exists before any window. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Memory for a small tray app: one workstation GC heap without the background GC thread,
+         no profile-guided JIT data, and the GC compacts sooner when the heap is fragmented. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.16" />

@@ -3,8 +3,11 @@
 // drawn on the taskbar itself, left (where the weather goes) or next to the tray
 // icons. Windows 11 has no API for this, so, like TrafficMonitor, it's a layered
 // window made a child of the taskbar: it moves and hides with the taskbar, also
-// for full-screen apps and auto-hide. It keeps clear of the weather (TaskbarParts). A timer keeps it in place and builds it
-// again after Explorer restarts (which destroys the taskbar and its children).
+// for full-screen apps and auto-hide. It keeps clear of the weather (TaskbarParts). Its place is
+// found once at start, then again only when Windows says something changed: Explorer restarted
+// (TaskbarCreated, which destroys the taskbar and its children), screens, scaling or taskbar
+// settings changed, or the taskbar or its tray area moved or resized (a window event from Explorer).
+// No timer asks over and over.
 
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -40,11 +43,19 @@ sealed class TaskbarStrip : IDisposable
     static readonly WndProc Proc = StaticProc;
     static readonly Dictionary<IntPtr, TaskbarStrip> Strips = [];
 
-    readonly DispatcherQueueTimer _timer;
-    // Watches for an auto-hiding taskbar sliding away. Hidden, the taskbar keeps a
-    // sliver at the screen edge, and the strip, as its child, would sit on that sliver
-    // and take the mouse, so hovering there didn't bring the taskbar back.
-    readonly DispatcherQueueTimer _edge;
+    readonly DispatcherQueue _ui;
+    // Looks for the weather again for up to a minute after the strip is placed, while it isn't
+    // found yet (at sign-in Explorer adds it late); stops by itself.
+    readonly DispatcherQueueTimer _lookAgain;
+    // Explorer's window events: the taskbar sliding away when it auto-hides, or the taskbar
+    // and its tray area moving or resizing. Hidden, the taskbar keeps a sliver at the screen
+    // edge, and the strip, as its child, would sit on that sliver and take the mouse, so
+    // hovering there didn't bring the taskbar back.
+    static readonly WinEventProc HookProc = OnWinEvent;
+    static TaskbarStrip? _hooked;
+    IntPtr _hook;
+    IntPtr _trayArea;
+    bool _movePending;
     bool _barHidden;
     readonly TaskbarParts _parts = new();
     IntPtr _hwnd;
@@ -82,12 +93,10 @@ sealed class TaskbarStrip : IDisposable
             lpszClassName = ClassName,
         };
         RegisterClassExW(ref wc);
-        _timer = ui.CreateTimer();
-        _timer.Interval = TimeSpan.FromSeconds(2);
-        _timer.Tick += (_, _) => Layout();
-        _edge = ui.CreateTimer();
-        _edge.Interval = TimeSpan.FromMilliseconds(150);
-        _edge.Tick += (_, _) => WatchEdge();
+        _ui = ui;
+        _lookAgain = ui.CreateTimer();
+        _lookAgain.Interval = TimeSpan.FromSeconds(6);
+        _lookAgain.Tick += (_, _) => Layout();
         // The weather moved, appeared or went: place the strip again.
         _parts.Changed += () => ui.TryEnqueue(() =>
         {
@@ -176,13 +185,10 @@ sealed class TaskbarStrip : IDisposable
         _light = lightTaskbar;
         if (place == TaskbarText.Off)
         {
-            _timer.Stop();
-            _edge.Stop();
+            _lookAgain.Stop();
             DestroyStrip();
             return;
         }
-        if (!_timer.IsRunning) _timer.Start();
-        if (!_edge.IsRunning) _edge.Start();
         if (changed) _drawn = default;
         Layout();
     }
@@ -201,7 +207,7 @@ sealed class TaskbarStrip : IDisposable
         var height = bar.Bottom - bar.Top;
 
         PixelRect? notify = null;
-        var tray = FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
+        var tray = _trayArea = FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
         if (tray != IntPtr.Zero && GetWindowRect(tray, out var t)) notify = new PixelRect(t.Left, t.Top, t.Right, t.Bottom);
         var barRect = new PixelRect(bar.Left, bar.Top, bar.Right, bar.Bottom);
         var snapKey = (taskbar, dpi, barRect.Width, _place);
@@ -213,8 +219,10 @@ sealed class TaskbarStrip : IDisposable
         }
         // Look for the weather until it's found; if the taskbar shows none, keep
         // looking for a minute (at sign-in Explorer adds it late), then stop.
-        if (!_parts.Known || (!_parts.Found && DateTimeOffset.Now - _snapStarted < KeepLookingFor))
-            _parts.Refresh(taskbar, barRect, force: !_parts.Known);
+        var looking = !_parts.Known || (!_parts.Found && DateTimeOffset.Now - _snapStarted < KeepLookingFor);
+        if (looking) _parts.Refresh(taskbar, barRect, force: !_parts.Known);
+        if (looking && !_lookAgain.IsRunning) _lookAgain.Start();
+        else if (!looking) _lookAgain.Stop();
         var screenX = TaskbarLayout.X(_place, barRect, notify, _parts.Weather(barRect),
             IconsCentred(), width, scale);
 
@@ -594,10 +602,46 @@ sealed class TaskbarStrip : IDisposable
         _drawn = default;
         _barHidden = false;
         Strips[hwnd] = this;
+        Hook(taskbar);
+    }
+
+    /// <summary>Listens to Explorer's windows moving or resizing (out of context: nothing is loaded into Explorer).</summary>
+    void Hook(IntPtr taskbar)
+    {
+        Unhook();
+        GetWindowThreadProcessId(taskbar, out var explorer);
+        if (explorer == 0) return;
+        _hook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, HookProc,
+            explorer, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        if (_hook != IntPtr.Zero) _hooked = this;
+    }
+
+    void Unhook()
+    {
+        if (_hook != IntPtr.Zero) UnhookWinEvent(_hook);
+        _hook = IntPtr.Zero;
+        if (_hooked == this) _hooked = null;
+    }
+
+    // Arrives on the UI thread (the one that set the hook), for every window Explorer moves:
+    // only the taskbar and its tray area count. A slide comes as many events: one look per batch.
+    static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (_hooked is not { } strip || idObject != OBJID_WINDOW || idChild != 0) return;
+        if (hwnd != strip._taskbar && (hwnd != strip._trayArea || strip._trayArea == IntPtr.Zero)) return;
+        if (strip._movePending) return;
+        strip._movePending = true;
+        strip._ui.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            strip._movePending = false;
+            strip.WatchEdge();
+            strip.Layout();
+        });
     }
 
     void DestroyStrip()
     {
+        Unhook();
         if (_hwnd == IntPtr.Zero) return;
         Strips.Remove(_hwnd);
         if (IsWindow(_hwnd)) DestroyWindow(_hwnd);
@@ -656,8 +700,7 @@ sealed class TaskbarStrip : IDisposable
 
     public void Dispose()
     {
-        _timer.Stop();
-        _edge.Stop();
+        _lookAgain.Stop();
         DestroyStrip();
         _d2d?.Dispose();
         _dwrite?.Dispose();
