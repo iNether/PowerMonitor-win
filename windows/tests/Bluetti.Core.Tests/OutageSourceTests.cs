@@ -105,6 +105,12 @@ public class OutageSourceTests
         // An unknown region goes back to the default; an older file has the feature off.
         Assert.Equal(OutageSources.DefaultRegion, AppSettings.FromJson("""{"outageRegion":"atlantis"}""")!.OutageRegion);
         Assert.False(AppSettings.FromJson("{}")!.OutagesOn);
+        // Fresh settings: Dnipro (DTEK) and the bars; a saved choice stays.
+        Assert.Equal("dnipro", new AppSettings().OutageRegion);
+        Assert.Equal("DTEK Dnipro Electric Networks (YASNO)", OutageSources.Region(OutageSources.DefaultRegion)!.OperatorName);
+        Assert.Equal(ScheduleStyle.Strips, AppSettings.FromJson("{}")!.ScheduleStyle);
+        Assert.Equal(ScheduleStyle.Ring, AppSettings.FromJson(new AppSettings { ScheduleStyle = ScheduleStyle.Ring }.ToJson())!.ScheduleStyle);
+        Assert.Equal("poltava", AppSettings.FromJson("""{"outageRegion":"poltava"}""")!.OutageRegion);
     }
 
     [Fact]

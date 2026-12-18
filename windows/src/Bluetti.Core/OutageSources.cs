@@ -101,7 +101,7 @@ public static class OutageSources
         new("cherkasy", "Cherkasy region", "Cherkasyoblenergo", Yaroslav("Cherkasyoblenergo.json"), U("https://www.cherkasyoblenergo.com")),
     ];
 
-    public const string DefaultRegion = "poltava";
+    public const string DefaultRegion = "dnipro";
 
     public static OutageRegion? Region(string? id) => Regions.FirstOrDefault(r => r.Id == id);
 

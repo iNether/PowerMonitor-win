@@ -88,14 +88,14 @@ only, so it keeps working without the internet and without an account.
 This is the outages build (`ukraine` branch, downloads ending in `-ua`). Like the
 Mac app's Ukrainian release, it adds the hourly outage schedules (ГПВ) of
 Ukraine's grid operators. In Settings, under Planned outages, turn on the
-schedule, pick the region and queue, or use **Find by address**. With
+schedule, pick the region (Dnipro, DTEK, to start with) and queue, or use **Find by address**. With
 **Keep my address to update the queue** on, the app checks the address's queue
 again every few hours (off by default; turning it off forgets the address). The
 app downloads today and tomorrow every 15 minutes from the same sources as the
 Mac app (YASNO, Poltavaoblenergo, Mykolaivoblenergo, and the OE_OUTAGE_DATA and
 outage-data-ua mirrors for the other regions), and nothing while outages are off.
 
-- **Window:** today's and tomorrow's schedule as a bar or a 24-hour ring, with a
+- **Window:** today's and tomorrow's schedule as bars (the default) or a 24-hour ring, with a
   list of the whole day underneath, and whether the battery lasts through the
   current or next outage. Hover over today's schedule to see, as a blue band, how
   long the battery would last if the grid went off now, from the last 5 seconds
