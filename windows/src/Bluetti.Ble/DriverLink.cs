@@ -329,7 +329,7 @@ public sealed class DriverLink : IAsyncDisposable
         // long write past the MTU, up to the 512-byte attribute limit), so a frame such as an
         // Anker negotiation request reaches the station in one piece; writes without
         // response are cut to the MTU.
-        var limit = withResponse ? 512 : Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
+        var limit = withResponse ? MaxAttributeLength : Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
         lock (_gate)
             _writes = _writes.ContinueWith(async _ =>
             {

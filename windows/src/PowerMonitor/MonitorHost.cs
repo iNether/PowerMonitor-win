@@ -75,7 +75,10 @@ sealed class MonitorHost : IAsyncDisposable
         {
             // Each step of connecting goes to connection.log, for when it fails.
             var ble = new BleSource(_settings.BluetoothAddress, _settings.BluetoothName, log: ConnectionLog.Write,
-                station: _settings.Station, secret: kind => _settings.Secret(kind));
+                station: _settings.Station, secret: kind => _settings.Secret(kind))
+            {
+                PollSeconds = _settings.Interval,
+            };
             ble.StationFound += f =>
             {
                 _settings = _settings with { BluetoothAddress = f.Address, BluetoothName = f.Name, Station = f.Other };
