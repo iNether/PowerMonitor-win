@@ -153,6 +153,93 @@ public class HistoryTests
     }
 
     [Fact]
+    public void HistoryFileOnlyGrows()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pm-history-" + Guid.NewGuid().ToString("N"));
+        var csv = Path.Combine(dir, "history.csv");
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(0);
+        try
+        {
+            var h = new History();
+            h.SetDevice("AC500/2300000000001");
+            h.Add(60, 100.24, 10, 50);
+            h.Add(125, 0, 0, 52);           // closes the first minute
+            Assert.True(h.HasUnsaved);
+            h.Save(csv);
+            var first = File.ReadAllText(csv);
+            Assert.Equal("PowerMonitor history,2,AC500/2300000000001\n90,100.2,10,50\n", first);
+
+            h.Add(190, 30, 3, 53);          // closes the second minute
+            h.Save(csv);
+            var second = File.ReadAllText(csv);
+            Assert.StartsWith(first, second); // added to the end, nothing rewritten
+            Assert.EndsWith("\n150,0,0,52\n", second);
+            h.Save(csv);
+            Assert.Equal(second, File.ReadAllText(csv)); // nothing new, nothing written
+
+            // On quit the minute under way goes too, and the rest of it isn't counted again.
+            h.Save(csv, final: true);
+            Assert.EndsWith("\n210,30,3,53\n", File.ReadAllText(csv));
+            Assert.False(h.Add(230, 1, 1, 1));
+            Assert.False(h.HasUnsaved);
+
+            var loaded = History.Load(csv, t0.AddSeconds(240));
+            Assert.Equal("AC500/2300000000001", loaded.Device);
+            Assert.Equal([90.0, 150.0, 210.0], loaded.Minutes.Select(p => p.T));
+            Assert.False(loaded.Add(235, 1, 1, 1)); // the last saved minute is done
+            Assert.True(loaded.Add(250, 40, 4, 54));
+            loaded.Save(csv, final: true);
+            Assert.Equal(4, File.ReadAllLines(csv).Length - 1);
+
+            // Another station starts the file afresh.
+            loaded.SetDevice("AC300/1");
+            loaded.Add(400, 5, 5, 5);
+            loaded.Save(csv, final: true);
+            Assert.Equal("PowerMonitor history,2,AC300/1\n390,5,5,5\n", File.ReadAllText(csv));
+
+            // A line cut short by a crash is skipped, and the next save writes the file afresh.
+            File.AppendAllText(csv, "450,1");
+            var cut = History.Load(csv, t0.AddSeconds(460));
+            Assert.Single(cut.Minutes);
+            cut.Add(500, 6, 6, 6);
+            cut.Save(csv, final: true);
+            Assert.Equal("PowerMonitor history,2,AC300/1\n390,5,5,5\n510,6,6,6\n", File.ReadAllText(csv));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HistoryJsonIsCarriedOver()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pm-history-" + Guid.NewGuid().ToString("N"));
+        var csv = Path.Combine(dir, "history.csv");
+        var json = Path.Combine(dir, "history.json");
+        try
+        {
+            var old = new History();
+            old.SetDevice("AC500/2300000000001");
+            old.Add(60, 100, 10, 50);
+            old.Add(125, 0, 0, 52);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(json, old.ToJson());
+
+            var h = History.Load(csv, DateTimeOffset.FromUnixTimeSeconds(130));
+            Assert.Equal(old.Minutes, h.Minutes);
+            Assert.False(h.Add(125, 1, 1, 1)); // the old file's last reading is remembered
+            h.Save(csv, final: true);
+            Assert.False(File.Exists(json));
+            Assert.Equal("PowerMonitor history,2,AC500/2300000000001\n90,100,10,50\n150,0,0,52\n", File.ReadAllText(csv));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ChartHelpers()
     {
         HistoryPoint P(double t) => new(t, 0, 0, 0);
