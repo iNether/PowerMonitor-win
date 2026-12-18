@@ -1,186 +1,110 @@
-# Bluetti Monitor for macOS
+# Power Monitor for Windows
 
-See your Bluetti power station from the Mac menu bar: how full the battery is, how much power
-comes in (grid, solar) and goes out (AC sockets, DC/USB), how long until it is full or empty, and
-switch the outputs on or off. The app talks to the station directly over Bluetooth LE, like the
-BLUETTI phone app does. No cloud, no account, no extra services. The macOS sibling of the
-[GNOME Shell extension](https://github.com/boglab33/bluetti-gnome).
+See your power station from the Windows taskbar: how full the battery is, how much
+power comes in and goes out, and how long until it is full or empty. Power Monitor
+talks to the station directly, over Bluetooth or, for Bluetti stations that offer
+it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
-**[Download the latest release](https://github.com/boglab33/bluetti-mac/releases/latest)** ·
-[Install](#install)
+**[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
+[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi)
 
-🇺🇦 **In Ukraine?** A separate build adds the planned outage schedule (графік погодинних відключень)
-with a battery forecast: [опис українською](https://github.com/boglab33/bluetti-mac/blob/ukraine/README.uk.md)
-and [download](https://github.com/boglab33/bluetti-mac/releases/tag/v1.3.2-ua).
+🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules
+(графік погодинних відключень) of Ukraine's grid operators, with a battery
+forecast. It comes from the [`ukraine`](https://github.com/iNether/PowerMonitor-win/tree/ukraine)
+branch; its downloads end in `-ua`.
 
-<p align="center">
-  <img src="docs/screenshots/outage.webp" width="450" alt="Menu during a power outage: grid off, 91 %, 4 h 45 min left, AC sockets running from the battery">
-  <br>
-  <em>During a power outage: the grid is off, the battery runs the AC sockets, 4 h 45 min left</em>
-</p>
+Unofficial, not affiliated with BLUETTI or the other makers.
 
-<p align="center">
-  <img src="docs/screenshots/menu-bar.png" width="181" alt="Menu bar item: battery icon, 100 %, +382 W in, −388 W out"><br>
-  <em>In the menu bar: battery level, total power in and out</em>
-</p>
+## Download
 
-<p align="center">
-  <img src="docs/screenshots/menu.png" width="380" alt="Menu: power-flow diagram with grid input, AC and DC/USB output around the battery ring at 69 %, 24-hour history chart, AC mode and output switches">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/settings.png" width="380" alt="Settings, Station tab: selected power station with its photo, Bluetooth scan, update interval, stay connected, picture">
-  <br>
-  <em>Left: click the menu bar item. Here the station charges from the grid and passes it through
-  to the AC sockets at the same time. Right: settings.</em>
-</p>
+Get the newest zip from [Releases](https://github.com/iNether/PowerMonitor-win/releases):
+
+- `PowerMonitor-<version>-win-x64.zip` for most PCs, `-win-arm64.zip` for ARM PCs.
+- The outages build ends in `-ua` (`PowerMonitor-<version>-ua-win-x64.zip`).
+
+Unzip it anywhere (Documents, for example) and run `PowerMonitor.exe` in the
+`PowerMonitor` folder. Keep the `Resource` folder beside it: it holds the app
+itself. Nothing is installed; delete the folder to remove the app. The app isn't
+signed yet, so SmartScreen asks once: **More info**, then **Run anyway**.
+
+Close the station's phone app first (or turn off Bluetooth on the phone): most
+stations accept one Bluetooth connection at a time. Don't pair the station in
+Windows Settings; the app needs no pairing.
 
 ## What it does
 
-- **Menu bar**: battery icon, `90%  +1797 −546 W` (total input / total output).
-- **Menu**: an animated power-flow diagram (solar/DC and grid in, the battery ring with time to
-  full/empty, DC/USB and AC out; dots run faster with more power), a history chart of input,
-  output and battery level (15 min / 1 h / 24 h, hover for values), AC mode, and AC and DC/USB
-  output switches. USB ports follow DC. Turning an output off asks for confirmation first.
-- **Grid voltage**: shown under the grid input (`Grid · 229 V`, or `Grid off` during an outage),
-  and optionally in the menu bar while the grid is on. Models whose register map has no grid voltage (e.g. Elite 200 V2)
-  just show `Grid`.
-- **Other brands** (experimental, not yet tried on real stations): the same menu for stations of
-  other makers, over Bluetooth directly, no cloud while running.
+- **Taskbar:** battery level, time left and power in or out as a line of text
+  beside the weather or the tray icons, plus a tray icon. The grid voltage shows
+  there while charging, yellow or red outside the limits set in Settings.
+- **Window** (click the tray icon or the text): the battery ring, power in and
+  out, time until empty or full from the last 5 minutes, the AC and DC output
+  switches, and the station's name or model. The time until empty counts the
+  inverter's losses: 90% efficiency by default, BLUETTI's figure for the AC500,
+  changeable in Settings. The icon in the top-left corner opens this repository.
+  The window can be detached from the taskbar.
+- **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
+  top is the station's capacity (the AC300 and AC500 with the packs set in
+  Settings), or a top you choose with **Fit graph: Custom**. With
+  **Gather Data (Local)** off there is no chart and nothing is recorded.
+- **Outputs:** the AC and DC switches send a command only when you flip them,
+  and ask first when you turn off an output that is powering something.
+- **Settings:** the station and how to connect, update interval, battery packs
+  (AC300 and AC500), a name for the station, inverter efficiency, taskbar
+  options, grid voltage limits, chart and history options, Start with Windows.
+- Light and dark mode follow Windows.
 
-  | Brand | Models | You provide |
-  |---|---|---|
-  | EcoFlow | River 2 / 2 Max / 2 Pro, River 3 / 3 Plus / 3 UPS, Delta 2 / 2 Max, Delta 3 family, Delta Pro, Delta Pro 3 | your EcoFlow account's user ID (or sign in once in settings to find it; the password is not kept) |
-  | Anker SOLIX | C300 (DC), C800, C1000, C1000 Gen 2, F2000, F2600, F3800, 757, F1200 | nothing; newer units may ask for a button press on the station |
-  | FOSSiBOT / SYDPOWER / AFERIY | F2400, F3600 Pro, F1800, N052, N066, P210, P310 | nothing |
-  | ALLPOWERS | R600, VOLIX P1800 (others read-only) | nothing |
-  | DJI Power | 1000, 1000 V2, 1000 Mini, 2000 | the 32-character pair key from DJI Home |
-  | Jackery | Explorer models by model code | usually nothing; some need their Bluetooth key |
+Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`.
 
-  Close the maker's phone app first: every station accepts one Bluetooth connection at a time.
-  Reports from owners (works / doesn't, with the model) are very welcome.
-- **Settings**: pick the station from a Bluetooth scan (otherwise the first one found is used),
-  update interval (default 3 s), stay connected or connect per reading, power and grid voltage in the menu bar,
-  the station's picture (built-in symbol, the official product photo, or your own), launch at login.
-- **Languages**: English, Ukrainian, German, French, Spanish, Italian, Polish, Portuguese (Brazil),
-  Russian, Japanese and Chinese (Simplified), following the language set in macOS or the one picked in
-  Settings → General. Translations live in
-  `Resources/Localization`; `tools/check_strings.py` lists what is missing after a change.
-- **History**: every reading for the last hour and one-minute averages for 24 hours, kept in
-  `~/Library/Application Support/BluettiMonitor/history.json`.
+## Stations
 
-Works fully with Bluetti models without BLE encryption (AC200PL, AC200M, AC300, AC500, EB3A, EP500
-and others; register maps for all 29 models in [bluetti-bt-lib](https://pypi.org/project/bluetti-bt-lib/)
-are included). Stations whose newer firmware encrypts Bluetooth (e.g. AC180, AC70, Elite 200 V2)
-are read-only: the app shows their readings but has no output switches for them. The Elite 200 V2
-(Bluetooth name `PR200V2…` or `E200V2…`) comes from unmerged bluetti-bt-lib pull requests and was
-tested by a contributor on a real unit.
-Unofficial, not affiliated with BLUETTI.
+**Bluetti** stations are the main goal, read over Bluetooth with the register maps
+of [bluetti-registers](https://github.com/bluetti-community/bluetti-registers),
+including the stations that encrypt their Bluetooth link (the AC500 and newer).
+It has been used on an AC500 with a B300 pack. The AC300 and AC500 don't report
+their packs: set the number in Settings.
 
-Requires macOS 14 (Sonoma) or later.
+**Other brands, experimental:** EcoFlow, Anker SOLIX, FOSSiBOT (SYDPOWER,
+AFERIY), ALLPOWERS, DJI Power and Jackery, over Bluetooth. The drivers are ported
+from the Mac app with its tests, but not yet tried on real stations. A scan tries
+Bluetti first. EcoFlow needs the account's user ID (Settings can sign in once to
+find it; the password is sent to EcoFlow once and not kept), DJI the pair key
+from the DJI Home app, and some Jackery stations a Bluetooth key. Reports from
+owners (works or not, with the model) are welcome.
 
-Development notes, protocol details, test checklist and current status: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+## Wi-Fi
 
-## Install
+Over Wi-Fi the app reads Bluetti stations that have **Modbus TCP**: turn it on in
+the station's web page (Settings, Modbus TCP, Enable, port 502), then in the
+app's Settings choose **Connect over: Wi-Fi** and enter the station's IP address.
+Readings come every 15 seconds at the fastest. The AC300 and AC500 don't send
+the grid voltage or the DC output power over Wi-Fi.
 
-1. Download `BluettiMonitor-<version>.zip` from the
-   [latest release](https://github.com/boglab33/bluetti-mac/releases/latest) and unzip it.
-   The app runs on Apple silicon and Intel Macs.
-2. Move **Bluetti Monitor.app** to `/Applications`.
-3. Open it. The release is not signed with an Apple Developer ID yet, so macOS refuses to open
-   it the first time ("Apple could not verify…"). Click *Done*, then open
-   **System Settings → Privacy & Security**, scroll down to *"Bluetti Monitor" was blocked* and
-   click **Open Anyway**. Or, in Terminal:
+The other brands have no way to read them on the local network: their Wi-Fi goes
+through the maker's cloud and needs your account there. Power Monitor reads them
+over Bluetooth only, so it keeps working without the internet and without an
+account.
 
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/Bluetti Monitor.app"
-   ```
+## Based on Bluetti Monitor for macOS
 
-4. Allow Bluetooth access when macOS asks. The app has no Dock icon, only the menu bar item.
-   Turn on *Launch at login* in its settings if you want it to start with the Mac.
+Power Monitor is the Windows port of
+[Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac) by boglab33,
+in C# on .NET 10 with WinUI 3. This repository is a fork of it: the Swift sources
+under `Sources/` and `Tests/` are kept unchanged as the specification, so updates
+from the Mac app can be merged. They aren't built here; see the Mac app's
+repository for the Mac app, its downloads and [its notes](docs/DEVELOPMENT.md).
 
-Close the BLUETTI phone app first: the station accepts only one Bluetooth connection at a time.
-
-## Build and run
-
-You need Xcode or the Command Line Tools (`xcode-select --install`).
-
-```bash
-scripts/build-app.sh
-open "build/Bluetti Monitor.app"
-```
-
-On first start macOS asks for Bluetooth access; allow it. The app has no Dock icon, only the
-menu bar item. Move the app to `/Applications` and turn on *Launch at login* in its settings.
-
-The ad-hoc signed build runs on the Mac that built it. A build downloaded from elsewhere is
-blocked by Gatekeeper unless it is signed with a Developer ID and notarized:
-
-```bash
-SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=notary scripts/build-app.sh
-```
-
-(`NOTARY_PROFILE` is a keychain profile created with `xcrun notarytool store-credentials`.)
-For an unsigned build see step 3 of [Install](#install) (on macOS 15 and later, right-click →
-*Open* no longer bypasses Gatekeeper). `UNIVERSAL=1` builds for Apple silicon and Intel; release
-zips are built that way.
-
-## How it works
-
-```
-Sources/BluettiCore/          Foundation only (except BluettiCrypto.swift); builds and tests on Linux too
-  Protocol.swift              Modbus framing (CRC16), register grouping, field parsing
-  Devices.swift               register maps, generated from bluetti-bt-lib (tools/gen_devices.py)
-  ExtraDevices.swift          hand-written maps not yet in bluetti-bt-lib (Elite 200 V2)
-  Encryption.swift            BLE key exchange and AES framing, ported from bluetti-bt-lib
-  AESCBC.swift                AES-CBC in plain Swift
-  BluettiCrypto.swift         MD5, ECDH and ECDSA P-256 (CryptoKit on macOS, swift-crypto on Linux)
-  Station.swift               reading, time-to-full/empty estimate, formatting
-  History.swift               history store for the chart
-  Brands.swift                interface for other brands' drivers (StationDriver) and the registry
-  EcoFlow*.swift, Anker*.swift, Fossibot*.swift, Allpowers*.swift, DJI*.swift, Jackery*.swift
-                              other brands' protocols, each a state machine without I/O
-  Secp160r1.swift             ECDH on secp160r1 (EcoFlow), not in CryptoKit
-Sources/BluettiMonitor/       the macOS app
-  Bluetooth.swift             CoreBluetooth: scan, connect, GATT notify/write
-  DriverLink.swift            GATT link for other brands, driven by their StationDriver
-  EcoFlowAccount.swift        one-time EcoFlow sign-in to find the user ID
-  StationMonitor.swift        polling loop, output switching
-  AppModel.swift              settings, state, history file, login item
-  MenuView.swift              menu bar window
-  PowerFlowView.swift         animated power-flow diagram (Canvas)
-  HistoryChartView.swift      history chart (Swift Charts)
-  SettingsView.swift          settings window, EcoFlow sign-in sheet
-  Photos.swift                optional product photo download
-```
-
-Each reading is three Modbus "read registers" requests over the station's GATT service `FF00`.
-Encrypted stations first exchange keys with the app; after that every request and response is
-AES-encrypted.
-The station accepts **one BLE connection at a time**. With *Stay connected* on (the default), the
-BLUETTI phone app cannot connect. Turn it off, or raise the interval, if you need the app.
-
-macOS does not show Bluetooth MAC addresses to apps; the station is remembered by the identifier
-CoreBluetooth assigns to it on this Mac.
-
-Tests (protocol, parsing, estimate, history), on macOS or Linux:
-
-```bash
-swift test
-```
-
-Regenerate the register maps after upgrading bluetti-bt-lib:
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install bluetti-bt-lib
-.venv/bin/python tools/gen_devices.py
-```
+Building, the layout of `windows/`, the `bluetti-probe` console tool and the
+register maps are described in [windows/README.md](windows/README.md).
 
 ## License
 
-GPL-2.0-or-later. The register maps come from bluetti-bt-lib (MIT, notice in `Devices.swift`).
-The BLE encryption is ported from bluetti-bt-lib and bluetti_mqtt (both MIT, notices in
-`Encryption.swift`).
+GPL-2.0-or-later, like the Mac app. The register maps come from
+[bluetti-registers](https://github.com/bluetti-community/bluetti-registers) (MIT).
+The BLE encryption is ported, through the Mac app, from bluetti-bt-lib and
+bluetti_mqtt (both MIT).
 
-Other brands' protocols are ported from reverse-engineering work by others (notices in each file):
+Other brands' protocols are ported from the Mac app, which builds on
+reverse-engineering work by others (notices in each file):
 EcoFlow from [ha-ef-ble](https://github.com/rabits/ha-ef-ble) (Apache-2.0) and
 [ecoflow-bluetooth](https://github.com/arselzer/ecoflow-bluetooth) (MIT); Anker from
 [SolixBLE](https://github.com/flip-dots/SolixBLE) and [anker-solix-ble](https://github.com/northmendo/anker-solix-ble) (MIT);
