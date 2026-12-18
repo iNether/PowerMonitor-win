@@ -78,6 +78,19 @@ public class JackeryTests
     }
 
     [Fact]
+    public void DetectsAdvertisementSplitOverScanResponse()
+    {
+        // Windows reports the advertisement and its scan response one by one; the scan
+        // merges them as CoreBluetooth does, so the two halves together still detect.
+        var first = new Advertisement(null, Manufacturer, ["BDEE"]);
+        Assert.Null(JackeryDriver.Detect(first));
+        var second = new Advertisement("HT", null, null, new Dictionary<string, byte[]> { ["BDEE"] = ServiceData });
+        var s = JackeryDriver.Detect(second.Over(first));
+        Assert.Equal("Explorer 2000 v2", s?.Model);
+        Assert.Equal(Serial, s?.Serial);
+    }
+
+    [Fact]
     public void DetectsPlainThirteenByteVariant()
     {
         var adv = JackeryAdvertisement.Decode(Manufacturer, B("525e4370611607345255529a42"));

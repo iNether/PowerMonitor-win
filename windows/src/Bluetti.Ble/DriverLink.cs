@@ -323,7 +323,11 @@ public sealed class DriverLink : IAsyncDisposable
         if (withResponse && !props.HasFlag(GattCharacteristicProperties.Write)) withResponse = false;
         if (!withResponse && !props.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)) withResponse = true;
         var option = withResponse ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse;
-        var limit = Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
+        // As CoreBluetooth on the Mac: a write with response goes out whole (Windows uses a
+        // long write past the MTU, up to the 512-byte attribute limit), so a frame such as an
+        // Anker negotiation request reaches the station in one piece; writes without
+        // response are cut to the MTU.
+        var limit = withResponse ? 512 : Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
         lock (_gate)
             _writes = _writes.ContinueWith(async _ =>
             {

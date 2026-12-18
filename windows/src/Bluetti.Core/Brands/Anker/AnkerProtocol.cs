@@ -329,9 +329,62 @@ static class AnkerClock
             {
             }
         }
-        var west = -(int)zone.GetUtcOffset(now).TotalSeconds;
+        // Windows has no tzdata files: build the same kind of string from the zone's own rules.
+        if (FromRules(zone, now) is { } rules) return rules;
+        return "UTC" + PosixOffset(zone.GetUtcOffset(now));
+    }
+
+    /// <summary>
+    /// The POSIX TZ string from the zone's daylight saving rule in force at
+    /// <paramref name="now"/>, e.g. &lt;+02&gt;-2&lt;+03&gt;,M3.5.0/3,M10.5.0/4 for Kyiv; null
+    /// when the zone keeps one offset all year. Windows has no zone abbreviations, so the
+    /// names are numeric, as tzdata writes them for zones without letters. Windows gives
+    /// the start in standard time and the end in daylight time, as POSIX does.
+    /// </summary>
+    internal static string? FromRules(TimeZoneInfo zone, DateTimeOffset now)
+    {
+        var today = TimeZoneInfo.ConvertTime(now, zone).DateTime.Date;
+        var rule = zone.GetAdjustmentRules().FirstOrDefault(r => r.DateStart <= today && today <= r.DateEnd);
+        if (rule is null || rule.DaylightDelta == TimeSpan.Zero) return null;
+        var standard = zone.BaseUtcOffset + rule.BaseUtcOffsetDelta;
+        var daylight = standard + rule.DaylightDelta;
+        // The daylight offset is left out when it is one hour ahead, its default, as tzdata does.
+        return PosixName(standard) + PosixOffset(standard) + PosixName(daylight)
+            + (rule.DaylightDelta == TimeSpan.FromHours(1) ? "" : PosixOffset(daylight))
+            + "," + PosixRule(rule.DaylightTransitionStart) + "," + PosixRule(rule.DaylightTransitionEnd);
+    }
+
+    /// <summary>A UTC offset the POSIX way, in hours west: -2 for UTC+2, 5 for UTC-5, -5:30 for UTC+5:30.</summary>
+    static string PosixOffset(TimeSpan utcOffset)
+    {
+        var west = -(int)Math.Round(utcOffset.TotalSeconds);
         int h = Math.Abs(west) / 3600, m = Math.Abs(west) % 3600 / 60;
-        return "UTC" + (west < 0 ? "-" : "") + h + (m > 0 ? $":{m:00}" : "");
+        return (west < 0 ? "-" : "") + h + (m > 0 ? $":{m:00}" : "");
+    }
+
+    /// <summary>A numeric zone name like tzdata's: &lt;+02&gt;, &lt;-0330&gt;.</summary>
+    static string PosixName(TimeSpan utcOffset)
+    {
+        var east = (int)Math.Round(utcOffset.TotalMinutes);
+        int h = Math.Abs(east) / 60, m = Math.Abs(east) % 60;
+        return $"<{(east < 0 ? "-" : "+")}{h:00}{(m > 0 ? $"{m:00}" : "")}>";
+    }
+
+    /// <summary>
+    /// One transition: Mm.w.d (week 5 is the last, as on Windows) or Jn for a fixed date,
+    /// then /time unless it is the default 02:00. Windows writes midnight at the end of a
+    /// day as 23:59:59.999, which rounds to /24.
+    /// </summary>
+    static string PosixRule(TimeZoneInfo.TransitionTime t)
+    {
+        var date = t.IsFixedDateRule
+            // Jn counts days 1-365 and never Feb 29.
+            ? $"J{new DateTime(2001, t.Month, Math.Min(t.Day, DateTime.DaysInMonth(2001, t.Month))).DayOfYear}"
+            : $"M{t.Month}.{t.Week}.{(int)t.DayOfWeek}";
+        var seconds = (int)Math.Round(t.TimeOfDay.TimeOfDay.TotalSeconds);
+        if (seconds == 7200) return date;
+        int h = seconds / 3600, m = seconds % 3600 / 60, s = seconds % 60;
+        return date + "/" + h + (m > 0 || s > 0 ? $":{m:00}" : "") + (s > 0 ? $":{s:00}" : "");
     }
 
     /// <summary>TZif v2+ files end with \n&lt;POSIX TZ&gt;\n.</summary>
