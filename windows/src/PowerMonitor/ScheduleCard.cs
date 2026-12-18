@@ -577,7 +577,7 @@ sealed class ScheduleCard
     /// </summary>
     FrameworkElement DayList(IReadOnlyList<DayStretch> stretches, DateTimeOffset day, DateTimeOffset? now)
     {
-        var grid = new Grid { ColumnSpacing = 6, RowSpacing = 2 };
+        var grid = new Grid { ColumnSpacing = 20, RowSpacing = 2 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var rows = (stretches.Count + 1) / 2;
