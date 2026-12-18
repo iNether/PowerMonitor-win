@@ -34,7 +34,8 @@ public sealed record Reading
 
     /// <summary>Usable capacity in Wh.</summary>
     public double? CapacityWhNow =>
-        PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
+        ReportedCapacityWh is > 0 ? ReportedCapacityWh
+        : PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
         : CapacityWh.TryGetValue(Model, out var cap) ? cap : Brands.Drivers.Capacity(Model);
 
     /// <summary>Bluetti unless another brand's driver made the reading.</summary>
@@ -70,8 +71,26 @@ public sealed record Reading
     /// <summary>The station's own time to full or empty, where it reports one (some other brands); it wins over the estimate.</summary>
     public Eta? ReportedEta { get; init; }
 
+    /// <summary>
+    /// A home inverter (Deye and the like), not a power station: AC in is what it buys from
+    /// the grid, DC in the solar panels, AC out what the house uses.
+    /// </summary>
+    public bool IsInverter { get; init; }
+    /// <summary>Grid power, positive while buying and negative while selling; null if not reported.</summary>
+    public double? GridWatts { get; init; }
+    /// <summary>Battery power, positive while charging and negative while discharging; null if not reported.</summary>
+    public double? BatteryWatts { get; init; }
+    /// <summary>The battery's size in Wh as the device reports it; it wins over the model tables.</summary>
+    public double? ReportedCapacityWh { get; init; }
+
     public double TotalIn => (AcIn ?? 0) + (DcIn ?? 0);
     public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);
+
+    /// <summary>
+    /// Power into the battery (negative: out of it). Measured where the device reports it;
+    /// otherwise input minus output, which for a power station is the same thing.
+    /// </summary>
+    public double Net => BatteryWatts ?? TotalIn - TotalOut;
 
     /// <summary>Builds a reading from parsed register values (bluetti-registers field name to value).</summary>
     public static Reading From(DeviceProfile profile, IReadOnlyDictionary<string, FieldValue?> values, DateTimeOffset? updated = null, int? packs = null)
@@ -110,7 +129,7 @@ public sealed record Reading
     public bool? IsOn(Output output) => output == Output.Ac ? AcOn : DcOn;
 
     /// <summary>Rough time to full or empty from this reading alone. Ignores charge tapering.</summary>
-    public Eta? Eta => ReportedEta ?? EtaFor(TotalIn - TotalOut);
+    public Eta? Eta => ReportedEta ?? EtaFor(Net);
 
     /// <summary>
     /// Time to full or empty at <paramref name="netWatts"/> (input minus output), from this
@@ -130,7 +149,8 @@ public sealed record Reading
         }
         if (netWatts < -PowerAverage.IdleWatts && soc > 0)
         {
-            var minutes = soc / 100 * cap * Efficiency / -netWatts * 60;
+            // Measured battery power already counts the inverter's losses.
+            var minutes = soc / 100 * cap * (BatteryWatts is null ? Efficiency : 1) / -netWatts * 60;
             return minutes > MaxEtaMinutes ? null : new Eta.ToEmpty((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
         }
         return null;
