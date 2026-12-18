@@ -1,16 +1,16 @@
-# Windows app (windows/ folder). PowerMonitor-win is Windows-only; the upstream Swift code isn't built here.
+# Power Monitor for Windows (windows/ folder). The repository is Windows-only.
 name: Windows
 
 on:
   push:
     # Listing tags alone would stop branch pushes from building, so branches are listed too.
     branches: ["**"]
-    paths: ["windows/**", ".github/workflows/windows.yml", "Sources/BluettiCore/Devices.swift"]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
     # A tag such as win-v0.1.0 (main) or win-v0.1.0-ua (outages build) also makes a draft
     # release with the zips. GitHub doesn't apply the paths filter to tags.
     tags: ["win-v*"]
   pull_request:
-    paths: ["windows/**", ".github/workflows/windows.yml", "Sources/BluettiCore/Devices.swift"]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:

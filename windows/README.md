@@ -5,8 +5,10 @@ What the app does, the download and the supported stations are in the
 
 The app is the Windows port of
 [Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac), in C# on
-.NET 10 with WinUI 3. The Swift sources stay untouched as the specification, so
-merges from the Mac app stay clean.
+.NET 10 with WinUI 3. The repository holds only the Windows app; the Mac app's
+Swift sources, which the C# code was translated from, are in its own repository.
+Changes there are ported here by hand. Protocol notes are in
+[docs/PROTOCOL.md](../docs/PROTOCOL.md).
 
 ## Building
 
@@ -41,14 +43,14 @@ What the outages build does is in the [top-level README](../README.md#planned-ou
 
 | Path | What it is |
 |---|---|
-| `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows API dependencies; translated from `Sources/BluettiCore` and the Bluetti part of `StationMonitor.swift`. |
+| `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows API dependencies; translated from the Mac app's `Sources/BluettiCore` and the Bluetti part of its `StationMonitor.swift`. |
 | `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, the link for other brands' drivers, and the Bluetooth source for the monitor. |
-| `src/Bluetti.Core/Brands` | Other brands' drivers, translated from `Sources/BluettiCore` (EcoFlow, Anker, FOSSiBOT, ALLPOWERS, DJI, Jackery): each a protocol state machine without I/O, with the upstream notices in each file. |
+| `src/Bluetti.Core/Brands` | Other brands' drivers, translated from the Mac app's `Sources/BluettiCore` (EcoFlow, Anker, FOSSiBOT, ALLPOWERS, DJI, Jackery): each a protocol state machine without I/O, with the upstream notices in each file. |
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
 | `src/PowerMonitor` | `PowerMonitor.exe`, the tray app (WinUI 3): tray icon, taskbar text, window, chart, settings and the output switches. |
 | `src/Launcher` | The `PowerMonitor.exe` at the top of the download: a small native launcher that starts `Resource\PowerMonitor.exe`, so the download holds just that `.exe` and the `Resource` folder. |
-| `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against `Devices.swift`, and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock. |
+| `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against the Mac app's `Devices.swift` (a copy in `Spec/`), and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock. |
 
 ## Getting bluetti-probe
 
@@ -139,7 +141,8 @@ Delete the folder to start over.
 
 ## Register maps
 
-The maps come from bluetti-registers instead of the Mac app's `Devices.swift`.
+The maps come from bluetti-registers instead of the Mac app's `Devices.swift`
+(a copy is in `tests/Bluetti.Core.Tests/Spec`).
 `RegisterMapTests` compares the two for every field the app shows; where
 bluetti-registers 0.0.83 differs, `RegisterMaps.Overrides` corrects it (the AC200
 family's DC switch and grid voltage, the grid voltage scale) and the test lists
