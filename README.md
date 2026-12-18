@@ -6,7 +6,7 @@ talks to the station directly, over Bluetooth or, for Bluetti stations that offe
 it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 **[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi)
+[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules
 (графік погодинних відключень) of Ukraine's grid operators, with a battery
@@ -84,17 +84,20 @@ through the maker's cloud and needs your account there. Power Monitor reads them
 over Bluetooth only, so it keeps working without the internet and without an
 account.
 
-## Based on Bluetti Monitor for macOS
+## Other versions
 
 Power Monitor is the Windows port of
 [Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac) by boglab33,
-in C# on .NET 10 with WinUI 3. This repository is a fork of it: the Swift sources
-under `Sources/` and `Tests/` are kept unchanged as the specification, so updates
-from the Mac app can be merged. They aren't built here; see the Mac app's
-repository for the Mac app, its downloads and [its notes](docs/DEVELOPMENT.md).
+in C# on .NET 10 with WinUI 3. This repository holds only the Windows app. For
+other systems:
+
+- **macOS:** [Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac),
+  in the menu bar.
+- **Linux (GNOME):** [the GNOME Shell extension](https://github.com/boglab33/bluetti-gnome).
 
 Building, the layout of `windows/`, the `bluetti-probe` console tool and the
-register maps are described in [windows/README.md](windows/README.md).
+register maps are described in [windows/README.md](windows/README.md), and the
+station protocol in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## License
 
