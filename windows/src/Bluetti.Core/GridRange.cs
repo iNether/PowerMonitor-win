@@ -32,10 +32,10 @@ public sealed record GridRange
     {
         double[] all = [RedLow, YellowLow, YellowHigh, RedHigh];
         if (all.Any(v => double.IsNaN(v) || v < 50 || v > 400))
-            return "Grid voltage limits must be between 50 and 400 V.";
-        if (RedLow > YellowLow) return "The red lower limit can't be above the yellow lower limit.";
-        if (YellowLow >= YellowHigh) return "The yellow lower limit must be below the yellow upper limit.";
-        if (YellowHigh > RedHigh) return "The yellow upper limit can't be above the red upper limit.";
+            return Loc.T("Grid voltage limits must be between 50 and 400 V.");
+        if (RedLow > YellowLow) return Loc.T("The red lower limit can't be above the yellow lower limit.");
+        if (YellowLow >= YellowHigh) return Loc.T("The yellow lower limit must be below the yellow upper limit.");
+        if (YellowHigh > RedHigh) return Loc.T("The yellow upper limit can't be above the red upper limit.");
         return null;
     }
 }

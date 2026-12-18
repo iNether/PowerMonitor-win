@@ -91,7 +91,7 @@ sealed class MonitorHost : IAsyncDisposable
         {
             if (string.IsNullOrWhiteSpace(_settings.WifiHost))
             {
-                Problem = "No Wi-Fi address set";
+                Problem = Loc.T("No Wi-Fi address set");
                 Post();
                 return;
             }
@@ -242,7 +242,7 @@ sealed class MonitorHost : IAsyncDisposable
     /// </summary>
     public async Task<bool> SetOutputAsync(Output output, bool on)
     {
-        var monitor = _monitor ?? throw new InvalidOperationException("Not connected to the station.");
+        var monitor = _monitor ?? throw new InvalidOperationException(Loc.T("Not connected to the station."));
         Switching = true;
         Changed?.Invoke();
         try

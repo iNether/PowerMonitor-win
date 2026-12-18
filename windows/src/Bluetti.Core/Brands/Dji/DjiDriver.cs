@@ -100,9 +100,9 @@ public sealed class DjiDriver : IStationDriver
 
     public DjiDriver(DetectedStation station, string? secret)
     {
-        if (string.IsNullOrWhiteSpace(secret)) throw new DriverException("DJI pair key needed");
+        if (string.IsNullOrWhiteSpace(secret)) throw new DriverException(Loc.T("DJI pair key needed"));
         _pairKey = DjiDuml.NormalizePairKey(secret)
-            ?? throw new DriverException("The DJI pair key must be exactly 32 hexadecimal characters");
+            ?? throw new DriverException(Loc.T("The DJI pair key must be exactly 32 hexadecimal characters"));
         _station = station;
         _encrypted = station.Facts.TryGetValue("modelCode", out var code)
             ? byte.TryParse(code, System.Globalization.NumberStyles.AllowHexSpecifier, null, out var b) && b == EncryptedModelCode
@@ -134,8 +134,8 @@ public sealed class DjiDriver : IStationDriver
 
     public IReadOnlyList<DriverEvent> SetOutput(Output output, bool on, DateTimeOffset now)
     {
-        if (_phase != Phase.Ready) throw new DriverException("The station is not connected yet");
-        if (!CanSwitch.Contains(output)) throw new DriverException("This DJI Power station does not offer that switch");
+        if (_phase != Phase.Ready) throw new DriverException(Loc.T("The station is not connected yet"));
+        if (!CanSwitch.Contains(output)) throw new DriverException(Loc.T("This DJI Power station does not offer that switch"));
         // Like the reference, read the switch list and rules fresh before writing.
         _pendingSwitch = (output, on);
         _queuedSets = [];

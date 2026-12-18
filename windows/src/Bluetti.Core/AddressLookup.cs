@@ -175,19 +175,19 @@ public abstract class AddressLookup
     public static LookupResult YasnoQueue(string text) =>
         Parse(text) is { ValueKind: JsonValueKind.Object } j && Str(j, "group") is { } g
             ? LookupResult.Found($"{g}.{Str(j, "subgroup") ?? "1"}")
-            : LookupResult.Fail("No queue for this address");
+            : LookupResult.Fail(Loc.T("No queue for this address"));
 
     /// <summary>The queues of one building (one per consumer): the queue if they agree, otherwise the most common one and a note.</summary>
     public static LookupResult BuildingQueue(IEnumerable<string> queues)
     {
         var valid = queues.Where(q => Regex.IsMatch(q, @"^\d+\.\d+$")).ToList();
-        if (valid.Count == 0) return LookupResult.Fail("No queue for this building");
+        if (valid.Count == 0) return LookupResult.Fail(Loc.T("No queue for this building"));
         // A building with several consumers: the most common queue.
         var counts = valid.GroupBy(q => q).Select(g => (Queue: g.Key, Count: g.Count())).ToList();
         var best = counts.OrderByDescending(c => c.Count).First().Queue;
         if (counts.Count > 1)
-            return LookupResult.Fail($"Different queues in this building ({string.Join(", ", Outages.SortQueues(counts.Select(c => c.Queue)))}); " +
-                $"most use {best}. Check yours by personal account.");
+            return LookupResult.Fail(Loc.F("Different queues in this building ({0}); most use {1}. Check yours by personal account.",
+                string.Join(", ", Outages.SortQueues(counts.Select(c => c.Queue))), best));
         return LookupResult.Found(best);
     }
 
@@ -203,18 +203,18 @@ public abstract class AddressLookup
             var type = Obj(r, "outageType") is { } t ? Str(t, "name") : null;
             if (type == "ГПВ" && (Obj(r, "outage") is { } o ? Str(o, "name") : null) is { } q) return LookupResult.Found(q);
         }
-        return LookupResult.Fail("This house is not in the hourly schedule");
+        return LookupResult.Fail(Loc.T("This house is not in the hourly schedule"));
     }
 
     /// <summary>Poltavaoblenergo's answer for one house.</summary>
     public static LookupResult PoltavaQueue(string text)
     {
-        if (Rows(text) is not [var r, ..]) return LookupResult.Fail("Nothing found for this address");
+        if (Rows(text) is not [var r, ..]) return LookupResult.Fail(Loc.T("Nothing found for this address"));
         if (Str(r, "gp_qnum_1") is { Length: > 0 } a && Str(r, "gp_qnum_2") is { Length: > 0 } b) return LookupResult.Found($"{a}.{b}");
         var message = Regex.Replace(Str(r, "fn_accident_message") ?? "", "<[^>]+>", " ").Trim();
         if (message.Contains("декілька підключень"))
-            return LookupResult.Fail("This address has several connections with different queues. Check yours by personal account on poe.pl.ua.");
-        return LookupResult.Fail(message.Length == 0 ? "No queue for this address" : message);
+            return LookupResult.Fail(Loc.T("This address has several connections with different queues. Check yours by personal account on poe.pl.ua."));
+        return LookupResult.Fail(message.Length == 0 ? Loc.T("No queue for this address") : message);
     }
 }
 
@@ -223,7 +223,7 @@ sealed class YasnoLookup(HttpClient http, int region, int dso, bool hasCities) :
 {
     const string Base = "https://app.yasno.ua/api/blackout-service/public/shutdowns/addresses/v2";
 
-    public override IReadOnlyList<string> Steps => hasCities ? ["City", "Street", "House"] : ["Street", "House"];
+    public override IReadOnlyList<string> Steps => hasCities ? [Loc.Key("City"), Loc.Key("Street"), Loc.Key("House")] : [Loc.Key("Street"), Loc.Key("House")];
     public override bool ListsAll(int step) => false;
 
     Dictionary<string, string?> Params(IReadOnlyList<LookupItem> chosen)
@@ -248,7 +248,7 @@ sealed class YasnoLookup(HttpClient http, int region, int dso, bool hasCities) :
     public override async Task<LookupResult> QueueAsync(IReadOnlyList<LookupItem> chosen, CancellationToken ct)
     {
         try { return YasnoQueue(await GetAsync(Url($"{Base}/group", Params(chosen)), ct)); }
-        catch (LookupNotFoundException) { return LookupResult.Fail("This address is not in the operator's list"); }
+        catch (LookupNotFoundException) { return LookupResult.Fail(Loc.T("This address is not in the operator's list")); }
     }
 }
 
@@ -260,7 +260,7 @@ sealed class PoweronLookup(HttpClient http, Uri baseUri, bool byAccounts) : Addr
 {
     IReadOnlyList<JsonElement> _streetRows = [];
 
-    public override IReadOnlyList<string> Steps => ["City", "Street", "House"];
+    public override IReadOnlyList<string> Steps => [Loc.Key("City"), Loc.Key("Street"), Loc.Key("House")];
     public override bool ListsAll(int step) => step == 2 && !byAccounts;
 
     string Api(string path, Dictionary<string, string?> q) => Url(new Uri(baseUri, $"api/{path}").AbsoluteUri, q);
@@ -313,7 +313,7 @@ sealed class PoweronLookup(HttpClient http, Uri baseUri, bool byAccounts) : Addr
             {
                 ["pagination"] = "false", ["city.id"] = chosen[0].Id, ["street.id"] = chosen[1].Id, ["buildingName"] = house,
             }), ct, json: true));
-            if (found.Count == 0) return LookupResult.Fail($"No house {house} on this street in the operator's list");
+            if (found.Count == 0) return LookupResult.Fail(Loc.F("No house {0} on this street in the operator's list", house));
             queues = found.Select(r => Str(r, "chergGpv")).OfType<string>();
         }
         else
@@ -330,7 +330,7 @@ sealed class MykolaivLookup(HttpClient http) : AddressLookup(http)
     const string Base = "https://off.energy.mk.ua/api/addr";
     readonly Dictionary<string, List<LookupItem>> _cache = [];
 
-    public override IReadOnlyList<string> Steps => ["District", "Town", "Street", "House"];
+    public override IReadOnlyList<string> Steps => [Loc.Key("District"), Loc.Key("Town"), Loc.Key("Street"), Loc.Key("House")];
     public override bool ListsAll(int step) => true;
 
     public override async Task<IReadOnlyList<LookupItem>> OptionsAsync(int step, IReadOnlyList<LookupItem> chosen, string query, CancellationToken ct)
@@ -375,7 +375,7 @@ sealed class PoltavaLookup(HttpClient http) : AddressLookup(http)
     /// <summary>Ukrainian letters as they are, like the Mac app's JSONSerialization.</summary>
     static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public override IReadOnlyList<string> Steps => ["Branch", "Town", "Street", "House"];
+    public override IReadOnlyList<string> Steps => [Loc.Key("Branch"), Loc.Key("Town"), Loc.Key("Street"), Loc.Key("House")];
     public override bool ListsAll(int step) => true;
 
     public override async Task<IReadOnlyList<LookupItem>> OptionsAsync(int step, IReadOnlyList<LookupItem> chosen, string query, CancellationToken ct)

@@ -82,9 +82,9 @@ sealed class ScheduleCard
 
     /// <summary>The countdown for a screen reader.</summary>
     public static string OutageWords(OutageCountdown c) =>
-        c.Overdue ? $"{c.Text} past the planned end of the outage"
-        : c.Early ? $"Grid back {c.Text} before the planned end of the outage"
-        : $"{c.Text} until the planned end of the outage";
+        c.Overdue ? Loc.F("{0} past the planned end of the outage", c.Text)
+        : c.Early ? Loc.F("Grid back {0} before the planned end of the outage", c.Text)
+        : Loc.F("{0} until the planned end of the outage", c.Text);
 
     public void Show(OutageInfo info, string status)
     {
@@ -205,8 +205,7 @@ sealed class ScheduleCard
             timer.Children.Add(countdown);
             if (Countdown is { } c)
             {
-                ToolTipService.SetToolTip(timer, "Time to the planned end of the outage. Orange: the grid is back before it. "
-                    + "Red: the planned end has passed and the grid is still off.");
+                ToolTipService.SetToolTip(timer, Loc.T("Time to the planned end of the outage. Orange: the grid is back before it. Red: the planned end has passed and the grid is still off."));
                 AutomationProperties.SetName(timer, OutageWords(c));
             }
             else
@@ -219,9 +218,9 @@ sealed class ScheduleCard
         }
         if (!collapsed)
         {
-            var views = Segmented("View", style == ScheduleStyle.Ring ? 0 : 1,
+            var views = Segmented(Loc.T("View"), style == ScheduleStyle.Ring ? 0 : 1,
                 i => { _setStyle(i == 0 ? ScheduleStyle.Ring : ScheduleStyle.Strips); Draw(); HeightChanged?.Invoke(); },
-                (Glyph("\uE823"), "24-hour ring"), (Glyph("\uE8A9"), "Strips for today and tomorrow"));
+                (Glyph("\uE823"), Loc.T("24-hour ring")), (Glyph("\uE8A9"), Loc.T("Strips for today and tomorrow")));
             Grid.SetColumn(views, 2);
             head.Children.Add(views);
         }
@@ -231,7 +230,7 @@ sealed class ScheduleCard
             Width = 28, Height = 28, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
         };
-        var foldTip = collapsed ? "Show the whole schedule" : "Show only today's bar";
+        var foldTip = collapsed ? Loc.T("Show the whole schedule") : Loc.T("Show only today's bar");
         ToolTipService.SetToolTip(fold, foldTip);
         AutomationProperties.SetName(fold, foldTip);
         fold.Click += (_, _) => { _setCollapsed(!collapsed); Draw(); HeightChanged?.Invoke(); };
@@ -246,14 +245,14 @@ sealed class ScheduleCard
             _tomorrow = false;
             _drawn = Signature();
             if (style == ScheduleStyle.Ring) _stack.Children.Add(MiniClock(info, now));
-            else _stack.Children.Add(StripRow("Today", info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6));
+            else _stack.Children.Add(StripRow(Loc.T("Today"), info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6));
             return;
         }
 
         // The strips show both days; tapping one picks the day listed below.
         if (style == ScheduleStyle.Ring)
-            _stack.Children.Add(Segmented("Day", _tomorrow ? 1 : 0, i => { _tomorrow = i == 1; Draw(); },
-                (Text("Today"), "Today"), (Text("Tomorrow"), "Tomorrow")));
+            _stack.Children.Add(Segmented(Loc.T("Day"), _tomorrow ? 1 : 0, i => { _tomorrow = i == 1; Draw(); },
+                (Text(Loc.T("Today")), Loc.T("Today")), (Text(Loc.T("Tomorrow")), Loc.T("Tomorrow"))));
 
         var emergency = info.Emergency is not null;
         if (style == ScheduleStyle.Ring)
@@ -266,9 +265,9 @@ sealed class ScheduleCard
             var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var red = Brush("SystemFillColorCriticalBrush");
             label.Children.Add(new FontIcon { Glyph = "\uE7BA", FontSize = 14, Foreground = red });
-            label.Children.Add(new TextBlock { Text = "Emergency outages", Style = Style("BodyStrongTextBlockStyle"), Foreground = red });
+            label.Children.Add(new TextBlock { Text = Loc.T("Emergency outages"), Style = Style("BodyStrongTextBlockStyle"), Foreground = red });
             _stack.Children.Add(label);
-            _stack.Children.Add(Caption(notice));
+            _stack.Children.Add(Caption(Loc.T(notice)));
         }
 
         // What the schedule means for the battery: the verdict dot, the text, the detail.
@@ -290,9 +289,9 @@ sealed class ScheduleCard
             };
             AutomationProperties.SetName(dot, v switch
             {
-                OutageVerdict.Short => "Not enough battery",
-                OutageVerdict.Tight => "Tight",
-                _ => "Enough battery",
+                OutageVerdict.Short => Loc.T("Not enough battery"),
+                OutageVerdict.Tight => Loc.T("Tight"),
+                _ => Loc.T("Enough battery"),
             });
             line.Children.Add(dot);
         }
@@ -314,7 +313,7 @@ sealed class ScheduleCard
         var day = new Grid { ColumnSpacing = 8 };
         day.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         day.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        day.Children.Add(Caption(_tomorrow ? "Tomorrow" : "Today"));
+        day.Children.Add(Caption(_tomorrow ? Loc.T("Tomorrow") : Loc.T("Today")));
         var summary = Caption(OutageCard.Summary(slots, _tomorrow));
         summary.HorizontalAlignment = HorizontalAlignment.Right;
         summary.TextAlignment = TextAlignment.Right;
@@ -471,7 +470,7 @@ sealed class ScheduleCard
 
         var ring = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
         ring.Children.Add(canvas);
-        AutomationProperties.SetName(ring, $"{(_tomorrow ? "Tomorrow" : "Today")}: {center.Value} {center.Caption}. " +
+        AutomationProperties.SetName(ring, $"{(_tomorrow ? Loc.T("Tomorrow") : Loc.T("Today"))}: {center.Value} {center.Caption}. " +
             OutageCard.Summary(slots, _tomorrow));
         // Hovering the ring shows the exact times of the stretch under the mouse.
         if (slots is not null || bandLayer is not null)
@@ -634,7 +633,7 @@ sealed class ScheduleCard
             else if (x.State == Slot.Maybe)
             {
                 var maybe = new FontIcon { Glyph = "\uEB90", FontSize = 12, Foreground = orange, VerticalAlignment = VerticalAlignment.Center };
-                AutomationProperties.SetName(maybe, "Possible outage");
+                AutomationProperties.SetName(maybe, Loc.T("Possible outage"));
                 cell.Children.Add(maybe);
             }
             // Always two lines, whatever the window's width: where the state starts, then where it ends.
@@ -656,7 +655,7 @@ sealed class ScheduleCard
             };
             Grid.SetColumn(length, 2);
             cell.Children.Add(length);
-            AutomationProperties.SetName(cell, (x.State switch { Slot.Off => "Outage", Slot.Maybe => "Possible outage", _ => "Power on" })
+            AutomationProperties.SetName(cell, (x.State switch { Slot.Off => Loc.T("Outage"), Slot.Maybe => Loc.T("Possible outage"), _ => Loc.T("Power on") })
                 + $" {OutageCard.StretchText(x, day)}, {length.Text}");
             if (now is { } n)
             {
@@ -680,7 +679,7 @@ sealed class ScheduleCard
             StrokeThickness = Math.Max(1.25, size / 10), Stroke = brush,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
         });
-        AutomationProperties.SetName(icon, "Outage");
+        AutomationProperties.SetName(icon, Loc.T("Outage"));
         return icon;
     }
 
@@ -691,11 +690,11 @@ sealed class ScheduleCard
     FrameworkElement Strips(OutageInfo info, double now, bool emergency)
     {
         var panel = new StackPanel { Spacing = 10, Padding = new Thickness(0, 2, 0, 2) };
-        panel.Children.Add(StripRow("Today", info.Today, now, emergency, !_tomorrow, () => { _tomorrow = false; Draw(); }, axisStep: 6));
-        panel.Children.Add(StripRow("Tomorrow", info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }, axisStep: 3, dayStart: 48));
+        panel.Children.Add(StripRow(Loc.T("Today"), info.Today, now, emergency, !_tomorrow, () => { _tomorrow = false; Draw(); }, axisStep: 6));
+        panel.Children.Add(StripRow(Loc.T("Tomorrow"), info.Tomorrow, null, emergency, _tomorrow, () => { _tomorrow = true; Draw(); }, axisStep: 3, dayStart: 48));
 
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
-        foreach (var (slot, name) in new[] { (Slot.On, "Power on"), (Slot.Off, "Outage"), (Slot.Maybe, "Maybe") })
+        foreach (var (slot, name) in new[] { (Slot.On, Loc.T("Power on")), (Slot.Off, Loc.T("Outage")), (Slot.Maybe, Loc.T("Maybe")) })
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             item.Children.Add(new Rectangle
@@ -824,7 +823,7 @@ sealed class ScheduleCard
         if (slots is null)
             bar.Children.Add(new TextBlock
             {
-                Text = "Not published yet", FontSize = 11, Foreground = Brush("TextFillColorSecondaryBrush"),
+                Text = Loc.T("Not published yet"), FontSize = 11, Foreground = Brush("TextFillColorSecondaryBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             });
 

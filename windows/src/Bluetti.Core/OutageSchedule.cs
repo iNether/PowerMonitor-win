@@ -45,7 +45,7 @@ public static class OutageFetcher
         }
     }
 
-    static InvalidDataException Unreadable() => new("The schedule came in a form the app doesn't understand.");
+    static InvalidDataException Unreadable() => new(Loc.Key("The schedule came in a form the app doesn't understand."));
 
     static async Task<string> GetAsync(HttpClient http, string url, CancellationToken ct)
     {
