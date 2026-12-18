@@ -63,7 +63,10 @@ Windows Settings; the app needs no pairing.
   language, or the one picked in Settings (the app restarts to switch).
 - Light and dark mode follow Windows.
 
-Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`.
+Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. For reporting a
+problem, turn on **Debug log** in Settings: it writes `connection.log` and
+`taskbar.log` there (serial numbers and Bluetooth addresses hidden). It's off by
+default.
 
 ## Stations
 

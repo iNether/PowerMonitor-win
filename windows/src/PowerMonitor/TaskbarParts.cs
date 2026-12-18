@@ -97,6 +97,7 @@ sealed class TaskbarParts
     /// <summary>taskbar.log in the data folder, kept short: what the strip found, for when it sits in the wrong place.</summary>
     static void Log(string line)
     {
+        if (!ConnectionLog.Enabled) return;
         try
         {
             var path = Path.Combine(Files.Folder, "taskbar.log");

@@ -24,6 +24,7 @@ sealed class MonitorHost : IAsyncDisposable
     {
         _ui = ui;
         _settings = AppSettings.Load();
+        ConnectionLog.Enabled = _settings.DebugLog;
         // With Gather Data (Local) off nothing is read from or written to history.json.
         _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(_settings)) : new History();
     }
@@ -159,6 +160,7 @@ sealed class MonitorHost : IAsyncDisposable
     public async Task ApplyAsync(AppSettings settings)
     {
         await StopMonitorAsync();
+        ConnectionLog.Enabled = settings.DebugLog;
         if (settings.GatherData != _settings.GatherData)
             lock (_history)
             {
