@@ -25,6 +25,16 @@ public static partial class SettingsRules
             : Loc.F("\"{0}\" isn't an IP address or host name.", host);
     }
 
+    /// <summary>The logger serial number, or what's wrong with what was typed.</summary>
+    public static (uint? Serial, string? Error) CheckLoggerSerial(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return (null, Loc.T("Enter the logger's serial number, from the sticker on the Wi-Fi stick."));
+        return uint.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0
+            ? (n, null)
+            : (null, Loc.F("\"{0}\" isn't a logger serial number; it's digits only, such as 2700000001.", text));
+    }
+
     [GeneratedRegex(@"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$")]
     private static partial Regex HostName();
 }
