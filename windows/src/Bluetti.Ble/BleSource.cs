@@ -122,7 +122,7 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         var info = Drivers.For(station.Brand) ?? throw new InvalidOperationException("Unsupported brand");
         var key = station.Secret is { } kind ? secret?.Invoke(kind) : null;
         if (station.Secret is { } needed && needed.IsRequired() && string.IsNullOrWhiteSpace(key))
-            throw new InvalidOperationException($"Enter the {needed.Label()} in Settings");
+            throw new InvalidOperationException(Loc.F("Enter the {0} in Settings", needed.Label()));
         IStationDriver driver;
         try
         {

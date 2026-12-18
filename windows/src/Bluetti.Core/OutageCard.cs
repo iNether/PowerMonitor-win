@@ -31,20 +31,20 @@ public static class OutageCard
     public static RingCenter Center(OutageInfo info, bool tomorrow)
     {
         if (info.Emergency is not null)
-            return new(RingSymbol.Emergency, RingTint.Red, "Emergency", "the schedule may not apply");
+            return new(RingSymbol.Emergency, RingTint.Red, Loc.T("Emergency"), Loc.T("the schedule may not apply"));
         var slots = tomorrow ? info.Tomorrow : info.Today;
         if (slots is null)
-            return new(RingSymbol.Calendar, RingTint.Secondary, tomorrow ? "Tomorrow" : "Today", "not published yet");
+            return new(RingSymbol.Calendar, RingTint.Secondary, tomorrow ? Loc.T("Tomorrow") : Loc.T("Today"), Loc.T("not published yet"));
         if (tomorrow)
         {
             var offMinutes = slots.Count(s => s != Slot.On) * 30;
-            return new(RingSymbol.Calendar, RingTint.Secondary, offMinutes == 0 ? "No outages" : Format.Minutes(offMinutes),
-                offMinutes == 0 ? "planned tomorrow" : "without power tomorrow");
+            return new(RingSymbol.Calendar, RingTint.Secondary, offMinutes == 0 ? Loc.T("No outages") : Format.Minutes(offMinutes),
+                offMinutes == 0 ? Loc.T("planned tomorrow") : Loc.T("without power tomorrow"));
         }
         var all = slots.Concat(info.Tomorrow ?? []).ToArray();
         var now = NowSlot(info);
         var i = (int)Math.Floor(now);
-        if (i < 0 || i >= all.Length) return new(RingSymbol.Calendar, RingTint.Secondary, "Today", "");
+        if (i < 0 || i >= all.Length) return new(RingSymbol.Calendar, RingTint.Secondary, Loc.T("Today"), "");
         var on = all[i] == Slot.On;
         // Power: until the first slot that may be off. Outage: until power is surely back.
         int? next = null;
@@ -53,9 +53,9 @@ public static class OutageCard
         var symbol = on ? RingSymbol.PowerOn : RingSymbol.PowerOff;
         var tint = on ? RingTint.Green : RingTint.Secondary;
         if (next is not { } n)
-            return new(symbol, tint, on ? "Power on" : "Power off", on ? "no more outages planned" : "until the end of the schedule");
+            return new(symbol, tint, on ? Loc.T("Power on") : Loc.T("Power off"), on ? Loc.T("no more outages planned") : Loc.T("until the end of the schedule"));
         var minutes = (int)Math.Round((n - now) * 30, MidpointRounding.AwayFromZero);
-        return new(symbol, tint, Format.Minutes(minutes), on ? "until the outage" : "until power is back");
+        return new(symbol, tint, Format.Minutes(minutes), on ? Loc.T("until the outage") : Loc.T("until power is back"));
     }
 
     /// <summary>Outages of the shown day (one that runs on past midnight ends at 24:00 here).</summary>
@@ -93,7 +93,7 @@ public static class OutageCard
     {
         var minutes = (int)Math.Round(t.TotalMinutes);
         int h = minutes / 60, m = minutes % 60;
-        return h == 0 ? $"{m}m" : m == 0 ? $"{h}h" : $"{h}h {m}m";
+        return h == 0 ? Loc.F("{0}m", m) : m == 0 ? Loc.F("{0}h", h) : Loc.F("{0}h {1}m", h, m);
     }
 
     /// <summary>"HH:mm"; the end of the shown day reads better as 24:00 than 00:00.</summary>
@@ -105,15 +105,15 @@ public static class OutageCard
         p.End > p.Start ? $"{Clock(p.Start, day)}–{Clock(p.End, day)}" : Clock(p.Start, day);
 
     /// <summary>"back by 17:00", when the switching half hour follows the definite part.</summary>
-    public static string? BackBy(OffPeriod p, DateTimeOffset day) => p.LatestEnd > p.End ? $"back by {Clock(p.LatestEnd, day)}" : null;
+    public static string? BackBy(OffPeriod p, DateTimeOffset day) => p.LatestEnd > p.End ? Loc.F("back by {0}", Clock(p.LatestEnd, day)) : null;
 
     /// <summary>The line under the ring: "Off 4 h, up to 5 h".</summary>
     public static string Summary(Slot[]? slots, bool tomorrow)
     {
-        if (slots is null) return tomorrow ? "Tomorrow's schedule is not published yet" : "No schedule for today";
+        if (slots is null) return tomorrow ? Loc.T("Tomorrow's schedule is not published yet") : Loc.T("No schedule for today");
         var (off, maybe) = Minutes(slots);
-        if (off + maybe == 0) return "No outages planned";
-        return maybe > 0 ? $"Off {Format.Minutes(off)}, up to {Format.Minutes(off + maybe)}" : $"Off {Format.Minutes(off)}";
+        if (off + maybe == 0) return Loc.T("No outages planned");
+        return maybe > 0 ? Loc.F("Off {0}, up to {1}", Format.Minutes(off), Format.Minutes(off + maybe)) : Loc.F("Off {0}", Format.Minutes(off));
     }
 
     /// <summary>Beside a strip: "off 4 h–5 h".</summary>
@@ -121,8 +121,8 @@ public static class OutageCard
     {
         if (slots is null) return "";
         var (off, maybe) = Minutes(slots);
-        if (off + maybe == 0) return "no outages";
-        return maybe > 0 ? $"off {Format.Minutes(off)}–{Format.Minutes(off + maybe)}" : $"off {Format.Minutes(off)}";
+        if (off + maybe == 0) return Loc.T("no outages");
+        return maybe > 0 ? Loc.F("off {0}–{1}", Format.Minutes(off), Format.Minutes(off + maybe)) : Loc.F("off {0}", Format.Minutes(off));
     }
 
     static (int Off, int Maybe) Minutes(Slot[] slots) =>
@@ -139,7 +139,7 @@ public static class OutageCard
         while (from > 0 && slots[from - 1] == s) from--;
         while (to < slots.Length && slots[to] == s) to++;
         static string At(int i) => $"{i / 2:00}:{(i % 2) * 30:00}";
-        var what = s switch { Slot.Off => "Outage", Slot.Maybe => "Maybe", _ => "Power on" };
+        var what = s switch { Slot.Off => Loc.T("Outage"), Slot.Maybe => Loc.T("Maybe"), _ => Loc.T("Power on") };
         return $"{what} {At(from)}–{At(to)}";
     }
 
@@ -147,7 +147,7 @@ public static class OutageCard
     public static string UnpublishedText(int slot)
     {
         static string At(int i) => $"{i / 2:00}:{(i % 2) * 30:00}";
-        return $"Not published yet {At(slot)}–{At(slot + 1)}";
+        return Loc.T("Not published yet") + $" {At(slot)}–{At(slot + 1)}";
     }
 
     /// <summary>Stretches of equal slots, split at now so the past part can be dimmed.</summary>

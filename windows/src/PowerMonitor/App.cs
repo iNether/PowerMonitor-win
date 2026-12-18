@@ -63,6 +63,8 @@ sealed partial class App : Application, IXamlMetadataProvider
 
         _ui = ui;
         _host = new MonitorHost(ui);
+        // The language comes from Settings, or Windows' display language; changing it restarts the app.
+        Loc.Use(_host.Settings.Language);
         _tray = new TrayIcon();
 
         _host.Changed += UpdateTray;
@@ -234,28 +236,28 @@ sealed partial class App : Application, IXamlMetadataProvider
         {
             _menu.Show(at,
             [
-                new("Open", () => Flyout().Show(at), "\uE8A7"),
-                new("Settings...", ShowSettings, "\uE713"),
-                new("Refresh now", host.Refresh, "\uE72C"),
+                new(Loc.T("Open"), () => Flyout().Show(at), "\uE8A7"),
+                new(Loc.T("Settings..."), ShowSettings, "\uE713"),
+                new(Loc.T("Refresh now"), host.Refresh, "\uE72C"),
                 MenuEntry.Separator,
-                new("Quit Power Monitor", () => _ = QuitAsync(), "\uE7E8"),
+                new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
             ]);
             return;
         }
         _menu.Show(at,
         [
-            new("Open", () => Flyout().Show(at), "\uE8A7"),
-            new("Settings...", ShowSettings, "\uE713"),
-            new("Refresh now", host.Refresh, "\uE72C"),
-            new("Reconnect", host.Reconnect, "\uE895"),
+            new(Loc.T("Open"), () => Flyout().Show(at), "\uE8A7"),
+            new(Loc.T("Settings..."), ShowSettings, "\uE713"),
+            new(Loc.T("Refresh now"), host.Refresh, "\uE72C"),
+            new(Loc.T("Reconnect"), host.Reconnect, "\uE895"),
             MenuEntry.Separator,
-            new("Connect over Bluetooth", () => _ = host.UseAsync(Connection.Bluetooth),
+            new(Loc.T("Connect over Bluetooth"), () => _ = host.UseAsync(Connection.Bluetooth),
                 Checked: settings.Connection == Connection.Bluetooth, Group: "connection"),
-            new(wifiHost is null ? "Connect over Wi-Fi (no address saved yet)" : $"Connect over Wi-Fi ({wifiHost})",
+            new(wifiHost is null ? Loc.T("Connect over Wi-Fi (no address saved yet)") : Loc.F("Connect over Wi-Fi ({0})", wifiHost),
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
             MenuEntry.Separator,
-            new("Quit Power Monitor", () => _ = QuitAsync(), "\uE7E8"),
+            new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
         ]);
     }
 
@@ -267,9 +269,19 @@ sealed partial class App : Application, IXamlMetadataProvider
         {
             _settingsWindow = new SettingsWindow(_host);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.RestartRequested += () => _ = RestartAsync();
             _settingsWindow.ShowCentered();
         }
         else _settingsWindow.Activate();
+    }
+
+    /// <summary>Quits and starts again, for a new language: the new copy waits until this one has gone.</summary>
+    async Task RestartAsync()
+    {
+        if (_quitting || Environment.ProcessPath is not { } exe) return;
+        await QuitAsync();
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, Program.RestartArgument) { UseShellExecute = false }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { CrashLog.Write("Restarting", e); }
     }
 
     async Task QuitAsync()

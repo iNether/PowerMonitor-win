@@ -22,10 +22,10 @@ public static class EcoFlowAccount
 
     public static string Name(this Region r) => r switch
     {
-        Region.Europe => "Europe",
-        Region.Americas => "Americas",
-        Region.China => "China (phone number)",
-        _ => "Global",
+        Region.Europe => Loc.T("Europe"),
+        Region.Americas => Loc.T("Americas"),
+        Region.China => Loc.T("China (phone number)"),
+        _ => Loc.T("Global"),
     };
 
     static string Host(Region r) => r switch
@@ -61,12 +61,12 @@ public static class EcoFlowAccount
         JsonObject? json = null;
         try { json = JsonNode.Parse(response) as JsonObject; }
         catch (JsonException) { }
-        if (status != 200 || json is null) throw new InvalidOperationException("EcoFlow sign-in failed (server error)");
+        if (status != 200 || json is null) throw new InvalidOperationException(Loc.T("EcoFlow sign-in failed (server error)"));
         var code = Scalar(json["code"]) ?? "";
         if (code != "0")
-            throw new InvalidOperationException($"EcoFlow sign-in failed: {Scalar(json["message"]) ?? $"code {code}"}");
+            throw new InvalidOperationException(Loc.F("EcoFlow sign-in failed: {0}", Scalar(json["message"]) ?? $"code {code}"));
         return Scalar(json["data"]?["user"]?["userId"])
-            ?? throw new InvalidOperationException("EcoFlow sign-in worked but sent no user ID");
+            ?? throw new InvalidOperationException(Loc.T("EcoFlow sign-in worked but sent no user ID"));
     }
 
     static string? Scalar(JsonNode? node) => node is JsonValue v

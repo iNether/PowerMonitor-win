@@ -30,7 +30,7 @@ sealed class AddressLookupDialog
     readonly TextBlock _result = new() { Style = Style("SubtitleTextBlockStyle") };
     readonly TextBlock _resultMessage = new() { TextWrapping = TextWrapping.Wrap };
     readonly StackPanel _resultPanel = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    readonly TextBlock _resultLoading = new() { Text = "Looking up the queue…", VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _resultLoading = new() { Text = Loc.T("Looking up the queue..."), VerticalAlignment = VerticalAlignment.Center };
     CancellationTokenSource? _cts;
     nint? _keyboard;
     string? _queue;
@@ -60,7 +60,7 @@ sealed class AddressLookupDialog
         _resultPanel.Children.Add(_resultLoading);
 
         var panel = new StackPanel { Spacing = 12, Width = 400 };
-        panel.Children.Add(new TextBlock { Text = region.OperatorName, Style = Style("CaptionTextBlockStyle"), Opacity = 0.75 });
+        panel.Children.Add(new TextBlock { Text = Loc.T(region.OperatorName), Style = Style("CaptionTextBlockStyle"), Opacity = 0.75 });
         panel.Children.Add(_chosenRows);
         panel.Children.Add(_query);
         panel.Children.Add(_list);
@@ -71,10 +71,10 @@ sealed class AddressLookupDialog
         _dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = "Find your queue",
+            Title = Loc.T("Find your queue"),
             Content = panel,
-            PrimaryButtonText = "Use this queue",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Loc.T("Use this queue"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
@@ -119,11 +119,11 @@ sealed class AddressLookupDialog
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = steps[i], Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Loc.T(steps[i]), Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center });
             var name = new TextBlock { Text = _chosen[i].Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
-            var change = new HyperlinkButton { Content = "Change", Padding = new Thickness(4, 0, 4, 0) };
+            var change = new HyperlinkButton { Content = Loc.T("Change"), Padding = new Thickness(4, 0, 4, 0) };
             change.Click += (_, _) => Back(step);
             Grid.SetColumn(change, 2);
             row.Children.Add(change);
@@ -133,8 +133,8 @@ sealed class AddressLookupDialog
         _query.Visibility = _list.Visibility = picking ? Visibility.Visible : Visibility.Collapsed;
         if (picking)
         {
-            _query.Header = steps[_chosen.Count];
-            _query.PlaceholderText = _lookup.ListsAll(_chosen.Count) ? "Filter" : "Start typing";
+            _query.Header = Loc.T(steps[_chosen.Count]);
+            _query.PlaceholderText = _lookup.ListsAll(_chosen.Count) ? Loc.T("Filter") : Loc.T("Start typing");
             _query.Focus(FocusState.Programmatic);
         }
         _queue = null;
@@ -160,7 +160,7 @@ sealed class AddressLookupDialog
                 var r = await _lookup.QueueAsync(_chosen.ToList(), ct);
                 if (ct.IsCancellationRequested) return;
                 _queue = r.Queue;
-                _result.Text = r.Queue is { } q ? $"Queue {q}" : "";
+                _result.Text = r.Queue is { } q ? Loc.F("Queue {0}", q) : "";
                 _resultMessage.Text = r.Message ?? "";
                 _dialog.IsPrimaryButtonEnabled = _queue is not null;
             }
@@ -194,7 +194,7 @@ sealed class AddressLookupDialog
             if (ct.IsCancellationRequested) return;
             foreach (var o in options) _options.Items.Add(new ListViewItem { Content = o.Name, Tag = o });
             if (options.Count == 0)
-                _message.Text = query.Length == 0 && !_lookup.ListsAll(step) ? "Type a few letters" : "Nothing found";
+                _message.Text = query.Length == 0 && !_lookup.ListsAll(step) ? Loc.T("Type a few letters") : Loc.T("Nothing found");
         }
         catch (Exception e)
         {
@@ -209,10 +209,10 @@ sealed class AddressLookupDialog
 
     static string Describe(Exception e) => e switch
     {
-        LookupNotFoundException => "Not found",
-        TaskCanceledException => "No answer in 25 seconds",
-        HttpRequestException { StatusCode: { } code } => $"The server answered {(int)code}",
-        HttpRequestException => "No connection to the server",
+        LookupNotFoundException => Loc.T("Not found"),
+        TaskCanceledException => Loc.T("No answer in 25 seconds"),
+        HttpRequestException { StatusCode: { } code } => Loc.F("The server answered {0}", (int)code),
+        HttpRequestException => Loc.T("No connection to the server"),
         _ => e.Message,
     };
 

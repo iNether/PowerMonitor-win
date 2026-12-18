@@ -86,7 +86,7 @@ public sealed class EcoFlowDriver : IStationDriver
         Model = EcoFlowModel.ForSerial(serial) ?? EcoFlowModel.Named(station.Model)
             ?? throw new DriverException($"Unsupported EcoFlow model {station.Model}");
         var userId = (secret ?? "").Trim();
-        if (userId.Length == 0) throw new DriverException("EcoFlow needs your EcoFlow account user ID");
+        if (userId.Length == 0) throw new DriverException(Loc.T("EcoFlow needs your EcoFlow account user ID"));
         Serial = serial;
         UserId = userId;
         EncryptType = int.TryParse(station.Facts.GetValueOrDefault("encryptType") ?? "7", NumberStyles.AllowLeadingSign,
@@ -156,7 +156,7 @@ public sealed class EcoFlowDriver : IStationDriver
 
     public IReadOnlyList<DriverEvent> SetOutput(Output output, bool on, DateTimeOffset now)
     {
-        if (CurrentStage != Stage.Ready) throw new DriverException("The EcoFlow station is not connected yet");
+        if (CurrentStage != Stage.Ready) throw new DriverException(Loc.T("The EcoFlow station is not connected yet"));
         return OutputPackets(output, on).Select(Send).ToList();
     }
 
@@ -273,13 +273,13 @@ public sealed class EcoFlowDriver : IStationDriver
 
     internal static string AuthFailure(byte[] payload) => payload switch
     {
-        [0x01] => "The station wants a fresh EcoFlow sign-in. Open the EcoFlow app once, then try again.",
-        [0x02] => "The station reported an internal error while signing in. Try again.",
-        [0x03] => "The station is bound to another EcoFlow account. Use that account's user ID.",
-        [0x04] => "The station is not bound to an EcoFlow account yet. Add it in the EcoFlow app first.",
-        [0x05] => "The station could not read the sign-in data. Try again.",
-        [0x06] => "Wrong EcoFlow user ID",
-        [0x07] => "The EcoFlow account has reached its maximum number of devices.",
+        [0x01] => Loc.T("The station wants a fresh EcoFlow sign-in. Open the EcoFlow app once, then try again."),
+        [0x02] => Loc.T("The station reported an internal error while signing in. Try again."),
+        [0x03] => Loc.T("The station is bound to another EcoFlow account. Use that account's user ID."),
+        [0x04] => Loc.T("The station is not bound to an EcoFlow account yet. Add it in the EcoFlow app first."),
+        [0x05] => Loc.T("The station could not read the sign-in data. Try again."),
+        [0x06] => Loc.T("Wrong EcoFlow user ID"),
+        [0x07] => Loc.T("The EcoFlow account has reached its maximum number of devices."),
         _ => $"EcoFlow sign-in failed (code {Convert.ToHexString(payload)}).",
     };
 
@@ -404,7 +404,7 @@ public sealed class EcoFlowDriver : IStationDriver
     /// the model has a separate switch, the USB ports, as both feed DcOut.</summary>
     internal List<EcoFlowPacket> OutputPackets(Output output, bool on)
     {
-        if (output == Output.Dc && !Model.CanSwitchDc) throw new DriverException("This EcoFlow model has no DC switch");
+        if (output == Output.Dc && !Model.CanSwitchDc) throw new DriverException(Loc.T("This EcoFlow model has no DC switch"));
         byte v = on ? (byte)1 : (byte)0;
         if (Model.Family.IsGen3())
         {

@@ -44,8 +44,8 @@ sealed class FlyoutWindow : Window
     readonly Grid _battery = new() { ColumnSpacing = 16 };
     readonly HistoryChart _chart;
     double? _capacity;
-    readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
-    readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
+    readonly ToggleSwitch _acSwitch = OutputSwitch(Loc.T("AC output"));
+    readonly ToggleSwitch _dcSwitch = OutputSwitch(Loc.T("DC output"));
     // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
     bool _showing;
     bool _asking;
@@ -59,7 +59,7 @@ sealed class FlyoutWindow : Window
     };
     // The planned outage card (Ukrainian build), after the Mac app's.
     readonly ScheduleCard _outage;
-    readonly Button _detach = IconButton("\uE8A7", "Detach", 12);
+    readonly Button _detach = IconButton("\uE8A7", Loc.T("Detach"), 12);
     readonly Button _appIcon;
     bool _releasing;
     // Opening and closing slide like the taskbar's own flyouts (the hidden icons, the
@@ -109,7 +109,7 @@ sealed class FlyoutWindow : Window
         // Header: name and connection on the left; Detach and Close in the top-right
         // corner. Close only hides the window: the app stays in the tray (and on the
         // taskbar). Detached, dragging the header moves the window.
-        var close = IconButton("\uE8BB", "Close", 12);
+        var close = IconButton("\uE8BB", Loc.T("Close"), 12);
         close.Click += (_, _) => Hide();
         _detach.Click += (_, _) => SetDetached(!_detached);
         var names = new StackPanel
@@ -153,9 +153,9 @@ sealed class FlyoutWindow : Window
 
         // Footer on the window's own bottom edge: Settings in the bottom-left corner,
         // Refresh in the bottom-right corner with the status hugging it on its left.
-        var settings = IconButton("\uE713", "Settings");
+        var settings = IconButton("\uE713", Loc.T("Settings"));
         settings.Click += (_, _) => SettingsRequested?.Invoke();
-        var refresh = IconButton("\uE72C", "Refresh");
+        var refresh = IconButton("\uE72C", Loc.T("Refresh"));
         refresh.Click += (_, _) => _host.Refresh();
         var footer = new Grid { ColumnSpacing = 4 };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -265,9 +265,9 @@ sealed class FlyoutWindow : Window
     void ShowDetached()
     {
         if (_detach.Content is FontIcon icon) icon.Glyph = _detached ? "\uE73F" : "\uE8A7";
-        var tip = _detached ? "Attach to the taskbar" : "Detach: keep the window open where you put it";
+        var tip = _detached ? Loc.T("Attach to the taskbar") : Loc.T("Detach: keep the window open where you put it");
         ToolTipService.SetToolTip(_detach, tip);
-        AutomationProperties.SetName(_detach, _detached ? "Attach to the taskbar" : "Detach");
+        AutomationProperties.SetName(_detach, _detached ? Loc.T("Attach to the taskbar") : Loc.T("Detach"));
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = !_detached;
         // Detached, it's an ordinary window, so it's in Alt+Tab and on the taskbar.
         AppWindow.IsShownInSwitchers = _detached;
@@ -314,7 +314,7 @@ sealed class FlyoutWindow : Window
         if (scale <= 0) scale = 1;
         // As tall as the content (so a collapsed schedule opens collapsed, with no frame
         // at full height first), or a guess if it can't be measured yet.
-        var height = ContentHeight() ?? HeightDip - (_host.Settings.GatherData ? 0 : ChartDip) + (_host.Outages.On ? OutageHeightDip : 0);
+        var height = ContentHeight() ?? HeightDip - (_host.Settings.ChartShown ? 0 : ChartDip) + (_host.Outages.On ? OutageHeightDip : 0);
         int w = (int)(WidthDip * scale), m = (int)(Margin * scale);
         // On a small screen the window is as tall as fits; the rest scrolls.
         var h = Math.Min((int)Math.Ceiling(height * scale) + Chrome(), area.Height - 2 * m);
@@ -472,9 +472,9 @@ sealed class FlyoutWindow : Window
         // Outage-only mode: no station, so just the schedule.
         var only = _host.Settings.OutageOnly;
         _battery.Visibility = _rows.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
-        _chart.View.Visibility = only || !_host.Settings.GatherData ? Visibility.Collapsed : Visibility.Visible;
+        _chart.View.Visibility = only || !_host.Settings.ChartShown ? Visibility.Collapsed : Visibility.Visible;
         var r = only ? null : _host.Latest;
-        _title.Text = only ? "Planned outages" : _host.StationName ?? r?.Model ?? "Power station";
+        _title.Text = only ? Loc.T("Planned outages") : _host.StationName ?? r?.Model ?? Loc.T("Power station");
         // No serial number on the window: it would be in every screenshot (it's in Settings).
         _source.Text = _host.SourceText;
         _percent.Inlines.Clear();
@@ -484,12 +484,12 @@ sealed class FlyoutWindow : Window
             _percent.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "%", FontSize = 13 });
         }
         else _percent.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "—" });
-        AutomationProperties.SetName(_percent, r?.Soc is { } charge ? $"Battery {charge:0} percent" : "Battery level unknown");
+        AutomationProperties.SetName(_percent, r?.Soc is { } charge ? Loc.F("Battery {0} percent", charge.ToString("0")) : Loc.T("Battery level unknown"));
         _level.Value = r?.Soc ?? 0;
         var eta = Format.Eta(_host.Estimate);
         // The outage countdown stays by the queue in the schedule card, not here.
-        _eta.Text = eta is null ? "" : char.ToUpperInvariant(eta[0]) + eta[1..];
-        _average.Text = _host.Average?.Net is { } net ? $"5-min average {net:+0;-0} W" : "";
+        _eta.Text = eta is null ? "" : char.ToUpper(eta[0], Loc.Culture) + eta[1..];
+        _average.Text = _host.Average?.Net is { } net ? Loc.F("5-min average {0} W", net.ToString("+0;-0")) : "";
 
         _rows.Children.Clear();
         _rows.RowDefinitions.Clear();
@@ -497,26 +497,26 @@ sealed class FlyoutWindow : Window
         {
             // "--" means the station sent no value. Whatever it does send is shown, so a
             // newer firmware or another model that sends more fills these in by itself.
-            Row("Input", $"{Watts(r.TotalIn)}   (AC {Watts(r.AcIn)}, DC {Watts(r.DcIn)})");
-            Row("Output", $"{Watts(r.TotalOut)}   (AC {Watts(r.AcOut)}, DC {Watts(r.DcOut)})");
+            Row(Loc.T("Input"), $"{Watts(r.TotalIn)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcIn), Watts(r.DcIn))})");
+            Row(Loc.T("Output"), $"{Watts(r.TotalOut)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcOut), Watts(r.DcOut))})");
             var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
             // No row at all when the station is on the grid but reports 0 V (an AC500 over Wi-Fi).
             if (!r.GridVoltageHidden)
-                Row("Grid", r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
+                Row(Loc.T("Grid"), r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
                 {
                     VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
                     VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
                     _ => null,
                 });
-            SwitchRow("AC output", Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
-            SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
+            SwitchRow(Loc.T("AC output"), Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
+            SwitchRow(Loc.T("DC output"), null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
         // The station's history; outage-only mode reads no station, so it has none. The chart's
         // top follows the station's capacity with the packs it has; the last one known stays
         // while the station is away, so the chart doesn't jump.
         if (_host.Latest?.CapacityWhNow is { } capacity) _capacity = capacity;
-        if (!_host.Settings.OutageOnly && _host.Settings.GatherData)
+        if (!_host.Settings.OutageOnly && _host.Settings.ChartShown)
             _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept), _host.Settings.ChartTopWatts, _capacity);
         UpdateOutage();
         UpdateStatus();
@@ -529,7 +529,7 @@ sealed class FlyoutWindow : Window
         _outage.View.Visibility = input is null ? Visibility.Collapsed : Visibility.Visible;
         if (input is null) return;
         var status = _host.Outages.Status;
-        if (_host.Outages.Region.Attribution is { } credit) status += $"\n{credit.Text}";
+        if (_host.Outages.Region.Attribution is { } credit) status += "\n" + Loc.T(credit.Text);
         _outage.Countdown = OutageText.Countdown(input);
         // When nothing counts down an outage the station is in: the schedule's timer, as on the taskbar.
         var timer = _outage.Countdown is null ? Outages.Timer(input.Periods, input.Now) : null;
@@ -557,15 +557,15 @@ sealed class FlyoutWindow : Window
         _status.Text = _host.Problem is { } p ? Format.Problem(p)
             : _host.LastReading is { } t ? Format.Ago(now - t) ?? ""
             : Format.Connecting(now - (_host.ConnectingSince ?? now));
-        ToolTipService.SetToolTip(_status, _host.Problem is { } full ? full
-            : _host.LastReading is { } at ? $"Last reading at {at:HH:mm:ss}" : null);
+        ToolTipService.SetToolTip(_status, _host.Problem is { } full ? Loc.T(full)
+            : _host.LastReading is { } at ? Loc.F("Last reading at {0}", at.ToString("HH:mm:ss")) : null);
     }
 
     const string NoData = "--";
 
     static string Watts(double? w) => w is null ? NoData : Format.Power(w);
 
-    static string OnOff(bool? on) => on switch { true => "On", false => "Off", null => NoData };
+    static string OnOff(bool? on) => on switch { true => Loc.T("On"), false => Loc.T("Off"), null => NoData };
 
     void Row(string label, string value, Brush? color = null)
     {
@@ -663,12 +663,12 @@ sealed class FlyoutWindow : Window
                 return;
             _asking = false;
             if (!await _host.SetOutputAsync(output, on))
-                await TellAsync($"The station didn't confirm switching {name} {(on ? "on" : "off")}.");
+                await TellAsync(on ? Loc.F("The station didn't confirm switching {0} on.", name) : Loc.F("The station didn't confirm switching {0} off.", name));
         }
         catch (Exception e)
         {
             _asking = false;
-            await TellAsync($"Could not switch the {name} output: {StationMonitor.ShortMessage(e)}");
+            await TellAsync(Loc.F("Could not switch the {0} output: {1}", name, StationMonitor.ShortMessage(e)));
         }
         finally
         {
@@ -688,12 +688,12 @@ sealed class FlyoutWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = output == Output.Ac ? "Turn off AC output?" : "Turn off DC output?",
+            Title = output == Output.Ac ? Loc.T("Turn off AC output?") : Loc.T("Turn off DC output?"),
             Content = output == Output.Ac
-                ? $"Everything plugged into the AC sockets loses power (now {now})."
-                : $"Everything plugged into the 12 V and USB ports loses power (now {now}).",
-            PrimaryButtonText = "Turn off",
-            CloseButtonText = "Cancel",
+                ? Loc.F("Everything plugged into the AC sockets loses power (now {0}).", now)
+                : Loc.F("Everything plugged into the 12 V and USB ports loses power (now {0}).", now),
+            PrimaryButtonText = Loc.T("Turn off"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -729,7 +729,7 @@ sealed class FlyoutWindow : Window
             Width = 36, Height = 36, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
         };
-        const string tip = "Power Monitor on GitHub";
+        var tip = Loc.T("Power Monitor on GitHub");
         ToolTipService.SetToolTip(button, tip);
         AutomationProperties.SetName(button, tip);
         button.Click += (_, _) =>

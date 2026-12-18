@@ -32,58 +32,60 @@ sealed class SettingsWindow : Window
     readonly StackPanel _wifiPanel = new() { Spacing = 8 };
 
     readonly TextBlock _station = new() { TextWrapping = TextWrapping.Wrap };
-    readonly TextBox _name = new() { Header = "Name", Width = 320, MaxLength = 60, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBox _name = new() { Header = Loc.T("Name"), Width = 320, MaxLength = 60, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBlock _nameNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ListView _found = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 180 };
-    readonly Button _scan = new() { Content = "Scan" };
-    readonly Button _forget = new() { Content = "Forget" };
+    readonly Button _scan = new() { Content = Loc.T("Scan") };
+    readonly Button _forget = new() { Content = Loc.T("Forget") };
     readonly TextBlock _scanStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     // Another brand's secret (EcoFlow user ID, DJI pair key, Jackery key), and EcoFlow's one-time sign-in.
     readonly TextBox _secret = new() { Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
-    readonly Button _ecoflowSignIn = new() { Content = "Sign in to EcoFlow..." };
+    readonly Button _ecoflowSignIn = new() { Content = Loc.T("Sign in to EcoFlow...") };
     readonly StackPanel _ecoflowRow = new() { Spacing = 4 };
     SecretKind? _secretKind;
 
-    readonly TextBox _wifiHost = new() { Header = "Station IP address", PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
-    readonly NumberBox _port = new() { Header = "Port", Minimum = 1, Maximum = 65535, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
+    readonly TextBox _wifiHost = new() { Header = Loc.T("Station IP address"), PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly NumberBox _port = new() { Header = Loc.T("Port"), Minimum = 1, Maximum = 65535, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
-    readonly Button _test = new() { Content = "Test" };
+    readonly Button _test = new() { Content = Loc.T("Test") };
     readonly TextBlock _testStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
-    readonly NumberBox _interval = new() { Header = "Update every (seconds)", Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
+    readonly NumberBox _interval = new() { Header = Loc.T("Update every (seconds)"), Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _intervalNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _keepConnected = new();
     readonly ToggleSwitch _gather = new();
-    readonly ComboBox _saveEvery = new() { Header = "Save the history every", Width = 260 };
-    readonly ComboBox _keep = new() { Header = "Keep in memory for the chart", Width = 260 };
-    readonly ComboBox _fit = new() { Header = "Fit graph", Width = 260 };
-    readonly NumberBox _fitTop = new() { Header = "Top of the chart (W)", Minimum = ChartScale.MinTop, Maximum = ChartScale.MaxTop,
+    readonly ToggleSwitch _showChart = new();
+    readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
+    readonly ComboBox _keep = new() { Header = Loc.T("Keep in memory for the chart"), Width = 260 };
+    readonly ComboBox _fit = new() { Header = Loc.T("Fit graph"), Width = 260 };
+    readonly NumberBox _fitTop = new() { Header = Loc.T("Top of the chart (W)"), Minimum = ChartScale.MinTop, Maximum = ChartScale.MaxTop,
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-    readonly NumberBox _efficiency = new() { Header = "Inverter efficiency (%)", Minimum = AppSettings.MinEfficiency,
+    readonly NumberBox _efficiency = new() { Header = Loc.T("Inverter efficiency (%)"), Minimum = AppSettings.MinEfficiency,
         Maximum = AppSettings.MaxEfficiency, SmallChange = 1, LargeChange = 5, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-    readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
+    readonly NumberBox _packs = new() { Header = Loc.T("Battery packs"), Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly ToggleSwitch _startup = new() { Header = "Start with Windows" };
-    readonly ComboBox _strip = new() { Header = "Battery text on the taskbar", Width = 260 };
+    readonly ToggleSwitch _startup = new() { Header = Loc.T("Start with Windows") };
+    readonly ComboBox _strip = new() { Header = Loc.T("Battery text on the taskbar"), Width = 260 };
+    readonly ComboBox _language = new() { Header = Loc.T("Language"), Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new();
     readonly ToggleSwitch _batteryOnStrip = new();
     readonly VoltageLimitsSlider _limits = new();
-    readonly Button _gridDefaults = new() { Content = "Use the defaults" };
+    readonly Button _gridDefaults = new() { Content = Loc.T("Use the defaults") };
     readonly TextBlock _gridWifiNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly ToggleSwitch _outagesOn = new();
-    readonly ComboBox _region = new() { Header = "Region", Width = 300 };
-    readonly ComboBox _queue = new() { Header = "Your queue", Width = 140 };
-    readonly Button _findAddress = new() { Content = "Find by address…" };
+    readonly ComboBox _region = new() { Header = Loc.T("Region"), Width = 300 };
+    readonly ComboBox _queue = new() { Header = Loc.T("Your queue"), Width = 140 };
+    readonly Button _findAddress = new() { Content = Loc.T("Find by address...") };
     readonly ToggleSwitch _keepAddress = new();
-    readonly Button _updateQueue = new() { Content = "Update queue now" };
+    readonly Button _updateQueue = new() { Content = Loc.T("Update queue now") };
     readonly TextBlock _addressNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     // The address last found with Find by address; saved only while Keep my address is on.
     SavedAddress? _address;
-    readonly HyperlinkButton _lookup = new() { Content = "Operator's site" };
+    readonly HyperlinkButton _lookup = new() { Content = Loc.T("Operator's site") };
     readonly TextBlock _queueStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
     readonly HyperlinkButton _outageCredit = new() { Padding = new Thickness(0) };
     readonly StackPanel _outagePanel = new() { Spacing = 8 };
@@ -111,7 +113,7 @@ sealed class SettingsWindow : Window
         _host = host;
         _ui = DispatcherQueue.GetForCurrentThread();
         _draft = host.Settings;
-        Title = "Power Monitor settings";
+        Title = Loc.T("Power Monitor settings");
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
@@ -121,81 +123,86 @@ sealed class SettingsWindow : Window
 
         // A line stays under a setting only when it changes what someone does;
         // the rest is in a tooltip on the setting itself.
-        Describe(_keepConnected, "Stay connected", "The BLUETTI phone app can't connect while this is on.",
-            "Faster and lighter than connecting for each reading.");
-        Describe(_gather, "Gather Data (Local)", null,
-            "Keeps power and battery readings on this PC for the history chart in the window. " +
-            "Off: no chart, and nothing is recorded or written.");
-        foreach (var m in AppSettings.SaveChoices) _saveEvery.Items.Add(m < 60 ? $"{m} min" : $"{m / 60} h");
-        Tip(_saveEvery, "Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; " +
-            "a crash or power cut loses the readings since the last save.");
-        foreach (var m in AppSettings.KeepChoices) _keep.Items.Add(m < 60 ? $"{m} min" : m == 60 ? "1 hour" : $"{m / 60} hours");
-        Tip(_keep, "How far back the chart goes. Less keeps less in memory, and the saved file holds the same span. " +
-            "24 hours of readings take about 0.2 MB.");
-        Tip(_efficiency, "For the time until empty: the battery gives out more than the outlets draw. " +
-            "BLUETTI gives 90% for the AC500.");
-        _fit.Items.Add("Automatic");
-        _fit.Items.Add("Custom");
-        Tip(_fit, "Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. " +
-            "Custom: a top you choose, in watts.");
+        Describe(_keepConnected, Loc.T("Stay connected"), Loc.T("The BLUETTI phone app can't connect while this is on."),
+            Loc.T("Faster and lighter than connecting for each reading."));
+        Describe(_gather, Loc.T("Gather Data (Local)"), null,
+            Loc.T("Keeps power and battery readings on this PC for the history chart in the window. Off: no chart, and nothing is recorded or written."));
+        foreach (var m in AppSettings.SaveChoices) _saveEvery.Items.Add(m < 60 ? Loc.F("{0} min", m) : Loc.F("{0} h", m / 60));
+        Tip(_saveEvery, Loc.T("Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; a crash or power cut loses the readings since the last save."));
+        foreach (var m in AppSettings.KeepChoices) _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : Loc.F("{0} hours", m / 60));
+        Tip(_keep, Loc.T("How far back the chart goes. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB."));
+        Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
+        _fit.Items.Add(Loc.T("Automatic"));
+        _fit.Items.Add(Loc.T("Custom"));
+        Tip(_fit, Loc.T("Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. Custom: a top you choose, in watts."));
         _fit.SelectionChanged += (_, _) => _fitTop.Visibility = _fit.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-        _gather.Toggled += (_, _) => _saveEvery.IsEnabled = _keep.IsEnabled = _fit.IsEnabled = _fitTop.IsEnabled = _gather.IsOn;
-        Describe(_batteryOnStrip, "Battery icon on the taskbar", null,
-            "Left of the text, like the weather's icon. Red below 20 % unless charging.");
-        Describe(_gridOnStrip, "Show grid voltage while charging", null,
-            "e.g. 229 V, in place of power out on the taskbar. Not every model reports it.");
+        Describe(_showChart, Loc.T("Show chart"), null,
+            Loc.T("Off: the window has no chart, and the readings are still kept on this PC."));
+        _gather.Toggled += (_, _) =>
+        {
+            _saveEvery.IsEnabled = _keep.IsEnabled = _fit.IsEnabled = _fitTop.IsEnabled = _gather.IsOn;
+            // Showing or hiding the chart is a choice only while there's data for it.
+            _showChart.Visibility = _gather.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        };
+        Describe(_batteryOnStrip, Loc.T("Battery icon on the taskbar"), null,
+            Loc.T("Left of the text, like the weather's icon. Red below 20 % unless charging."));
+        Describe(_gridOnStrip, Loc.T("Show grid voltage while charging"), null,
+            Loc.T("e.g. 229 V, in place of power out on the taskbar. Not every model reports it."));
 
-        _connection.Header = "Connect over";
+        _connection.Header = Loc.T("Connect over");
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
         _connection.SelectionChanged += (_, _) => ShowConnection();
 
-        _strip.Items.Add("Off");
-        _strip.Items.Add("Left side of the taskbar");
-        _strip.Items.Add("Next to the tray icons");
-        Tip(_strip, "Battery, time left and power, e.g. 62%   3:20, beside the weather. " +
-            "With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way.");
+        _strip.Items.Add(Loc.T("Off"));
+        _strip.Items.Add(Loc.T("Left side of the taskbar"));
+        _strip.Items.Add(Loc.T("Next to the tray icons"));
+        Tip(_strip, Loc.T("Battery, time left and power, e.g. 62%   3:20, beside the weather. With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way."));
 
-        Describe(_stationOn, "Power station", null,
-            "Off: no Bluetooth or Wi-Fi. The taskbar and the window show only the planned outage timer.");
+        Describe(_stationOn, Loc.T("Power station"), null,
+            Loc.T("Off: no Bluetooth or Wi-Fi. The taskbar and the window show only the planned outage timer."));
         _stationOn.Toggled += (_, _) => ShowStationSide();
-        Describe(_boltIcon, "Bolt icon on the taskbar", null,
-            "Crossed out while counting to the next outage, plain while counting to power back. " +
-            "In front of the outage timer, or in place of the battery with the power station off.");
-        Describe(_boltColours, "Colour the bolt", null,
-            "With the icon hidden, the timer takes the colour instead. Off: the taskbar's text colour.");
+        Describe(_boltIcon, Loc.T("Bolt icon on the taskbar"), null,
+            Loc.T("Crossed out while counting to the next outage, plain while counting to power back. In front of the outage timer, or in place of the battery with the power station off."));
+        Describe(_boltColours, Loc.T("Colour the bolt"), null,
+            Loc.T("With the icon hidden, the timer takes the colour instead. Off: the taskbar's text colour."));
         _boltIcon.Toggled += (_, _) => ShowStationSide();
         _boltColours.Toggled += (_, _) => ShowStationSide();
-        _colourRow.Children.Add(ColourButton("Next outage", "The crossed-out bolt, while counting to the next outage.",
+        _colourRow.Children.Add(ColourButton(Loc.T("Next outage"), Loc.T("The crossed-out bolt, while counting to the next outage."),
             () => _soonColour, v => _soonColour = v ?? OutageColour.SoonDefault, OutageColour.SoonDefault,
             () => Parsed(_soonColour) ?? Colors.Transparent));
-        _colourRow.Children.Add(ColourButton("Power back", "The plain bolt, while counting to power back.",
+        _colourRow.Children.Add(ColourButton(Loc.T("Power back"), Loc.T("The plain bolt, while counting to power back."),
             () => _backColour, v => _backColour = v ?? OutageColour.BackDefault, OutageColour.BackDefault,
             () => Parsed(_backColour) ?? Colors.Transparent));
         // The schedule's colours: the ring, the bars and the day list in the window.
         var scheduleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        scheduleButtons.Children.Add(ColourButton("Power on", "Power on, in the schedule. Default: green.",
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Power on"), Loc.T("Power on, in the schedule. Default: green."),
             () => _onColour, v => _onColour = v, null, () => Parsed(_onColour) ?? ThemeColour("SystemFillColorSuccessBrush")));
-        scheduleButtons.Children.Add(ColourButton("Outage", "Outages, in the schedule. Default: the text colour.",
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Outage"), Loc.T("Outages, in the schedule. Default: the text colour."),
             () => _offColour, v => _offColour = v, null, () => Parsed(_offColour) ?? ThemeColour("TextFillColorSecondaryBrush")));
-        scheduleButtons.Children.Add(ColourButton("Possible outage", "Possible outages, in the schedule. Default: orange.",
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: orange."),
             () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
-        _scheduleColours.Children.Add(new TextBlock { Text = "Schedule colours" });
+        _scheduleColours.Children.Add(new TextBlock { Text = Loc.T("Schedule colours") });
         _scheduleColours.Children.Add(scheduleButtons);
-        Describe(_timerColour, "Colour the outage timer too", null,
-            "With the power station on, the timer next to the bolt in the same colour. Off: the taskbar's text colour.");
+        Describe(_timerColour, Loc.T("Colour the outage timer too"), null,
+            Loc.T("With the power station on, the timer next to the bolt in the same colour. Off: the taskbar's text colour."));
         _onlyPanel.Children.Add(_boltIcon);
         _onlyPanel.Children.Add(_boltColours);
         _onlyPanel.Children.Add(_colourRow);
         _onlyPanel.Children.Add(_timerColour);
 
-        _gridWifiNote.Text = "The AC300 and AC500 don't send it over Wi-Fi.";
-        Tip(_limits, "Yellow or red outside these limits, on the taskbar and in the window.");
-        Tip(_gridDefaults, "For 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160).");
+        // Windows' language first, then each language by its own name.
+        _language.Items.Add(Loc.T("Same as Windows"));
+        foreach (var l in Loc.Languages) _language.Items.Add(Loc.NativeNames[l]);
+        Tip(_language, Loc.T("Power Monitor restarts to switch the language."));
+
+        _gridWifiNote.Text = Loc.T("The AC300 and AC500 don't send it over Wi-Fi.");
+        Tip(_limits, Loc.T("Yellow or red outside these limits, on the taskbar and in the window."));
+        Tip(_gridDefaults, Loc.T("For 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160)."));
         _gridDefaults.Click += (_, _) => ShowRange(GridRange.Default);
 
         // Planned outages (Ukrainian build)
-        foreach (var r in OutageSources.Regions) _region.Items.Add(r.Name);
+        foreach (var r in OutageSources.Regions) _region.Items.Add(Loc.T(r.Name));
         _region.SelectionChanged += (_, _) => ShowRegion();
         _outagesOn.Toggled += (_, _) =>
         {
@@ -204,13 +211,12 @@ sealed class SettingsWindow : Window
             ShowStationSide();
         };
         _findAddress.Click += (_, _) => _ = FindAddressAsync();
-        Describe(_keepAddress, "Keep my address to update the queue", null,
-            "Looks your address up again every 1 to 5 hours and switches the queue if the operator moves it. The address stays in the settings file on this PC.");
+        Describe(_keepAddress, Loc.T("Keep my address to update the queue"), null,
+            Loc.T("Looks your address up again every 1 to 5 hours and switches the queue if the operator moves it. The address stays in the settings file on this PC."));
         _keepAddress.Toggled += (_, _) => ShowAddress();
         _updateQueue.Click += (_, _) => _ = UpdateQueueAsync();
-        Describe(_outagesOn, "Planned outages", null,
-            "Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not. " +
-            "During an outage, the time to its planned end shows beside the time left. Over Wi-Fi, no power from the grid counts as the grid being off.");
+        Describe(_outagesOn, Loc.T("Planned outages"), null,
+            Loc.T("Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not. During an outage, the time to its planned end shows beside the time left. Over Wi-Fi, no power from the grid counts as the grid being off."));
         var regionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         regionRow.Children.Add(_region);
         regionRow.Children.Add(_queue);
@@ -239,7 +245,7 @@ sealed class SettingsWindow : Window
         _ecoflowSignIn.Click += (_, _) => _ = EcoFlowSignInAsync();
         _ecoflowRow.Children.Add(new TextBlock
         {
-            Text = "Don't know it? Sign in once and the app finds it. The password is not kept.",
+            Text = Loc.T("Don't know it? Sign in once and the app finds it. The password is not kept."),
             Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap,
         });
         _ecoflowRow.Children.Add(_ecoflowSignIn);
@@ -252,7 +258,7 @@ sealed class SettingsWindow : Window
         _bluetoothPanel.Children.Add(btButtons);
         _bluetoothPanel.Children.Add(_scanStatus);
         _bluetoothPanel.Children.Add(_found);
-        Tip(_scan, "The station takes one Bluetooth connection at a time, so close its phone app first.");
+        Tip(_scan, Loc.T("The station takes one Bluetooth connection at a time, so close its phone app first."));
 
         // Wi-Fi
         _test.Click += (_, _) => _ = TestAsync();
@@ -263,9 +269,9 @@ sealed class SettingsWindow : Window
         _wifiPanel.Children.Add(_test);
         _wifiPanel.Children.Add(_testStatus);
 
-        var save = new Button { Content = "Save", Style = Style("AccentButtonStyle") };
+        var save = new Button { Content = Loc.T("Save"), Style = Style("AccentButtonStyle") };
         save.Click += (_, _) => _ = SaveAsync();
-        var cancel = new Button { Content = "Cancel" };
+        var cancel = new Button { Content = Loc.T("Cancel") };
         cancel.Click += (_, _) => Close();
         // Save and Cancel stay at the bottom in a bar of their own, like a dialog's
         // buttons, with a shadow over the settings scrolling behind it.
@@ -280,7 +286,7 @@ sealed class SettingsWindow : Window
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 8,
-                Children = { new FontIcon { Glyph = "\uE838", FontSize = 16 }, new TextBlock { Text = "Open settings folder" } },
+                Children = { new FontIcon { Glyph = "\uE838", FontSize = 16 }, new TextBlock { Text = Loc.T("Open settings folder") } },
             },
         };
         ToolTipService.SetToolTip(folder, Files.Folder);
@@ -308,22 +314,22 @@ sealed class SettingsWindow : Window
 
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
-        root.Children.Add(new TextBlock { Text = "Settings", Style = Style("TitleTextBlockStyle") });
+        root.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle") });
         _stationPanel.Children.Add(Pair(_name, _nameNote));
         _stationPanel.Children.Add(_connection);
         _stationPanel.Children.Add(_bluetoothPanel);
         _stationPanel.Children.Add(_wifiPanel);
-        root.Children.Add(Group("Station", _stationOn, _stationPanel));
-        var readings = Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _keep, _fit, _fitTop, _saveEvery);
+        root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
+        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
-        var grid = Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language));
+        var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip }) _stationOnly.Add(e);
         // Above the source credit, which stays last.
         _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _scheduleColours);
         _outagePanel.Children.Add(_onlyPanel);
-        root.Children.Add(Group("Planned outages", _outagesOn, _outagePanel));
+        root.Children.Add(Group(Loc.T("Planned outages"), _outagesOn, _outagePanel));
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
         shadow.Receivers.Add(scroll);
@@ -366,6 +372,8 @@ sealed class SettingsWindow : Window
         _interval.Value = _draft.Interval;
         _keepConnected.IsOn = _draft.KeepConnected;
         _gather.IsOn = _draft.GatherData;
+        _showChart.IsOn = _draft.ShowChart;
+        _showChart.Visibility = _draft.GatherData ? Visibility.Visible : Visibility.Collapsed;
         _saveEvery.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.SaveChoices, _draft.HistorySaveMinutes));
         _saveEvery.IsEnabled = _gather.IsOn;
         _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
@@ -377,6 +385,7 @@ sealed class SettingsWindow : Window
         _keep.IsEnabled = _gather.IsOn;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
+        _language.SelectedIndex = Loc.Languages.ToList().IndexOf(_draft.Language) + 1;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
         _batteryOnStrip.IsOn = _draft.TaskbarBatteryIcon;
         ShowRange(_draft.GridRange);
@@ -406,25 +415,25 @@ sealed class SettingsWindow : Window
             _name.Text = _draft.NameFor(named) ?? "";
             _name.PlaceholderText = station.Model ?? station.Name;
             // The serial number shows only here, not on the window: it's in every screenshot of that.
-            _nameNote.Text = $"Serial number {named}";
-            Tip(_name, "Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model.");
+            _nameNote.Text = Loc.F("Serial number {0}", named);
+            Tip(_name, Loc.T("Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model."));
         }
         else
         {
             _name.IsEnabled = false;
-            _nameNote.Text = "The station can be named once the app has read it.";
+            _nameNote.Text = Loc.T("The station can be named once the app has read it.");
         }
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
         {
             _packs.Value = _draft.PacksFor(serial) ?? 1;
             _packsNote.Visibility = Visibility.Collapsed;
-            Tip(_packs, "3072 Wh each, for the time until empty or full.");
+            Tip(_packs, Loc.T("3072 Wh each, for the time until empty or full."));
         }
         else
         {
             _packs.Visibility = Visibility.Collapsed;
             _packsNote.Text = serial is null
-                ? "The pack count can be set once the app has read the station."
+                ? Loc.T("The pack count can be set once the app has read the station.")
                 : "";
             _packsNote.Visibility = serial is null ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -453,10 +462,10 @@ sealed class SettingsWindow : Window
         if (ChosenRegion is not { } r) return;
         var shown = ++_regionShown;
         _lookup.NavigateUri = r.LookupPage;
-        ToolTipService.SetToolTip(_lookup, $"{r.OperatorName}: {r.LookupPage.Host}");
+        ToolTipService.SetToolTip(_lookup, $"{Loc.T(r.OperatorName)}: {r.LookupPage.Host}");
         _findAddress.Visibility = r.Address is null ? Visibility.Collapsed : Visibility.Visible;
         ShowAddress();
-        _outageCredit.Content = r.Attribution?.Text ?? $"Schedule data: {r.OperatorName}";
+        _outageCredit.Content = r.Attribution is { } credit ? Loc.T(credit.Text) : Loc.F("Schedule data: {0}", Loc.T(r.OperatorName));
         _outageCredit.NavigateUri = r.Attribution?.Url ?? r.LookupPage;
         _queueStatus.Text = "";
 
@@ -470,14 +479,14 @@ sealed class SettingsWindow : Window
         // Nothing is downloaded until outages are turned on here.
         if (days.Count > 0 || !_outagesOn.IsOn) return;
 
-        _queueStatus.Text = "Loading the queues from the operator…";
+        _queueStatus.Text = Loc.T("Loading the queues from the operator...");
         try
         {
             var fetched = await Task.Run(() => OutageFetcher.FetchAsync(r, CancellationToken.None));
             if (shown != _regionShown) return;
             var got = OutageSchedule.Merge([], fetched.Days, DateTimeOffset.Now);
             FillQueues(OutageSchedule.QueuesIn(got));
-            _queueStatus.Text = got.Count == 0 ? "The operator hasn't published a schedule yet." : "";
+            _queueStatus.Text = got.Count == 0 ? Loc.T("The operator hasn't published a schedule yet.") : "";
             // Kept, so the window has the schedule at once after Save.
             if (got.Count > 0)
             {
@@ -488,13 +497,13 @@ sealed class SettingsWindow : Window
         catch (Exception e)
         {
             if (shown != _regionShown) return;
-            _queueStatus.Text = "Could not load the queues: " + e switch
+            _queueStatus.Text = Loc.F("Could not load the queues: {0}. The usual 1.1–6.2 are listed.", e switch
             {
-                TaskCanceledException => "no answer in 25 seconds",
-                HttpRequestException { StatusCode: { } code } => $"the server answered {(int)code}",
-                HttpRequestException => "no connection to the server",
+                TaskCanceledException => Loc.T("no answer in 25 seconds"),
+                HttpRequestException { StatusCode: { } code } => Loc.F("the server answered {0}", (int)code),
+                HttpRequestException => Loc.T("no connection to the server"),
                 _ => e.Message,
-            } + ". The usual 1.1–6.2 are listed.";
+            });
         }
     }
 
@@ -528,8 +537,8 @@ sealed class SettingsWindow : Window
         // Off needs no line: the switch already says no address is kept.
         _addressNote.Visibility = _keepAddress.Visibility == Visibility.Visible && _keepAddress.IsOn ? Visibility.Visible : Visibility.Collapsed;
         var saved = _keepAddress.IsOn && _address is { } a && a.Region == r?.Id ? _address : null;
-        _addressNote.Text = saved is not null ? $"Saved: {saved.Text}."
-            : "Use Find by address to choose the address to keep.";
+        _addressNote.Text = saved is not null ? Loc.F("Saved: {0}.", saved.Text)
+            : Loc.T("Use Find by address to choose the address to keep.");
         _updateQueue.Visibility = saved is not null && _keepAddress.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -538,7 +547,7 @@ sealed class SettingsWindow : Window
     {
         if (ChosenRegion is not { Address: not null } r || _address is not { } a || a.Region != r.Id) return;
         _updateQueue.IsEnabled = false;
-        _addressNote.Text = "Looking up the queue…";
+        _addressNote.Text = Loc.T("Looking up the queue...");
         try
         {
             var found = await AddressLookup.For(r.Address).QueueAsync(a.Items, CancellationToken.None);
@@ -546,13 +555,13 @@ sealed class SettingsWindow : Window
             {
                 var before = PickedQueue;
                 FillQueues(_queue.Items.OfType<string>().ToList(), q);
-                _addressNote.Text = q == before ? $"Saved: {a.Text}. Still queue {q}." : $"Saved: {a.Text}. Now queue {q}, was {before}; Save to keep it.";
+                _addressNote.Text = q == before ? Loc.F("Saved: {0}. Still queue {1}.", a.Text, q) : Loc.F("Saved: {0}. Now queue {1}, was {2}; Save to keep it.", a.Text, q, before);
             }
-            else _addressNote.Text = $"Saved: {a.Text}. {found.Message ?? "The operator gave no queue for it."}";
+            else _addressNote.Text = Loc.F("Saved: {0}.", a.Text) + " " + (found.Message ?? Loc.T("The operator gave no queue for it."));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or LookupNotFoundException or System.Text.Json.JsonException)
         {
-            _addressNote.Text = $"Saved: {a.Text}. The operator's service didn't answer; try again later.";
+            _addressNote.Text = Loc.F("Saved: {0}. The operator's service didn't answer; try again later.", a.Text);
         }
         finally
         {
@@ -566,7 +575,7 @@ sealed class SettingsWindow : Window
         _bluetoothPanel.Visibility = wifi ? Visibility.Collapsed : Visibility.Visible;
         _wifiPanel.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
         // Only Wi-Fi has a floor worth a line; it keeps the station from being overloaded.
-        _intervalNote.Text = $"Over Wi-Fi, at least {ModbusTcpSource.PollFloor.TotalSeconds:0} seconds.";
+        _intervalNote.Text = Loc.F("Over Wi-Fi, at least {0} seconds.", ModbusTcpSource.PollFloor.TotalSeconds.ToString("0"));
         _intervalNote.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
         _gridWifiNote.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -576,9 +585,9 @@ sealed class SettingsWindow : Window
         var other = _draft.Station;
         _station.Text = _draft.BluetoothAddress is { } a
             ? other is not null
-                ? $"Station: {other.Brand.DisplayName()} {other.Model}, experimental: {_draft.BluetoothName ?? "unnamed"} ({Found.FormatAddress(a)})"
-                : $"Station: {_draft.BluetoothName ?? "unnamed"} ({Found.FormatAddress(a)})"
-            : "Station: the first supported station found nearby, Bluetti first";
+                ? Loc.F("Station: {0}, experimental: {1} ({2})", $"{other.Brand.DisplayName()} {other.Model}", _draft.BluetoothName ?? Loc.T("unnamed"), Found.FormatAddress(a))
+                : Loc.F("Station: {0} ({1})", _draft.BluetoothName ?? Loc.T("unnamed"), Found.FormatAddress(a))
+            : Loc.T("Station: the first supported station found nearby, Bluetti first");
         _forget.IsEnabled = _draft.BluetoothAddress is not null;
 
         _secretKind = null; // so filling the box below doesn't count as an edit
@@ -590,9 +599,9 @@ sealed class SettingsWindow : Window
             _secret.Header = k.Label();
             _secret.PlaceholderText = k switch
             {
-                SecretKind.EcoFlowUserId => "Your EcoFlow account's user ID",
-                SecretKind.DjiPairKey => "32 characters, from the DJI Home app",
-                _ => "Optional: most stations work without it",
+                SecretKind.EcoFlowUserId => Loc.T("Your EcoFlow account's user ID"),
+                SecretKind.DjiPairKey => Loc.T("32 characters, from the DJI Home app"),
+                _ => Loc.T("Optional: most stations work without it"),
             };
             _secret.Text = _draft.Secret(k) ?? "";
         }
@@ -606,9 +615,9 @@ sealed class SettingsWindow : Window
     async Task EcoFlowSignInAsync()
     {
         if (Content.XamlRoot is null) return;
-        var login = new TextBox { Header = "Email or phone number" };
-        var password = new PasswordBox { Header = "Password" };
-        var region = new ComboBox { Header = "Region", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var login = new TextBox { Header = Loc.T("Email or phone number") };
+        var password = new PasswordBox { Header = Loc.T("Password") };
+        var region = new ComboBox { Header = Loc.T("Region"), HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var r in EcoFlowAccount.Regions) region.Items.Add(r.Name());
         region.SelectedIndex = 0;
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = Style("CaptionTextBlockStyle") };
@@ -616,8 +625,7 @@ sealed class SettingsWindow : Window
         var panel = new StackPanel { Spacing = 10, Width = 340 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Only to find your user ID, which the station asks for on every connection. " +
-                   "The password is sent once to EcoFlow and not saved.",
+            Text = Loc.T("Only to find your user ID, which the station asks for on every connection. The password is sent once to EcoFlow and not saved."),
             TextWrapping = TextWrapping.Wrap, Style = Style("CaptionTextBlockStyle"),
         });
         panel.Children.Add(login);
@@ -627,10 +635,10 @@ sealed class SettingsWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Sign in to EcoFlow",
+            Title = Loc.T("Sign in to EcoFlow"),
             Content = panel,
-            PrimaryButtonText = "Sign in",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Loc.T("Sign in"),
+            CloseButtonText = Loc.T("Cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
         string? userId = null;
@@ -639,13 +647,13 @@ sealed class SettingsWindow : Window
             var deferral = args.GetDeferral();
             if (login.Text.Trim().Length == 0 || password.Password.Length == 0)
             {
-                error.Text = "Enter your email or phone number and password.";
+                error.Text = Loc.T("Enter your email or phone number and password.");
                 args.Cancel = true;
                 deferral.Complete();
                 return;
             }
             dialog.IsPrimaryButtonEnabled = false;
-            error.Text = "Signing in...";
+            error.Text = Loc.T("Signing in...");
             try
             {
                 userId = await EcoFlowAccount.UserIdAsync(login.Text, password.Password,
@@ -653,7 +661,7 @@ sealed class SettingsWindow : Window
             }
             catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TaskCanceledException)
             {
-                error.Text = e is InvalidOperationException ? e.Message : $"EcoFlow sign-in failed: {e.Message}";
+                error.Text = e is InvalidOperationException ? e.Message : Loc.F("EcoFlow sign-in failed: {0}", e.Message);
                 args.Cancel = true;
             }
             finally
@@ -678,13 +686,13 @@ sealed class SettingsWindow : Window
         _scan.IsEnabled = false;
         _found.ItemsSource = new List<string>();
         _scanStatus.Text = _host.Connected && _host.Settings.Connection == Connection.Bluetooth
-            ? "Scanning for 12 seconds. The station the app is connected to doesn't show up while connected."
-            : "Scanning for 12 seconds...";
+            ? Loc.T("Scanning for 12 seconds. The station the app is connected to doesn't show up while connected.")
+            : Loc.T("Scanning for 12 seconds...");
         try
         {
             if (await Ble.CheckAdapterAsync(_ => { }) is { } problem)
             {
-                _scanStatus.Text = problem;
+                _scanStatus.Text = Loc.T(problem);
                 return;
             }
             await Ble.ScanAsync(BleSource.ScanTime, f => _ui.TryEnqueue(() =>
@@ -693,12 +701,12 @@ sealed class SettingsWindow : Window
                 found.Add(f);
                 ShowFound(found);
             }), ct);
-            _scanStatus.Text = found.Count == 0 ? "No supported power station found nearby. Close its phone app and scan again." : "Pick a station, then Save.";
+            _scanStatus.Text = found.Count == 0 ? Loc.T("No supported power station found nearby. Close its phone app and scan again.") : Loc.T("Pick a station, then Save.");
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
         {
-            _scanStatus.Text = $"Scan failed: {e.Message}";
+            _scanStatus.Text = Loc.F("Scan failed: {0}", e.Message);
         }
         finally
         {
@@ -718,8 +726,8 @@ sealed class SettingsWindow : Window
     /// <summary>"EcoFlow River 3, experimental  ·  needs the EcoFlow user ID  ·  AA:BB:...  ·  -60 dBm".</summary>
     static string Describe(Found f)
     {
-        var parts = new List<string> { f.Other is null ? f.Name ?? "Unnamed" : $"{f.Title}, experimental" };
-        if (f.Other is { Secret: { } kind } && kind.IsRequired()) parts.Add($"needs the {kind.Label()}");
+        var parts = new List<string> { f.Other is null ? f.Name ?? Loc.T("Unnamed") : Loc.F("{0}, experimental", f.Title) };
+        if (f.Other is { Secret: { } kind } && kind.IsRequired()) parts.Add(Loc.F("needs the {0}", kind.Label()));
         parts.Add(f.AddressText);
         parts.Add($"{f.Rssi} dBm");
         return string.Join("  ·  ", parts);
@@ -746,22 +754,23 @@ sealed class SettingsWindow : Window
             return;
         }
         _test.IsEnabled = false;
-        _testStatus.Text = $"Connecting to {host}:{port}...";
+        _testStatus.Text = Loc.F("Connecting to {0}...", $"{host}:{port}");
         var source = new ModbusTcpSource(host, port);
         try
         {
             await source.ConnectAsync(ct);
             var r = await source.ReadAsync(ct);
-            var who = source.Station?.Model ?? "The station";
-            _testStatus.Text = $"{who} answered: {(r.Soc is { } soc ? $"{soc:0}%" : "no battery level")}.";
+            _testStatus.Text = r.Soc is { } soc
+                ? Loc.F("{0} answered: {1}%.", source.Station?.Model ?? Loc.T("The station"), soc.ToString("0"))
+                : Loc.F("{0} answered: no battery level.", source.Station?.Model ?? Loc.T("The station"));
         }
         catch (OperationCanceledException)
         {
-            _testStatus.Text = "No answer in 20 seconds. Check the address and that Modbus TCP is on in the station's web page.";
+            _testStatus.Text = Loc.T("No answer in 20 seconds. Check the address and that Modbus TCP is on in the station's web page.");
         }
         catch (Exception e)
         {
-            _testStatus.Text = $"Failed: {e.Message}";
+            _testStatus.Text = Loc.F("Failed: {0}", e.Message);
         }
         finally
         {
@@ -797,7 +806,7 @@ sealed class SettingsWindow : Window
         }
         if (!_stationOn.IsOn && !_outagesOn.IsOn)
         {
-            _error.Text = "Turn on the power station or planned outages.";
+            _error.Text = Loc.T("Turn on the power station or planned outages.");
             return;
         }
         var queue = PickedQueue;
@@ -834,6 +843,7 @@ sealed class SettingsWindow : Window
             Interval = double.IsNaN(_interval.Value) ? 3 : Math.Clamp(_interval.Value, 2, 600),
             KeepConnected = _keepConnected.IsOn,
             GatherData = _gather.IsOn,
+            ShowChart = _showChart.IsOn,
             HistorySaveMinutes = _saveEvery.SelectedIndex >= 0 ? AppSettings.SaveChoices[_saveEvery.SelectedIndex] : 30,
             HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : 1440,
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)
@@ -841,6 +851,7 @@ sealed class SettingsWindow : Window
             InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
                 : (int)Math.Clamp(Math.Round(_efficiency.Value), AppSettings.MinEfficiency, AppSettings.MaxEfficiency),
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
+            Language = _language.SelectedIndex > 0 ? Loc.Languages[_language.SelectedIndex - 1] : "",
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
             s = s.WithPacks(serial, (int)Math.Clamp(_packs.Value, 1, 6));
@@ -848,8 +859,30 @@ sealed class SettingsWindow : Window
             s = s.WithName(named, _name.Text);
         if (_startup.IsOn != Startup.IsOn) Startup.Set(_startup.IsOn);
         _error.Text = "";
+        // A new language shows after a restart: the text is set as the windows are built.
+        var restart = Loc.Resolve(s.Language, System.Globalization.CultureInfo.CurrentUICulture) != Loc.Current
+            && await AskRestartAsync();
         Close();
         await _host.ApplyAsync(s);
+        if (restart) RestartRequested?.Invoke();
+    }
+
+    /// <summary>Save asked for the app to start again, for a new language.</summary>
+    public event Action? RestartRequested;
+
+    async Task<bool> AskRestartAsync()
+    {
+        if (Content.XamlRoot is null) return false;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = Loc.T("Restart Power Monitor?"),
+            Content = Loc.T("The new language shows after Power Monitor starts again."),
+            PrimaryButtonText = Loc.T("Restart now"),
+            CloseButtonText = Loc.T("Later"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     /// <summary>
@@ -860,14 +893,14 @@ sealed class SettingsWindow : Window
     {
         var station = _stationOn.IsOn;
         foreach (var e in _stationOnly) e.Visibility = station ? Visibility.Visible : Visibility.Collapsed;
-        _strip.Header = station ? "Battery text on the taskbar" : "Outage timer on the taskbar";
+        _strip.Header = station ? Loc.T("Battery text on the taskbar") : Loc.T("Outage timer on the taskbar");
         _onlyPanel.Visibility = _outagesOn.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _colourRow.Visibility = _boltColours.IsOn ? Visibility.Visible : Visibility.Collapsed;
         // Only where there's a coloured bolt beside a timer that could share it.
         _timerColour.Visibility = station && _boltIcon.IsOn && _boltColours.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _boltColours.Header = new TextBlock
         {
-            Text = _boltIcon.IsOn ? "Colour the bolt" : "Colour the timer",
+            Text = _boltIcon.IsOn ? Loc.T("Colour the bolt") : Loc.T("Colour the timer"),
             TextWrapping = TextWrapping.Wrap,
         };
     }
@@ -902,7 +935,7 @@ sealed class SettingsWindow : Window
         };
         var quiet = false;
         void Show(Windows.UI.Color c) { quiet = true; picker.Color = c; quiet = false; }
-        var reset = new Button { Content = "Use the default" };
+        var reset = new Button { Content = Loc.T("Use the default") };
         var flyout = new Flyout { Content = new StackPanel { Spacing = 12, Children = { picker, reset } } };
         flyout.Opening += (_, _) => Show(shown());
         picker.ColorChanged += (_, e) =>
