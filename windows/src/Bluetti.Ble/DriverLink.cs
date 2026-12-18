@@ -54,6 +54,8 @@ public sealed class DriverLink : IAsyncDisposable
 
     public static readonly TimeSpan SetupTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>The longest value one GATT write may carry.</summary>
+    const int MaxAttributeLength = 512;
 
     /// <summary>Connects, finds the driver's characteristics, subscribes and runs the handshake.</summary>
     public static async Task<DriverLink> OpenAsync(ulong address, DriverInfo info, IStationDriver driver, Action<string> log,
