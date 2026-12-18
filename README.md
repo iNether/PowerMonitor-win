@@ -132,19 +132,30 @@ account.
 
 ## Inverters
 
-**Deye hybrid inverters, experimental and read only.** Power Monitor can read a
-Deye SUN hybrid with a battery (single-phase SG01LP1, three-phase SG04LP3 and
-SG01HP3) through its Solarman Wi-Fi stick, on your own network. In Settings
-choose **Connect over: Inverter on the network**, then enter the stick's IP
-address and the logger serial number from the sticker on the stick (it is also on
-the stick's own web page). The app finds the model by itself, or you can pick
-single-phase or three-phase. It shows the battery level, solar, grid (buying or
-selling) and home power, the battery's charge or discharge power and the grid
-voltage, and works out the time to full or empty from the battery's own power.
-Readings come every 10 seconds at the fastest. The app never changes the
-inverter's settings and has no switches for it. String inverters and
-microinverters, which have no battery, are not supported. Not yet tried on a real
-inverter: reports from owners are welcome.
+**Home inverters, experimental and read only.** Power Monitor can read some home
+inverters and battery systems on your own network, without their cloud. In
+Settings choose **Connect over: Inverter on the network**, pick the inverter and
+enter its IP address. The app shows the battery level, solar, grid (buying or
+selling) and home power, the battery's charge or discharge power and, where the
+inverter sends it, the grid voltage. Readings come every 10 seconds at the
+fastest. The app never changes the inverter's settings and has no switches for it.
+None of these has been tried on a real inverter yet: reports from owners are
+welcome.
+
+| Inverter | How it connects | What to set up first |
+|---|---|---|
+| Deye SUN hybrids with a battery (single-phase SG01LP1, three-phase SG04LP3 and SG01HP3) | Solarman Wi-Fi stick, port 8899 | Enter the logger serial number from the sticker on the stick (it is also on the stick's own web page). The model is found by itself, or pick single-phase or three-phase. |
+| Sofar HYD-EP and HYD-KTL hybrids (G3) | Solarman Wi-Fi stick, port 8899 | The logger serial number, as for Deye. |
+| Solis RHI hybrids | A Solarman-made Wi-Fi stick, port 8899 | The logger serial number. Solis's newer S3 sticks don't answer on the home network. |
+| Victron GX devices (Cerbo GX, Venus GX, Ekrano) | Modbus TCP, port 502 | Turn on Modbus TCP on the GX: Settings, Services, Modbus TCP. |
+| Huawei SUN2000 with a LUNA2000 battery | Modbus TCP through the SDongle, port 502 or 6607 | Turn on the SDongle's Modbus TCP access in the FusionSolar app. Both ports are tried. |
+| Zendure SolarFlow 800, 1600 AC+, 2400 AC | Zendure's local HTTP API, port 80 | Turn on the local API by adding HEMS in the Zendure app. |
+
+The time to full or empty comes from the battery's own power and size where the
+inverter sends its size (Deye, Huawei), and from the device's own estimate where
+it has one (Victron and Zendure, while discharging). Sofar and Solis don't send the
+battery's size, so they show no time estimate. String inverters and
+microinverters, which have no battery, are not supported.
 
 ## Other versions
 
@@ -170,8 +181,12 @@ The BLE encryption is ported, through the Mac app, from bluetti-bt-lib and
 bluetti_mqtt (both MIT).
 
 The Solarman frame follows [pysolarmanv5](https://github.com/jmccrohan/pysolarmanv5)
-(MIT), and the Deye register addresses follow Deye's Modbus documents as
-[ha-solarman](https://github.com/davidrapan/ha-solarman) gives them (Apache-2.0).
+(MIT). The Deye, Sofar and Solis register addresses follow the makers' Modbus
+documents as [ha-solarman](https://github.com/davidrapan/ha-solarman) gives them
+(Apache-2.0). Victron's come from Victron's own Modbus TCP register list, Huawei's
+from Huawei's Modbus interface definitions (checked against
+[huawei-solar-lib](https://github.com/wlcrs/huawei-solar-lib); only addresses, no
+code), and Zendure's from [zenSDK](https://github.com/Zendure/zenSDK).
 
 Other brands' protocols are ported from the Mac app, which builds on
 reverse-engineering work by others (notices in each file):
