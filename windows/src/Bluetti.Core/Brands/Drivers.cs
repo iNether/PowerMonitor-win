@@ -77,9 +77,9 @@ public static class SecretKinds
 
     public static string Label(this SecretKind kind) => kind switch
     {
-        SecretKind.EcoFlowUserId => "EcoFlow user ID",
-        SecretKind.DjiPairKey => "DJI pair key",
-        _ => "Jackery Bluetooth key",
+        SecretKind.EcoFlowUserId => Loc.T("EcoFlow user ID"),
+        SecretKind.DjiPairKey => Loc.T("DJI pair key"),
+        _ => Loc.T("Jackery Bluetooth key"),
     };
 }
 

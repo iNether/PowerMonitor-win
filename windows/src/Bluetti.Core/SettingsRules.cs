@@ -15,14 +15,14 @@ public static partial class SettingsRules
     public static string? CheckHost(string host)
     {
         host = host.Trim();
-        if (host.Length == 0) return "Enter the station's IP address, such as 192.168.1.20.";
+        if (host.Length == 0) return Loc.T("Enter the station's IP address, such as 192.168.1.20.");
         if (IPAddress.TryParse(host, out var ip))
             return host.Contains('.') && host.Split('.').Length != 4 && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
-                ? $"\"{host}\" isn't a full IP address; it needs four numbers, such as 192.168.1.20."
+                ? Loc.F("\"{0}\" isn't a full IP address; it needs four numbers, such as 192.168.1.20.", host)
                 : null;
         return HostName().IsMatch(host) && !host.All(c => char.IsDigit(c) || c == '.')
             ? null
-            : $"\"{host}\" isn't an IP address or host name.";
+            : Loc.F("\"{0}\" isn't an IP address or host name.", host);
     }
 
     [GeneratedRegex(@"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$")]

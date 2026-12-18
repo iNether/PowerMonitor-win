@@ -83,16 +83,16 @@ public static class TrayText
     public static string Tooltip(Reading? r, Eta? eta, string? problem, string? stationName = null)
     {
         var lines = new List<string>();
-        var name = stationName ?? r?.Model ?? "Power station";
+        var name = stationName ?? r?.Model ?? Loc.T("Power station");
         lines.Add(r?.Soc is { } s ? $"{name} · {s:0}%" : name);
         if (r is not null)
-            lines.Add($"In {Format.Power(r.TotalIn)} · Out {Format.Power(r.TotalOut)}");
+            lines.Add(Loc.F("In {0} · Out {1}", Format.Power(r.TotalIn), Format.Power(r.TotalOut)));
         if (problem is not null)
-            lines.Add(problem);
+            lines.Add(Loc.T(problem));
         else if (Format.Eta(eta) is { } e)
-            lines.Add(char.ToUpperInvariant(e[0]) + e[1..]);
+            lines.Add(char.ToUpper(e[0], Loc.Culture) + e[1..]);
         else if (r is null)
-            lines.Add("Connecting...");
+            lines.Add(Loc.T("Connecting..."));
         var text = string.Join("\n", lines);
         return text.Length <= TooltipMax ? text : text[..(TooltipMax - 1)] + "…";
     }

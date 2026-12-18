@@ -40,12 +40,16 @@ public static class Ble
     public static async Task<string?> CheckAdapterAsync(Action<string> log)
     {
         var adapter = await BluetoothAdapter.GetDefaultAsync();
-        if (adapter is null) return "No Bluetooth adapter found. A USB Bluetooth 5 adapter works if the PC has none.";
+        if (adapter is null) return Loc.Key("No Bluetooth adapter found. A USB Bluetooth 5 adapter works if the PC has none.");
         log($"Adapter: {Found.FormatAddress(adapter.BluetoothAddress)}, LE {(adapter.IsLowEnergySupported ? "yes" : "no")}, " +
             $"central {(adapter.IsCentralRoleSupported ? "yes" : "no")}");
-        if (!adapter.IsLowEnergySupported) return "This Bluetooth adapter does not support Bluetooth LE.";
+        if (!adapter.IsLowEnergySupported) return Loc.Key("This Bluetooth adapter does not support Bluetooth LE.");
         var radio = await adapter.GetRadioAsync();
-        if (radio is not null && radio.State != RadioState.On) return $"Bluetooth is turned off (radio state: {radio.State}).";
+        if (radio is not null && radio.State != RadioState.On)
+        {
+            log($"Radio state: {radio.State}");
+            return Loc.Key("Bluetooth is turned off.");
+        }
         return null;
     }
 

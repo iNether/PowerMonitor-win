@@ -45,12 +45,17 @@ Windows Settings; the app needs no pairing.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in
   Settings), or a top you choose with **Fit graph: Custom**. With
-  **Gather Data (Local)** off there is no chart and nothing is recorded.
+  **Gather Data (Local)** off there is no chart and nothing is recorded;
+  **Show chart** off hides the chart and keeps recording.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
   and ask first when you turn off an output that is powering something.
 - **Settings:** the station and how to connect, update interval, battery packs
   (AC300 and AC500), a name for the station, inverter efficiency, taskbar
-  options, grid voltage limits, chart and history options, Start with Windows.
+  options, grid voltage limits, chart and history options, Start with Windows,
+  language.
+- **Languages:** English, Українська, Deutsch, Français, Español, Italiano,
+  Polski, Português (Brasil), 日本語 and 简体中文. It follows the Windows display
+  language, or the one picked in Settings (the app restarts to switch).
 - Light and dark mode follow Windows.
 
 Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`.
