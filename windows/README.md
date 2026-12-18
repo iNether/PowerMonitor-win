@@ -11,7 +11,7 @@ Swift sources stay untouched as the specification, so merges from
 
 ## Download
 
-Get the newest zip from [Releases](https://github.com/iNether/bluetti-win/releases):
+Get the newest zip from [Releases](https://github.com/iNether/PowerMonitor-win/releases):
 
 - `PowerMonitor-<version>-win-x64.zip` for most PCs, `-win-arm64.zip` for ARM PCs.
 - The outages build, with Ukraine's planned outage schedules, ends in `-ua`
