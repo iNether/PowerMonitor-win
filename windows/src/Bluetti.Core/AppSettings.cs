@@ -121,8 +121,9 @@ public sealed record AppSettings
     public bool StationOn { get; set; } = true;
     /// <summary>A lightning bolt on the taskbar: in front of the outage timer, or in outage-only mode in place of the battery.</summary>
     public bool OutageIcon { get; set; } = true;
-    /// <summary>The bolt in the two colours below (with no bolt, the timer); off, the taskbar's text colour.</summary>
-    public bool OutageColours { get; set; } = true;
+    /// <summary>The bolt in the two colours below (with no bolt, the timer); off, the taskbar's text colour.
+    /// Off by default (the user's choice); a value already saved stays.</summary>
+    public bool OutageColours { get; set; }
     /// <summary>With the station on: the outage timer in the bolt's colour too. Off by default (the user's choice), so only the bolt has it.</summary>
     public bool OutageTimerColour { get; set; }
     /// <summary>The crossed-out bolt, while the timer counts down to the next outage.</summary>

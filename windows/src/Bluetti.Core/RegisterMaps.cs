@@ -68,7 +68,7 @@ public static class RegisterMaps
         new Dictionary<(Transport, string), FieldSpec[]>
         {
             // DC output switch: in bluetti-bt-lib (and so in Devices.swift) for the
-            // AC200 family, checked on a real AC200PL (docs/DEVELOPMENT.md §3);
+            // AC200 family, checked on a real AC200PL (docs/PROTOCOL.md);
             // bluetti-registers 0.0.83 leaves it out.
             [(Transport.Bluetooth, "AC200PL")] = [DcSwitch, V1GridVoltage],
             [(Transport.Bluetooth, "AC200M")] = [DcSwitch, V1GridVoltage],

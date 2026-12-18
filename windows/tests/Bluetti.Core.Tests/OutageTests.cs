@@ -399,7 +399,7 @@ public class OutageTests
         Assert.True(d.StationOn);
         Assert.False(d.OutageOnly);
         Assert.True(d.OutageIcon);
-        Assert.True(d.OutageColours);
+        Assert.False(d.OutageColours); // the bolt in the text colour unless Settings says so
         Assert.False(d.OutageTimerColour); // only the bolt is coloured unless Settings says so
         Assert.Equal("#FF180B", d.OutageSoonColour);
         Assert.Equal("#FF9624", d.OutageBackColour);
@@ -408,7 +408,9 @@ public class OutageTests
 
         // Missing fields keep their defaults; a colour that can't be read goes back to its own.
         var old = AppSettings.FromJson("{}")!;
-        Assert.True(old.StationOn && old.OutageIcon && old.OutageColours);
+        Assert.True(old.StationOn && old.OutageIcon && !old.OutageColours);
+        // A value saved earlier stays.
+        Assert.True(AppSettings.FromJson("{\"outageColours\":true}")!.OutageColours);
         var bad = AppSettings.FromJson(new AppSettings { OutageSoonColour = "red", OutageBackColour = "#00ff00" }.ToJson())!;
         Assert.Equal("#FF180B", bad.OutageSoonColour);
         Assert.Equal("#00ff00", bad.OutageBackColour);
