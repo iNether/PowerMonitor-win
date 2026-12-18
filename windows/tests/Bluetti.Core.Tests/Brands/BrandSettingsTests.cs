@@ -14,7 +14,9 @@ public class BrandSettingsTests
     [Fact]
     public void EveryOtherBrandIsRegisteredInTheMacAppsOrder()
     {
-        Assert.Equal([Brand.EcoFlow, Brand.Anker, Brand.Fossibot, Brand.Allpowers, Brand.Dji, Brand.Jackery],
+        // The Mac app's brands in its order, then the battery BMSes this port adds.
+        Assert.Equal([Brand.EcoFlow, Brand.Anker, Brand.Fossibot, Brand.Allpowers, Brand.Dji, Brand.Jackery,
+                      Brand.Jbd, Brand.Daly, Brand.Jk],
             Drivers.All.Select(d => d.Brand));
         Assert.All(Drivers.All, d => Assert.True(d.Brand.IsExperimental()));
         Assert.All(Drivers.All, d => Assert.NotEmpty(d.Gatt));

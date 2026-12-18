@@ -10,7 +10,7 @@
 
 namespace Bluetti.Core.Brands;
 
-public enum Brand { Bluetti, EcoFlow, Anker, Fossibot, Allpowers, Dji, Jackery, Deye, Sofar, Solis, Victron, Huawei, Zendure }
+public enum Brand { Bluetti, EcoFlow, Anker, Fossibot, Allpowers, Dji, Jackery, Deye, Sofar, Solis, Victron, Huawei, Zendure, Jbd, Daly, Jk }
 
 public static class BrandNames
 {
@@ -29,6 +29,9 @@ public static class BrandNames
         Brand.Victron => "Victron",
         Brand.Huawei => "Huawei",
         Brand.Zendure => "Zendure",
+        Brand.Jbd => "JBD",
+        Brand.Daly => "Daly",
+        Brand.Jk => "JK BMS",
         _ => brand.ToString(),
     };
 
@@ -158,6 +161,7 @@ public static class Drivers
     public static IReadOnlyList<DriverInfo> All { get; } =
     [
         EcoFlowDriver.Info, AnkerDriver.Info, FossibotDriver.Info, AllpowersDriver.Info, DjiDriver.Info, JackeryDriver.Info,
+        JbdDriver.Info, DalyDriver.Info, JkDriver.Info,
     ];
 
     public static DriverInfo? For(Brand brand) => All.FirstOrDefault(d => d.Brand == brand);
