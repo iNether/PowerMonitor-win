@@ -2,9 +2,13 @@
 // Power and battery history for the chart: every reading for the last hour,
 // one-minute averages for the last 24 hours. Translated from
 // Sources/BluettiCore/History.swift; the file format is the Windows app's own.
-// Only the minute averages go to disk, as compact JSON: the last hour's every
-// reading lives in memory, and after a restart the chart shows minutes there.
+// Only the minute averages go to disk, in history.csv, one line each: a save adds the
+// minutes since the last one to the end of the file. The last hour's every reading
+// lives in memory, and after a restart the chart shows minutes there. Earlier builds
+// wrote history.json; it's read once and replaced.
 
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -62,6 +66,9 @@ public sealed class History
         _bucket = other._bucket;
         _last = other._last;
         Keep = other.Keep;
+        _savedUpTo = other._savedUpTo;
+        _savedDevice = other._savedDevice;
+        _fileLines = other._fileLines;
     }
 
     public void Clear()
@@ -129,17 +136,108 @@ public sealed class History
 
     // MARK: file
 
+    /// <summary>history.csv's first line, then the station: "PowerMonitor history,2,AC500/…".</summary>
+    const string Header = "PowerMonitor history,2,";
+    /// <summary>Minutes the file may hold that are no longer kept before it's rewritten without them: a day's.</summary>
+    const int StaleLimit = 1440;
+    /// <summary>The newest minute in the file.</summary>
+    double _savedUpTo = double.NegativeInfinity;
+    /// <summary>The station the file is for; null when the file has to be written afresh.</summary>
+    string? _savedDevice;
+    /// <summary>Minute lines in the file.</summary>
+    int _fileLines;
+
+    /// <summary>There's something the file doesn't have yet: a finished minute or the minute under way.</summary>
+    public bool HasUnsaved => _bucket is { N: > 0 } || (_minutes.Count > 0 && _minutes[^1].T > _savedUpTo);
+
+    /// <summary>
+    /// Adds the minutes since the last save to the end of <paramref name="path"/>. The whole file is
+    /// written (atomically) only for a new or another station, a damaged file, or when it holds a
+    /// day of minutes that are no longer kept. <paramref name="final"/> (on quit): the minute under
+    /// way is saved too, and readings for the rest of that minute are not counted again.
+    /// </summary>
+    public void Save(string path, bool final = false)
+    {
+        if (final && _bucket is { } open)
+        {
+            Flush();
+            _last = Math.Max(_last, open.Minute + 60);
+        }
+        var inFile = 0;
+        foreach (var p in _minutes) if (p.T <= _savedUpTo) inFile++;
+        if (_savedDevice != Device || _fileLines - inFile > StaleLimit || !File.Exists(path))
+        {
+            var text = new StringBuilder(Header).Append(Device).Append('\n');
+            foreach (var p in _minutes) AppendLine(text, p);
+            Files.WriteAtomic(path, text.ToString());
+            _fileLines = _minutes.Count;
+            var legacy = Path.ChangeExtension(path, ".json");
+            if (!string.Equals(legacy, path, StringComparison.OrdinalIgnoreCase) && File.Exists(legacy)) File.Delete(legacy);
+        }
+        else
+        {
+            var text = new StringBuilder();
+            var added = 0;
+            foreach (var p in _minutes)
+                if (p.T > _savedUpTo) { AppendLine(text, p); added++; }
+            if (added > 0) File.AppendAllText(path, text.ToString());
+            _fileLines += added;
+        }
+        _savedDevice = Device;
+        if (_minutes.Count > 0) _savedUpTo = Math.Max(_savedUpTo, _minutes[^1].T);
+    }
+
+    static void AppendLine(StringBuilder text, HistoryPoint p) =>
+        text.Append(CultureInfo.InvariantCulture, $"{p.T:0},{p.Input:0.#},{p.Output:0.#},{p.Soc:0.#}\n");
+
+    /// <summary>Reads history.csv's text; null if it is not one.</summary>
+    public static History? FromCsv(string text, double now, double keep = MinutesKeep)
+    {
+        if (!text.StartsWith(Header, StringComparison.Ordinal)) return null;
+        var lines = text.Split('\n');
+        var h = new History { Keep = keep, Device = lines[0][Header.Length..].TrimEnd('\r') };
+        // A line cut short (a crash mid-write) or one that doesn't read means the file is written afresh.
+        var sound = text.EndsWith('\n');
+        for (var i = 1; i < lines.Length; i++)
+        {
+            if (lines[i].Length == 0) continue;
+            if (ParseLine(lines[i]) is { } p) h._minutes.Add(p);
+            else sound = false;
+        }
+        h._minutes.Sort((a, b) => a.T.CompareTo(b.T));
+        h._fileLines = h._minutes.Count;
+        h._savedDevice = sound ? h.Device : null;
+        if (h._minutes.Count > 0)
+        {
+            h._savedUpTo = h._minutes[^1].T;
+            // The last minute is done: a reading from the rest of it isn't counted twice.
+            h._last = h._savedUpTo + 30;
+        }
+        h.Trim(now);
+        return h;
+    }
+
+    static HistoryPoint? ParseLine(string line)
+    {
+        var f = line.TrimEnd('\r').Split(',');
+        if (f.Length != 4) return null;
+        var v = new double[4];
+        for (var i = 0; i < 4; i++)
+            if (!double.TryParse(f[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || !double.IsFinite(v[i])) return null;
+        return new HistoryPoint(v[0], v[1], v[2], v[3]);
+    }
+
     internal sealed record FileBucket(double Minute, int N, double Input, double Output, double Soc);
     /// <param name="Last">When the last reading was taken, so one isn't counted twice after a restart.</param>
     internal sealed record FileData(int Version, string Device, List<HistoryPoint> Raw, List<HistoryPoint> Minutes, FileBucket? Bucket, double Last = 0);
 
-    /// <summary>The file's text: the minute averages and the minute under way, without the raw readings, unindented.</summary>
+    /// <summary>history.json of earlier builds: the minute averages and the minute under way, unindented.</summary>
     public string ToJson() => JsonSerializer.Serialize(
         new FileData(1, Device, [], _minutes,
             _bucket is { } b ? new FileBucket(b.Minute, b.N, b.Input, b.Output, b.Soc) : null, _last),
         HistoryJson.Default.FileData);
 
-    /// <summary>Reads a saved history; null if the text is not one.</summary>
+    /// <summary>Reads history.json of earlier builds; null if the text is not one.</summary>
     public static History? FromJson(string json, double now, double keep = MinutesKeep)
     {
         FileData? d;
@@ -160,20 +258,24 @@ public sealed class History
         return h;
     }
 
-    /// <summary>Loads the history saved at <paramref name="path"/>, or an empty one.</summary>
+    /// <summary>
+    /// Loads the history saved at <paramref name="path"/> (history.csv), or else the history.json
+    /// beside it from an earlier build (the next save replaces it), or an empty one.
+    /// </summary>
     public static History Load(string path, DateTimeOffset now, double keep = MinutesKeep)
     {
+        var t = now.ToUnixTimeMilliseconds() / 1000.0;
         try
         {
-            if (File.Exists(path) && FromJson(File.ReadAllText(path), now.ToUnixTimeMilliseconds() / 1000.0, keep) is { } h) return h;
+            if (File.Exists(path) && FromCsv(File.ReadAllText(path), t, keep) is { } h) return h;
+            var legacy = Path.ChangeExtension(path, ".json");
+            if (!string.Equals(legacy, path, StringComparison.OrdinalIgnoreCase) && File.Exists(legacy)
+                && FromJson(File.ReadAllText(legacy), t, keep) is { } old) return old;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return new History { Keep = keep };
     }
-
-    /// <summary>Saves atomically: a crash mid-write leaves the previous file.</summary>
-    public void Save(string path) => Files.WriteAtomic(path, ToJson());
 }
 
 public static class HistoryMath
@@ -320,6 +422,7 @@ public static class Files
     public const string FolderName = "PowerMonitor";
     /// <summary>Folders of earlier builds, newest first.</summary>
     public static readonly string[] OldFolderNames = ["PowerStationMonitor", "ChargingStationMonitor", "BluettiMonitor"];
+    /// <summary>Copied from the old folders; history.json is turned into history.csv when it's next saved.</summary>
     public static readonly string[] Names = ["settings.json", "history.json"];
 
     static readonly Lazy<string> _folder = new(() =>
@@ -355,7 +458,7 @@ public static class Files
     }
 
     public static string SettingsPath => Path.Combine(Folder, "settings.json");
-    public static string HistoryPath => Path.Combine(Folder, "history.json");
+    public static string HistoryPath => Path.Combine(Folder, "history.csv");
 
     public static void WriteAtomic(string path, string text)
     {
@@ -371,7 +474,7 @@ public static class Files
 [JsonSerializable(typeof(AppSettings))]
 internal sealed partial class CoreJson : JsonSerializerContext;
 
-/// <summary>The history file: compact, since it's rewritten at every checkpoint.</summary>
+/// <summary>history.json of earlier builds, read once to carry it over.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(History.FileData))]
 internal sealed partial class HistoryJson : JsonSerializerContext;

@@ -25,7 +25,7 @@ sealed class MonitorHost : IAsyncDisposable
         _ui = ui;
         _settings = AppSettings.Load();
         ConnectionLog.Enabled = _settings.DebugLog;
-        // With Gather Data (Local) off nothing is read from or written to history.json.
+        // With Gather Data (Local) off nothing is read from or written to history.csv.
         _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(_settings)) : new History();
     }
 
@@ -167,7 +167,7 @@ sealed class MonitorHost : IAsyncDisposable
                 // Off: save what was gathered, then keep nothing in memory. On: pick up the saved history.
                 if (!settings.GatherData)
                 {
-                    SaveHistory();
+                    SaveHistory(final: true);
                     _history.Clear();
                 }
                 else _history.Replace(History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(settings)));
@@ -235,19 +235,22 @@ sealed class MonitorHost : IAsyncDisposable
 
     void Post() => _ui.TryEnqueue(() => Changed?.Invoke());
 
-    /// <summary>Writes history.json if anything was gathered since the last write. Call with the history locked.</summary>
-    void SaveHistory()
+    /// <summary>
+    /// Adds what was gathered since the last write to history.csv. <paramref name="final"/>
+    /// (on quit): the minute under way too. Call with the history locked.
+    /// </summary>
+    void SaveHistory(bool final = false)
     {
         _savedAt = DateTimeOffset.Now;
-        if (!_unsaved || !_settings.GatherData) return;
+        if (!_settings.GatherData || !(_unsaved || final && _history.HasUnsaved)) return;
         _unsaved = false;
-        TrySave(() => _history.Save(Files.HistoryPath));
+        TrySave(() => _history.Save(Files.HistoryPath, final));
     }
 
     /// <summary>Windows is signing out or shutting down: write the history now, as on quit.</summary>
     public void SaveNow()
     {
-        lock (_history) SaveHistory();
+        lock (_history) SaveHistory(final: true);
     }
 
     static void TrySave(Action save)

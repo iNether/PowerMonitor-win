@@ -155,7 +155,7 @@ static class Watch
 
     static void SaveHistory(History h)
     {
-        try { h.Save(Files.HistoryPath); }
+        try { h.Save(Files.HistoryPath, final: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Line($"could not save history: {e.Message}"); }
     }
 }
