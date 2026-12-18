@@ -425,21 +425,8 @@ sealed class FlyoutWindow : Window
         _rows.RowDefinitions.Clear();
         if (r is not null)
         {
-            // "--" means the station sent no value. Whatever it does send is shown, so a
-            // newer firmware or another model that sends more fills these in by itself.
-            Row(Loc.T("Input"), $"{Watts(r.TotalIn)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcIn), Watts(r.DcIn))})");
-            Row(Loc.T("Output"), $"{Watts(r.TotalOut)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcOut), Watts(r.DcOut))})");
-            var level = r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal;
-            // No row at all when the station is on the grid but reports 0 V (an AC500 over Wi-Fi).
-            if (!r.GridVoltageHidden)
-                Row(Loc.T("Grid"), r.GridVoltage is { } v ? Format.Voltage(v) : NoData, level switch
-                {
-                    VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
-                    VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
-                    _ => null,
-                });
-            SwitchRow(Loc.T("AC output"), Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
-            SwitchRow(Loc.T("DC output"), null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
+            if (r.IsInverter) InverterRows(r);
+            else StationRows(r);
         }
 
         _chart.View.Visibility = _host.Settings.ChartShown ? Visibility.Visible : Visibility.Collapsed;
@@ -450,6 +437,53 @@ sealed class FlyoutWindow : Window
             _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept), _host.Settings.ChartTopWatts, _capacity);
         UpdateStatus();
     }
+
+    void StationRows(Reading r)
+    {
+        // "--" means the station sent no value. Whatever it does send is shown, so a
+        // newer firmware or another model that sends more fills these in by itself.
+        Row(Loc.T("Input"), $"{Watts(r.TotalIn)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcIn), Watts(r.DcIn))})");
+        Row(Loc.T("Output"), $"{Watts(r.TotalOut)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcOut), Watts(r.DcOut))})");
+        // No row at all when the station is on the grid but reports 0 V (an AC500 over Wi-Fi).
+        if (!r.GridVoltageHidden)
+            Row(Loc.T("Grid"), r.GridVoltage is { } v ? Format.Voltage(v) : NoData, GridBrush(r));
+        SwitchRow(Loc.T("AC output"), Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
+        SwitchRow(Loc.T("DC output"), null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
+    }
+
+    /// <summary>
+    /// A home inverter: where the power comes from and goes, as its own app shows it. It has
+    /// no outputs to switch, and the app only reads it.
+    /// </summary>
+    void InverterRows(Reading r)
+    {
+        Row(Loc.T("Solar"), Watts(r.DcIn));
+        var flow = r.GridWatts switch
+        {
+            > PowerAverage.IdleWatts and var w => Loc.F("buying {0}", Format.Power(w)),
+            < -PowerAverage.IdleWatts and var w => Loc.F("selling {0}", Format.Power(-w)),
+            null => null,
+            _ => Loc.T("idle"),
+        };
+        var volts = r.GridVoltage is { } v ? Format.Voltage(v) : null;
+        Row(Loc.T("Grid"), volts is null && flow is null ? NoData : string.Join(", ", new[] { volts, flow }.Where(x => x is not null)), GridBrush(r));
+        Row(Loc.T("Home"), Watts(r.AcOut));
+        Row(Loc.T("Battery"), r.BatteryWatts switch
+        {
+            > PowerAverage.IdleWatts and var w => Loc.F("charging {0}", Format.Power(w)),
+            < -PowerAverage.IdleWatts and var w => Loc.F("discharging {0}", Format.Power(-w)),
+            null => NoData,
+            _ => Loc.T("idle"),
+        });
+    }
+
+    Brush? GridBrush(Reading r) =>
+        (r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal) switch
+        {
+            VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
+            VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
+            _ => null,
+        };
 
     void UpdateStatus()
     {

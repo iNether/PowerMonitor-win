@@ -40,7 +40,7 @@ public static class TrayText
     {
         if (r?.Soc is not { } soc) return TrayIconState.Unknown;
         var pct = (int)Math.Clamp(Math.Round(soc, MidpointRounding.AwayFromZero), 0, 100);
-        return new TrayIconState(pct, r.TotalIn - r.TotalOut > PowerAverage.IdleWatts, !connected);
+        return new TrayIconState(pct, r.Net > PowerAverage.IdleWatts, !connected);
     }
 
     /// <summary>Between the numbers on the strip's first line: wider than one space, no dot.</summary>

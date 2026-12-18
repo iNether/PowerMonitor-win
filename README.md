@@ -6,7 +6,7 @@ talks to the station directly, over Bluetooth or, for Bluetti stations that offe
 it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 **[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Other versions](#other-versions)
+[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules
 (графік погодинних відключень) of Ukraine's grid operators, with a battery
@@ -97,6 +97,22 @@ through the maker's cloud and needs your account there. Power Monitor reads them
 over Bluetooth only, so it keeps working without the internet and without an
 account.
 
+## Inverters
+
+**Deye hybrid inverters, experimental and read only.** Power Monitor can read a
+Deye SUN hybrid with a battery (single-phase SG01LP1, three-phase SG04LP3 and
+SG01HP3) through its Solarman Wi-Fi stick, on your own network. In Settings
+choose **Connect over: Inverter on the network**, then enter the stick's IP
+address and the logger serial number from the sticker on the stick (it is also on
+the stick's own web page). The app finds the model by itself, or you can pick
+single-phase or three-phase. It shows the battery level, solar, grid (buying or
+selling) and home power, the battery's charge or discharge power and the grid
+voltage, and works out the time to full or empty from the battery's own power.
+Readings come every 10 seconds at the fastest. The app never changes the
+inverter's settings and has no switches for it. String inverters and
+microinverters, which have no battery, are not supported. Not yet tried on a real
+inverter: reports from owners are welcome.
+
 ## Other versions
 
 Power Monitor is the Windows port of
@@ -118,6 +134,10 @@ GPL-2.0-or-later, like the Mac app. The register maps come from
 [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) (MIT).
 The BLE encryption is ported, through the Mac app, from bluetti-bt-lib and
 bluetti_mqtt (both MIT).
+
+The Solarman frame follows [pysolarmanv5](https://github.com/jmccrohan/pysolarmanv5)
+(MIT), and the Deye register addresses follow Deye's Modbus documents as
+[ha-solarman](https://github.com/davidrapan/ha-solarman) gives them (Apache-2.0).
 
 Other brands' protocols are ported from the Mac app, which builds on
 reverse-engineering work by others (notices in each file):

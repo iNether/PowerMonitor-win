@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Settings: how to reach the station (Bluetooth from a scan, or Wi-Fi by
-// address with a Test button), how often to read, whether to stay connected,
+// Settings: how to reach the station (Bluetooth from a scan, Wi-Fi by address
+// with a Test button, or another brand's inverter through its Wi-Fi logger), how often to read, whether to stay connected,
 // the battery pack count, and start with Windows. Saving restarts the monitor.
 // Nothing here writes to the station. Built in code, no XAML.
 
+using System.Globalization;
 using Bluetti.Ble;
 using Bluetti.Core;
 using Bluetti.Core.Brands;
+using Bluetti.Core.Inverters;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
@@ -29,6 +32,7 @@ sealed class SettingsWindow : Window
     readonly RadioButtons _connection = new() { MaxColumns = 2 };
     readonly StackPanel _bluetoothPanel = new() { Spacing = 8 };
     readonly StackPanel _wifiPanel = new() { Spacing = 8 };
+    readonly StackPanel _inverterPanel = new() { Spacing = 8 };
 
     readonly TextBlock _station = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBox _name = new() { Header = Loc.T("Name"), Width = 320, MaxLength = 60, HorizontalAlignment = HorizontalAlignment.Left };
@@ -48,6 +52,14 @@ sealed class SettingsWindow : Window
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
     readonly Button _test = new() { Content = Loc.T("Test") };
     readonly TextBlock _testStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+
+    // Another brand's inverter on the network, through its Wi-Fi logger.
+    readonly ComboBox _inverterKind = new() { Header = Loc.T("Inverter"), Width = 320 };
+    readonly TextBox _inverterHost = new() { Header = Loc.T("Logger IP address"), PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBox _loggerSerial = new() { Header = Loc.T("Logger serial number"), PlaceholderText = "2700000001", Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
+        InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
+    readonly Button _inverterTest = new() { Content = Loc.T("Test") };
+    readonly TextBlock _inverterNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
     readonly NumberBox _interval = new() { Header = Loc.T("Update every (seconds)"), Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
@@ -91,7 +103,7 @@ sealed class SettingsWindow : Window
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _nameNote })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _nameNote, _inverterNote })
             _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
@@ -126,6 +138,7 @@ sealed class SettingsWindow : Window
         _connection.Header = Loc.T("Connect over");
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
+        _connection.Items.Add(Loc.T("Inverter on the network (experimental)"));
         _connection.SelectionChanged += (_, _) => ShowConnection();
 
         _strip.Items.Add(Loc.T("Off"));
@@ -184,6 +197,19 @@ sealed class SettingsWindow : Window
         _wifiPanel.Children.Add(_test);
         _wifiPanel.Children.Add(_testStatus);
 
+        // Inverter
+        foreach (var k in InverterKinds.All) _inverterKind.Items.Add(k.DisplayName());
+        Tip(_inverterKind, Loc.T("Deye SUN hybrids with a battery, through the Solarman Wi-Fi stick. Experimental and read only: the app never changes the inverter's settings."));
+        Tip(_loggerSerial, Loc.T("On the sticker on the Wi-Fi stick, and in the stick's own web page. The stick answers only requests that carry it."));
+        _inverterTest.Click += (_, _) => _ = TestInverterAsync();
+        var inverterRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        inverterRow.Children.Add(_inverterHost);
+        inverterRow.Children.Add(_loggerSerial);
+        _inverterPanel.Children.Add(_inverterKind);
+        _inverterPanel.Children.Add(inverterRow);
+        _inverterPanel.Children.Add(_inverterTest);
+        _inverterPanel.Children.Add(_inverterNote);
+
         var save = new Button { Content = Loc.T("Save"), Style = Style("AccentButtonStyle") };
         save.Click += (_, _) => _ = SaveAsync();
         var cancel = new Button { Content = Loc.T("Cancel") };
@@ -230,7 +256,7 @@ sealed class SettingsWindow : Window
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle") });
-        root.Children.Add(Group(Loc.T("Station"), Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel));
+        root.Children.Add(Group(Loc.T("Station"), Pair(_name, _nameNote), _connection, _bluetoothPanel, _wifiPanel, _inverterPanel));
         root.Children.Add(Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery));
         root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog));
         root.Children.Add(Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults));
@@ -270,7 +296,11 @@ sealed class SettingsWindow : Window
 
     void Load()
     {
-        _connection.SelectedIndex = _draft.Connection == Connection.Wifi ? 1 : 0;
+        _connection.SelectedIndex = (int)_draft.Connection;
+        _inverterKind.SelectedIndex = Math.Max(0, InverterKinds.All.ToList().IndexOf(_draft.InverterKind));
+        _inverterHost.Text = _draft.InverterHost ?? "";
+        _loggerSerial.Text = _draft.LoggerSerial?.ToString(CultureInfo.InvariantCulture) ?? "";
+        _inverterNote.Text = Loc.T("Experimental: not tried on a real inverter yet.");
         _wifiHost.Text = _draft.WifiHost ?? "";
         _port.Value = _draft.WifiPort;
         _interval.Value = _draft.Interval;
@@ -333,11 +363,15 @@ sealed class SettingsWindow : Window
     void ShowConnection()
     {
         var wifi = _connection.SelectedIndex == 1;
-        _bluetoothPanel.Visibility = wifi ? Visibility.Collapsed : Visibility.Visible;
+        var inverter = _connection.SelectedIndex == 2;
+        _bluetoothPanel.Visibility = wifi || inverter ? Visibility.Collapsed : Visibility.Visible;
         _wifiPanel.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
-        // Only Wi-Fi has a floor worth a line; it keeps the station from being overloaded.
-        _intervalNote.Text = Loc.F("Over Wi-Fi, at least {0} seconds.", ModbusTcpSource.PollFloor.TotalSeconds.ToString("0"));
-        _intervalNote.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
+        _inverterPanel.Visibility = inverter ? Visibility.Visible : Visibility.Collapsed;
+        // Only the network has a floor worth a line; it keeps the station or logger from being overloaded.
+        _intervalNote.Text = inverter
+            ? Loc.F("For the inverter, at least {0} seconds.", InverterSource.PollFloor.TotalSeconds.ToString("0"))
+            : Loc.F("Over Wi-Fi, at least {0} seconds.", ModbusTcpSource.PollFloor.TotalSeconds.ToString("0"));
+        _intervalNote.Visibility = wifi || inverter ? Visibility.Visible : Visibility.Collapsed;
         _gridWifiNote.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -540,6 +574,58 @@ sealed class SettingsWindow : Window
         }
     }
 
+    /// <summary>The inverter from what's typed, or what's wrong with it.</summary>
+    (InverterAddress? Address, string? Error) TypedInverter()
+    {
+        var host = _inverterHost.Text.Trim();
+        if (SettingsRules.CheckHost(host) is { } bad) return (null, bad);
+        var kind = _inverterKind.SelectedIndex >= 0 ? InverterKinds.All[_inverterKind.SelectedIndex] : InverterKind.DeyeAuto;
+        uint serial = 0;
+        if (kind.NeedsLoggerSerial())
+        {
+            var (n, error) = SettingsRules.CheckLoggerSerial(_loggerSerial.Text);
+            if (error is not null) return (null, error);
+            serial = n!.Value;
+        }
+        return (new InverterAddress(kind, host, kind.DefaultPort(), serial), null);
+    }
+
+    async Task TestInverterAsync()
+    {
+        _testCts?.Cancel();
+        _testCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = _testCts.Token;
+        var (address, error) = TypedInverter();
+        if (address is null)
+        {
+            _inverterNote.Text = error;
+            return;
+        }
+        _inverterTest.IsEnabled = false;
+        _inverterNote.Text = Loc.F("Connecting to {0}...", $"{address.Host}:{address.Port}");
+        var source = new InverterSource(address, ConnectionLog.Write);
+        try
+        {
+            await source.ConnectAsync(ct);
+            var r = await source.ReadAsync(ct);
+            var name = source.Station?.Model ?? Loc.T("The inverter");
+            _inverterNote.Text = r.Soc is { } soc ? Loc.F("{0} answered: {1}%.", name, soc.ToString("0")) : Loc.F("{0} answered: no battery level.", name);
+        }
+        catch (OperationCanceledException)
+        {
+            _inverterNote.Text = Loc.T("No answer in 30 seconds. Check the address and the logger serial number.");
+        }
+        catch (Exception e)
+        {
+            _inverterNote.Text = Loc.F("Failed: {0}", e.Message);
+        }
+        finally
+        {
+            await source.DisposeAsync();
+            _inverterTest.IsEnabled = true;
+        }
+    }
+
     static void OpenFolder(string path)
     {
         try
@@ -553,10 +639,17 @@ sealed class SettingsWindow : Window
     async Task SaveAsync()
     {
         var wifi = _connection.SelectedIndex == 1;
+        var inverter = _connection.SelectedIndex == 2;
         var host = _wifiHost.Text.Trim();
         if (wifi && SettingsRules.CheckHost(host) is { } bad)
         {
             _error.Text = bad;
+            return;
+        }
+        var (typed, inverterError) = TypedInverter();
+        if (inverter && typed is null)
+        {
+            _error.Text = inverterError;
             return;
         }
         var range = _limits.Range;
@@ -575,7 +668,12 @@ sealed class SettingsWindow : Window
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             TaskbarBatteryIcon = _batteryOnStrip.IsOn,
             GridRange = range,
-            Connection = wifi ? Connection.Wifi : Connection.Bluetooth,
+            Connection = inverter ? Connection.Inverter : wifi ? Connection.Wifi : Connection.Bluetooth,
+            // What was typed for the inverter is kept when it's whole, even if it isn't used now.
+            InverterKind = typed?.Kind ?? _draft.InverterKind,
+            InverterHost = typed?.Host ?? _draft.InverterHost,
+            InverterPort = typed?.Port ?? _draft.InverterPort,
+            LoggerSerial = typed is { LoggerSerial: > 0 } t ? t.LoggerSerial : _draft.LoggerSerial,
             WifiHost = host.Length == 0 ? null : host,
             WifiPort = double.IsNaN(_port.Value) ? ModbusTcpClient.DefaultPort : (int)_port.Value,
             Interval = double.IsNaN(_interval.Value) ? 3 : Math.Clamp(_interval.Value, 2, 600),

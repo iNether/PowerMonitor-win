@@ -6,6 +6,8 @@
 
 using Bluetti.Ble;
 using Bluetti.Core;
+using Bluetti.Core.Brands;
+using Bluetti.Core.Inverters;
 using Microsoft.UI.Dispatching;
 
 namespace PowerMonitor;
@@ -72,6 +74,17 @@ sealed class MonitorHost : IAsyncDisposable
             source = new ModbusTcpSource(_settings.WifiHost, _settings.WifiPort);
             SourceText = $"Wi-Fi, {_settings.WifiHost}";
         }
+        else if (_settings.Connection == Connection.Inverter)
+        {
+            if (_settings.Inverter is not { } inverter)
+            {
+                Problem = Loc.T("No inverter address or logger serial number set");
+                Post();
+                return;
+            }
+            source = new InverterSource(inverter, ConnectionLog.Write);
+            SourceText = $"{inverter.Kind.Brand().DisplayName()}, {inverter.Host}";
+        }
         else
         {
             // Each step of connecting goes to connection.log, for when it fails.
@@ -91,9 +104,12 @@ sealed class MonitorHost : IAsyncDisposable
 
         _monitor = new StationMonitor(source, new MonitorOptions
         {
-            Interval = _settings.Connection == Connection.Wifi
-                ? Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds)
-                : _settings.Interval,
+            Interval = _settings.Connection switch
+            {
+                Connection.Wifi => Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds),
+                Connection.Inverter => Math.Max(_settings.Interval, InverterSource.PollFloor.TotalSeconds),
+                _ => _settings.Interval,
+            },
             KeepConnected = _settings.KeepConnected,
             PacksFor = _settings.PacksFor,
             InverterEfficiency = _settings.InverterEfficiency / 100.0,
@@ -133,7 +149,7 @@ sealed class MonitorHost : IAsyncDisposable
         Post();
     }
 
-    /// <summary>Switches between Bluetooth and Wi-Fi, saves the choice and starts over.</summary>
+    /// <summary>Switches between Bluetooth, Wi-Fi and the inverter, saves the choice and starts over.</summary>
     public async Task UseAsync(Connection connection)
     {
         if (connection == _settings.Connection) return;
