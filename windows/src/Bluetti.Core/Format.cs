@@ -21,6 +21,12 @@ public static class Format
 
     public static string Voltage(double v) => v.ToString("0", C) + " " + Loc.T("V");
 
+    /// <summary>A battery pack's voltage, to a tenth: "53.2 V".</summary>
+    public static string PackVoltage(double v) => v.ToString("0.0", C) + " " + Loc.T("V");
+
+    /// <summary>"12.5 A".</summary>
+    public static string Current(double a) => a.ToString("0.0", C) + " " + Loc.T("A");
+
     /// <summary>"45 min", "3 h", "3 h 20 min".</summary>
     public static string Minutes(int minutes)
     {
