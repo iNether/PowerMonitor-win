@@ -11,7 +11,7 @@ using System.Text.Json.Serialization;
 namespace Bluetti.Core;
 
 /// <param name="T">Unix seconds.</param>
-public sealed record HistoryPoint(double T, double Input, double Output, double Soc);
+public readonly record struct HistoryPoint(double T, double Input, double Output, double Soc);
 
 public sealed class History
 {
