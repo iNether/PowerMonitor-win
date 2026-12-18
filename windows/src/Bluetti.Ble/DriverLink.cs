@@ -54,6 +54,8 @@ public sealed class DriverLink : IAsyncDisposable
 
     public static readonly TimeSpan SetupTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>The longest value one GATT write may carry.</summary>
+    const int MaxAttributeLength = 512;
 
     /// <summary>Connects, finds the driver's characteristics, subscribes and runs the handshake.</summary>
     public static async Task<DriverLink> OpenAsync(ulong address, DriverInfo info, IStationDriver driver, Action<string> log,
@@ -323,7 +325,12 @@ public sealed class DriverLink : IAsyncDisposable
         if (withResponse && !props.HasFlag(GattCharacteristicProperties.Write)) withResponse = false;
         if (!withResponse && !props.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)) withResponse = true;
         var option = withResponse ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse;
-        var limit = Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
+        // As on the Mac (CoreBluetooth's maximumWriteValueLength), a write with response goes
+        // out whole, up to the 512-byte attribute limit: Windows sends a long write when it
+        // does not fit one packet, so the station gets one value. Cutting it into separate
+        // writes would hand a DJI station its handshake in pieces on a small MTU. Only writes
+        // without response are cut to the packet size.
+        var limit = withResponse ? MaxAttributeLength : Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
         lock (_gate)
             _writes = _writes.ContinueWith(async _ =>
             {
