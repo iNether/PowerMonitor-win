@@ -85,6 +85,9 @@ public static class OutageCard
     /// <summary>A stretch's range: "03:30–05:00", with "24:00" at the end of the day.</summary>
     public static string StretchText(DayStretch s, DateTimeOffset day) => $"{Clock(s.Start, day)}–{Clock(s.End, day)}";
 
+    /// <summary>A stretch's start and end for the day list, which puts them on two lines: "05:30", "24:00".</summary>
+    public static (string Start, string End) StretchLines(DayStretch s, DateTimeOffset day) => (Clock(s.Start, day), Clock(s.End, day));
+
     /// <summary>A short length for the two-column list: "3h 30m", "1h", "30m".</summary>
     public static string Length(TimeSpan t)
     {

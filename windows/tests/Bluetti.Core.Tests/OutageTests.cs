@@ -433,6 +433,7 @@ public class OutageTests
         Assert.Equal("00:00–03:30", OutageCard.StretchText(list[0], day));
         Assert.Equal("03:30–05:00", OutageCard.StretchText(list[1], day));
         Assert.Equal("05:30–24:00", OutageCard.StretchText(list[3], day));
+        Assert.Equal(("05:30", "24:00"), OutageCard.StretchLines(list[3], day));
         Assert.Equal("3h 30m", OutageCard.Length(list[0].End - list[0].Start));
         Assert.Equal("30m", OutageCard.Length(list[2].End - list[2].Start));
         Assert.Equal("1h", OutageCard.Length(TimeSpan.FromHours(1)));

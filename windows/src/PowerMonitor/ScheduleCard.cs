@@ -572,7 +572,7 @@ sealed class ScheduleCard
 
     /// <summary>
     /// The whole day in two columns, read down the first, then the second: each stretch's
-    /// times and length, outages with a crossed-out bolt, possible outages with "!", in the
+    /// start and end on two lines and its length, outages with a crossed-out bolt, possible outages with "!", in the
     /// bar's colours. The stretch under way stands out; those past are faded.
     /// </summary>
     FrameworkElement DayList(IReadOnlyList<DayStretch> stretches, DateTimeOffset day, DateTimeOffset? now)
@@ -602,12 +602,16 @@ sealed class ScheduleCard
                 AutomationProperties.SetName(maybe, "Possible outage");
                 cell.Children.Add(maybe);
             }
-            var range = new TextBlock
-            {
-                Text = OutageCard.StretchText(x, day), Style = Style("BodyTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
-                Foreground = x.State switch { Slot.On => green, Slot.Maybe => orange, _ => off },
-                FontSize = 13,
-            };
+            // Always two lines, whatever the window's width: where the state starts, then where it ends.
+            var (from, to) = OutageCard.StretchLines(x, day);
+            var colour = x.State switch { Slot.On => green, Slot.Maybe => orange, _ => off };
+            var range = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            foreach (var t in new[] { from, to })
+                range.Children.Add(new TextBlock
+                {
+                    Text = t, Style = Style("BodyTextBlockStyle"), Foreground = colour, FontSize = 13,
+                    TextWrapping = TextWrapping.NoWrap, LineHeight = 17,
+                });
             Grid.SetColumn(range, 1);
             cell.Children.Add(range);
             var length = new TextBlock
@@ -618,7 +622,7 @@ sealed class ScheduleCard
             Grid.SetColumn(length, 2);
             cell.Children.Add(length);
             AutomationProperties.SetName(cell, (x.State switch { Slot.Off => "Outage", Slot.Maybe => "Possible outage", _ => "Power on" })
-                + $" {range.Text}, {length.Text}");
+                + $" {OutageCard.StretchText(x, day)}, {length.Text}");
             if (now is { } n)
             {
                 if (x.Start <= n && n < x.End) cell.Background = Brush("SubtleFillColorSecondaryBrush");
