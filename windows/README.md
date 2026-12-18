@@ -81,6 +81,43 @@ Jackery and FOSSiBOT through the makers' cloud services, DJI Power through DJI
 Home, ALLPOWERS through Tuya's cloud). Power Monitor reads them over Bluetooth
 only, so it keeps working without the internet and without an account.
 
+## Planned outages (this build)
+
+This is the outages build (`ukraine` branch, downloads ending in `-ua`). Like the
+Mac app's Ukrainian release, it adds the hourly outage schedules (ГПВ) of
+Ukraine's grid operators. In Settings, under Planned outages, turn on the
+schedule, pick the region and queue, or use **Find by address**. With
+**Keep my address to update the queue** on, the app checks the address's queue
+again every few hours (off by default; turning it off forgets the address). The
+app downloads today and tomorrow every 15 minutes from the same sources as the
+Mac app (YASNO, Poltavaoblenergo, Mykolaivoblenergo, and the OE_OUTAGE_DATA and
+outage-data-ua mirrors for the other regions), and nothing while outages are off.
+
+- **Window:** today's and tomorrow's schedule as a bar or a 24-hour ring, with a
+  list of the whole day underneath, and whether the battery lasts through the
+  current or next outage. Hover over today's schedule to see, as a blue band, how
+  long the battery would last if the grid went off now, from the last 5 seconds
+  of output. The schedule colours (power on, outage, possible outage) can be
+  changed in Settings.
+- **Countdown:** the time to the next outage, or to the planned end of the
+  current one, in the window, the tray tooltip and the taskbar text, with a bolt
+  icon before it (crossed out while counting to an outage). During an outage it
+  turns orange when the grid comes back before the end, and red once the end has
+  passed and the grid is still off, with no sign either way.
+- **Outage-only mode:** turn off **Power station** in Settings to use the app
+  without a station: the taskbar shows just the bolt and the countdown, and the
+  window just the schedule.
+
+The planned end is where the operator's table ends the outage; the half hour
+after it, while the grid is switched back, already counts as past it. Over
+Bluetooth the grid voltage says whether the grid is off. Over Wi-Fi the AC300 and
+AC500 don't send it, so no power coming in from the grid during the scheduled
+outage, and after it until power comes in again, counts as the grid being off.
+
+The code is in `Outages.cs`, `OutageSources.cs`, `OutageSchedule.cs` and
+`OutageText.cs` in `Bluetti.Core`, translated from `Outages.swift`,
+`OutageSources.swift` and `OutageSchedule.swift`.
+
 ## For developers
 
 Where it stands: milestones 1 to 7 of the port plan. The protocol core, history,
@@ -202,31 +239,6 @@ and leaves the old folder in place:
   the internet down too.
 
 Delete the folder to start over.
-
-## Planned outages (Ukrainian build)
-
-This branch, like upstream's `ukraine` branch, adds the hourly outage schedules
-(ГПВ) of Ukraine's grid operators. In Settings, under Planned outages, turn on
-the schedule and pick the region and queue; the operator's site, linked there,
-says which queue an address is in (looking it up by address in the app isn't
-ported yet). The app downloads today and tomorrow every 15 minutes from the same
-sources as the Mac app (YASNO, Poltavaoblenergo, Mykolaivoblenergo, and the
-OE_OUTAGE_DATA and outage-data-ua mirrors for the other regions).
-
-The window shows the queue's outages for today and tomorrow and whether the
-battery lasts through the current or next one. During an outage, the time to
-its planned end shows in the window, the tray tooltip and the taskbar text:
-orange when the grid comes back before the end, red once the end has passed
-and the grid is still off, with no sign either way. The planned end is where the operator's table ends the
-outage; the half hour after it, while the grid is switched back, already counts
-as past it. Over Bluetooth the grid voltage says whether the grid is off. Over
-Wi-Fi the AC300 and AC500 don't send it, so no power coming in from the grid
-during the scheduled outage, and after it until power comes in again, counts as
-the grid being off.
-
-The code is in `Outages.cs`, `OutageSources.cs`, `OutageSchedule.cs` and
-`OutageText.cs` in `Bluetti.Core`, translated from `Outages.swift`,
-`OutageSources.swift` and `OutageSchedule.swift`.
 
 ## Register maps
 
