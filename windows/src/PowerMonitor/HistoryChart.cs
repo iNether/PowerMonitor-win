@@ -72,9 +72,17 @@ sealed class HistoryChart
         Draw();
     }
 
-    /// <summary>The span buttons: 15 min, 1 h, 24 h, the chosen one filled; none longer than the history kept.</summary>
+    string _pickerShown = "";
+
+    /// <summary>
+    /// The span buttons: 15 min, 1 h, 24 h, the chosen one filled; none longer than the history kept.
+    /// Built again only when the choice or the spans on offer change, so they don't flicker with each reading.
+    /// </summary>
     void Picker()
     {
+        var shown = $"{_range()}|{_kept()}";
+        if (shown == _pickerShown && _picker.Children.Count > 0) return;
+        _pickerShown = shown;
         _picker.Children.Clear();
         foreach (var (seconds, label) in new[] { (900.0, "15 min"), (3600.0, "1 h"), (86400.0, "24 h") })
         {
@@ -85,7 +93,12 @@ sealed class HistoryChart
                 Content = label, IsChecked = on, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinWidth = 0, MinHeight = 0,
             };
             AutomationProperties.SetName(button, $"Last {label}");
-            button.Click += (_, _) => _setRange(seconds);
+            button.Click += (_, _) =>
+            {
+                // A ToggleButton unchecks itself when the chosen span is pressed again.
+                button.IsChecked = true;
+                _setRange(seconds);
+            };
             _picker.Children.Add(button);
         }
     }
