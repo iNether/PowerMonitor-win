@@ -27,6 +27,11 @@ Unzip it anywhere (Documents, for example) and run `PowerMonitor.exe` in the
 itself. Nothing is installed; delete the folder to remove the app. The app isn't
 signed yet, so SmartScreen asks once: **More info**, then **Run anyway**.
 
+The app needs the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+(x64 or Arm64, like the zip). If it isn't on the PC, Windows says so when the app
+starts and its **Yes** button opens the download page. The Windows App SDK comes
+with the app.
+
 Close the station's phone app first (or turn off Bluetooth on the phone): most
 stations accept one Bluetooth connection at a time. Don't pair the station in
 Windows Settings; the app needs no pairing.
@@ -58,7 +63,10 @@ Windows Settings; the app needs no pairing.
   language, or the one picked in Settings (the app restarts to switch).
 - Light and dark mode follow Windows.
 
-Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`.
+Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. For reporting a
+problem, turn on **Debug log** in Settings: it writes `connection.log` and
+`taskbar.log` there (serial numbers and Bluetooth addresses hidden). It's off by
+default.
 
 ## Stations
 

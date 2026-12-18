@@ -83,6 +83,23 @@ jobs:
             if (-not (Test-Path $pri)) { Write-Error "No PowerMonitor.pri in $($dir.Name)"; exit 1 }
             "$($dir.Name): PowerMonitor.pri $((Get-Item $pri).Length) bytes"
           }
+      - name: Start the tray app
+        shell: pwsh
+        run: |
+          # It must still be running 20 seconds later with no crash.log (no station here, so it
+          # keeps looking for one). Memory is printed for comparison between builds.
+          $log = Join-Path $env:LOCALAPPDATA 'PowerMonitor/crash.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process (Resolve-Path out/monitor-win-x64/Resource/PowerMonitor.exe) -PassThru
+          Start-Sleep -Seconds 20
+          $p.Refresh()
+          if (Test-Path $log) { Get-Content $log | Select-Object -First 40 }
+          if ($p.HasExited) { Write-Error "The app exited with $($p.ExitCode)"; exit 1 }
+          "Running after 20 s: working set $([math]::Round($p.WorkingSet64 / 1MB, 1)) MB, private $([math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
+          Stop-Process -Id $p.Id -Force
+          if (Test-Path $log) { Write-Error 'crash.log was written'; exit 1 }
+          $size = (Get-ChildItem out/monitor-win-x64 -Recurse -File | Measure-Object Length -Sum).Sum
+          "x64 download unzipped: $([math]::Round($size / 1MB, 1)) MB"
       - name: Zip the downloads
         id: zip
         shell: pwsh
