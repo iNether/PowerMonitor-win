@@ -237,7 +237,9 @@ sealed partial class App : Application, IXamlMetadataProvider
         _flyout?.Hide();
         var host = _host;
         var settings = host.Settings;
-        var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
+        var saved = AppSettings.Load();
+        var wifiHost = saved.WifiHost ?? settings.WifiHost;
+        var inverter = saved.Inverter ?? settings.Inverter;
         _menu ??= new MenuWindow();
         // Outage-only mode reads no station: nothing to refresh but the schedule, nothing to connect.
         if (settings.OutageOnly)
@@ -264,6 +266,12 @@ sealed partial class App : Application, IXamlMetadataProvider
             new(wifiHost is null ? Loc.T("Connect over Wi-Fi (no address saved yet)") : Loc.F("Connect over Wi-Fi ({0})", wifiHost),
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
+            // Only once one is set up in Settings: most people have none.
+            .. inverter is null ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.F("Read the inverter ({0})", inverter.Host), () => _ = host.UseAsync(Connection.Inverter),
+                    Checked: settings.Connection == Connection.Inverter, Group: "connection"),
+            ],
             MenuEntry.Separator,
             new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
         ]);
