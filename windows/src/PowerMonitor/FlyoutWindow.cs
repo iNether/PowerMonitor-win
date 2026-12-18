@@ -531,6 +531,14 @@ sealed class FlyoutWindow : Window
         var status = _host.Outages.Status;
         if (_host.Outages.Region.Attribution is { } credit) status += $"\n{credit.Text}";
         _outage.Countdown = OutageText.Countdown(input);
+        // When nothing counts down an outage the station is in: the schedule's timer, as on the taskbar.
+        var timer = _outage.Countdown is null ? Outages.Timer(input.Periods, input.Now) : null;
+        _outage.Timer = timer;
+        _outage.TimerLine = timer is null ? null : OutageText.ScheduleLine(input, timer);
+        var s = _host.Settings;
+        var crossed = OutageText.BoltCrossed(input) == true;
+        var tint = s.OutageColours ? (crossed ? s.OutageSoonColour : s.OutageBackColour) : null;
+        _outage.BoltLook = (s.OutageIcon, tint, s.OutageTimerColour || !s.OutageIcon ? tint : null);
         _outage.IfGridOffNow = _host.IfGridOffNow(input);
         _outage.Show(OutageText.Info(input), status);
     }

@@ -46,6 +46,20 @@ sealed class ScheduleCard
     public OutageCountdown? Countdown { get; set; }
 
     /// <summary>
+    /// The schedule's own timer, shown in the same place when <see cref="Countdown"/> has nothing:
+    /// to the planned end of the outage on the schedule, or to the start of the next one, as on
+    /// the taskbar. <see cref="TimerLine"/> is its tooltip ("Next outage 16:30–20:00 (3:20)").
+    /// </summary>
+    public OutageTimer? Timer { get; set; }
+    public string? TimerLine { get; set; }
+
+    /// <summary>
+    /// The timer's look, from the taskbar settings: the bolt before it (null: no bolt), the
+    /// bolt's colour and the timer's own (hex, null for the text colour).
+    /// </summary>
+    public (bool Show, string? BoltColour, string? TimerColour) BoltLook { get; set; }
+
+    /// <summary>
     /// The battery time if the grid went off now; null for none. Hovering today's bar shows it as
     /// a blue band from now that fades out where the battery would run out, and a line under the times.
     /// </summary>
@@ -139,7 +153,7 @@ sealed class ScheduleCard
         if (_info is not { } i) return "";
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
-            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, IfGridOffNow is null, Day(i.Today), Day(i.Tomorrow), i.DayStart,
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, Day(i.Today), Day(i.Tomorrow), i.DayStart,
             Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
@@ -168,19 +182,40 @@ sealed class ScheduleCard
             Text = info.Title, Style = Style("BodyStrongTextBlockStyle"),
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         });
-        if (Countdown is { } c)
+        // The outage timer, as on the taskbar: the station's countdown during an outage, or else
+        // the schedule's timer, with the bolt before it (crossed out while counting to an outage).
+        if (Countdown is not null || Timer is not null)
         {
+            var timerBrush = BoltLook.TimerColour is { } tc && Custom(tc) is { } tcol ? new SolidColorBrush(tcol) : Brush("TextFillColorPrimaryBrush");
             var countdown = new TextBlock
             {
-                Text = c.Text, Style = Style("SubtitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
-                Foreground = c.Early ? new SolidColorBrush(MaybeColour())
-                    : Brush(c.Overdue ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"),
+                Text = Countdown?.Text ?? Timer!.Text, Style = Style("SubtitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Countdown is { Early: true } ? new SolidColorBrush(MaybeColour())
+                    : Countdown is { Overdue: true } ? Brush("SystemFillColorCriticalBrush")
+                    : timerBrush,
             };
-            ToolTipService.SetToolTip(countdown, "Time to the planned end of the outage. Orange: the grid is back before it. "
-                + "Red: the planned end has passed and the grid is still off.");
-            AutomationProperties.SetName(countdown, OutageWords(c));
-            Grid.SetColumn(countdown, 1);
-            head.Children.Add(countdown);
+            var timer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+            if (BoltLook.Show)
+            {
+                var boltBrush = BoltLook.BoltColour is { } bc && Custom(bc) is { } bcol ? new SolidColorBrush(bcol) : Brush("TextFillColorPrimaryBrush");
+                var crossed = Countdown is null && Timer is { GridOff: false };
+                timer.Children.Add(crossed ? PowerOffIcon(16, boltBrush)
+                    : new FontIcon { Glyph = "\uE945", FontSize = 16, Foreground = boltBrush, VerticalAlignment = VerticalAlignment.Center });
+            }
+            timer.Children.Add(countdown);
+            if (Countdown is { } c)
+            {
+                ToolTipService.SetToolTip(timer, "Time to the planned end of the outage. Orange: the grid is back before it. "
+                    + "Red: the planned end has passed and the grid is still off.");
+                AutomationProperties.SetName(timer, OutageWords(c));
+            }
+            else
+            {
+                ToolTipService.SetToolTip(timer, TimerLine);
+                AutomationProperties.SetName(timer, TimerLine ?? countdown.Text);
+            }
+            Grid.SetColumn(timer, 1);
+            head.Children.Add(timer);
         }
         if (!collapsed)
         {
