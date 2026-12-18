@@ -323,7 +323,11 @@ public sealed class DriverLink : IAsyncDisposable
         if (withResponse && !props.HasFlag(GattCharacteristicProperties.Write)) withResponse = false;
         if (!withResponse && !props.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)) withResponse = true;
         var option = withResponse ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse;
-        var limit = Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
+        // As CoreBluetooth's maximumWriteValueLength on the Mac: a write with response goes
+        // whole (Windows uses a long write past the MTU), up to the 512-byte attribute limit,
+        // so a frame such as EcoFlow's 50-byte key exchange is not cut into separate writes
+        // the station may not join. Without response, a write has to fit one packet.
+        var limit = withResponse ? 512 : Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
         lock (_gate)
             _writes = _writes.ContinueWith(async _ =>
             {
