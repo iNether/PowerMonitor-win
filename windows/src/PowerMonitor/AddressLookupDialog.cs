@@ -17,7 +17,8 @@ sealed class AddressLookupDialog
     readonly ContentDialog _dialog;
     readonly List<LookupItem> _chosen = [];
     readonly StackPanel _chosenRows = new() { Spacing = 4 };
-    readonly TextBox _query = new();
+    // Ukrainian, so spelling and text prediction follow the operators' names.
+    readonly TextBox _query = new() { Language = AddressLookup.AddressLanguage };
     readonly ListView _options = new() { Height = 220, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
     readonly TextBlock _message = new()
     {
@@ -31,6 +32,7 @@ sealed class AddressLookupDialog
     readonly StackPanel _resultPanel = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     readonly TextBlock _resultLoading = new() { Text = "Looking up the queue…", VerticalAlignment = VerticalAlignment.Center };
     CancellationTokenSource? _cts;
+    nint? _keyboard;
     string? _queue;
 
     public AddressLookupDialog(XamlRoot root, OutageRegion region)
@@ -38,6 +40,10 @@ sealed class AddressLookupDialog
         _region = region;
         _lookup = AddressLookup.For(region.Address!);
         _query.TextChanged += (_, _) => Refresh();
+        // Typing starts in Ukrainian: while the box has the focus, the keyboard switches to a
+        // Ukrainian layout if Windows has one, and back to the one before when it loses it.
+        _query.GotFocus += (_, _) => _keyboard ??= Native.UseUkrainianKeyboard();
+        _query.LostFocus += (_, _) => { if (_keyboard is { } k) Native.RestoreKeyboard(k); _keyboard = null; };
         _options.ItemClick += (_, e) =>
         {
             // For a ListViewItem added as is, WinUI reports its Content as the clicked
@@ -72,6 +78,7 @@ sealed class AddressLookupDialog
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
         };
+        _dialog.Closed += (_, _) => { if (_keyboard is { } k) Native.RestoreKeyboard(k); _keyboard = null; };
         Show();
     }
 

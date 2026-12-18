@@ -167,4 +167,37 @@ static partial class Native
 
     public static short LowWord(IntPtr v) => unchecked((short)(long)v);
     public static short HighWord(IntPtr v) => unchecked((short)((long)v >> 16));
+
+    // The keyboard layout for the address search (Ukrainian).
+    const ushort LangUkrainian = 0x0422;
+
+    [DllImport("user32.dll")]
+    static extern int GetKeyboardLayoutList(int count, [Out] nint[]? list);
+
+    [DllImport("user32.dll")]
+    static extern nint GetKeyboardLayout(uint thread);
+
+    [DllImport("user32.dll")]
+    static extern nint ActivateKeyboardLayout(nint hkl, uint flags);
+
+    /// <summary>
+    /// Switches this thread's keyboard to the first Ukrainian layout in the user's own list
+    /// and returns the layout it replaced; null when Windows has no Ukrainian layout (none is
+    /// added) or it is already on.
+    /// </summary>
+    public static nint? UseUkrainianKeyboard()
+    {
+        var current = GetKeyboardLayout(0);
+        if (((ulong)current & 0xFFFF) == LangUkrainian) return null;
+        var n = GetKeyboardLayoutList(0, null);
+        if (n <= 0) return null;
+        var list = new nint[n];
+        n = GetKeyboardLayoutList(n, list);
+        foreach (var hkl in list.Take(n))
+            if (((ulong)hkl & 0xFFFF) == LangUkrainian)
+                return ActivateKeyboardLayout(hkl, 0) == 0 ? null : current;
+        return null;
+    }
+
+    public static void RestoreKeyboard(nint previous) => ActivateKeyboardLayout(previous, 0);
 }

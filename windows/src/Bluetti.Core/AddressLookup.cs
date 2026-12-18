@@ -46,8 +46,14 @@ public abstract class AddressLookup
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("PowerMonitor");
+        // The search is in Ukrainian whatever the Windows language: the operators' place and
+        // street names come back in Ukrainian where a service would otherwise localise them.
+        http.DefaultRequestHeaders.AcceptLanguage.ParseAdd(AddressLanguage);
         return http;
     });
+
+    /// <summary>The address search's language: Ukrainian.</summary>
+    public const string AddressLanguage = "uk-UA";
 
     public static AddressLookup For(AddressSource source, HttpClient? http = null)
     {
