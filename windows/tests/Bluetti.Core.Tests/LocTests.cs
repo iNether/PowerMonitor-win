@@ -133,6 +133,14 @@ public sealed partial class LocTests
         finally { Loc.Use("en"); }
     }
 
+    /// <summary>
+    /// With invariant globalization the app couldn't read Windows' display language, and
+    /// making any culture would throw at startup.
+    /// </summary>
+    [Fact]
+    public void TheAppHasCultures() =>
+        Assert.Contains("<InvariantGlobalization>false</InvariantGlobalization>", File.ReadAllText(RepoFile("src/PowerMonitor/PowerMonitor.csproj")));
+
     [Fact]
     public void OutagesInUkrainian()
     {

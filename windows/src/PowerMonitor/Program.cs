@@ -3,6 +3,7 @@
 // restart after a language change, which waits for the old copy to go.
 // Errors at startup go to crash.log (see CrashLog.cs).
 
+using System.Globalization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -17,6 +18,9 @@ static class Program
     static int Main(string[] args)
     {
         CrashLog.Install();
+        // Numbers and dates are formatted the same everywhere (the texts choose their own
+        // culture); the UI culture stays Windows' display language, which picks the language.
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         using var single = new Mutex(true, @"Local\PowerMonitor", out var first);
         if (!first && !(args.Contains(RestartArgument) && WaitFor(single))) return 0;
 
