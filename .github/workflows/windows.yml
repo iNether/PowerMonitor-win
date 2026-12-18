@@ -1,4 +1,4 @@
-# Windows app (windows/ folder). bluetti-win is Windows-only; the upstream Swift code isn't built here.
+# Windows app (windows/ folder). PowerMonitor-win is Windows-only; the upstream Swift code isn't built here.
 name: Windows
 
 on:
