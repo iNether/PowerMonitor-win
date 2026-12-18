@@ -142,9 +142,9 @@ account.
 ## Inverters
 
 **Home inverters, experimental and read only.** Power Monitor can read some home
-inverters and battery systems on your own network, without their cloud. In
-Settings choose **Connect over: Inverter on the network**, pick the inverter and
-enter its IP address. The app shows the battery level, solar, grid (buying or
+inverters and battery systems on your own network or on a cable, without their
+cloud. In Settings choose **Connect over: Inverter on the network or a cable**,
+pick the inverter and enter its IP address, or for one on a cable its COM port. The app shows the battery level, solar, grid (buying or
 selling) and home power, the battery's charge or discharge power and, where the
 inverter sends it, the grid voltage. Readings come every 10 seconds at the
 fastest. The app never changes the inverter's settings and has no switches for it.
@@ -159,11 +159,14 @@ welcome.
 | Victron GX devices (Cerbo GX, Venus GX, Ekrano) | Modbus TCP, port 502 | Turn on Modbus TCP on the GX: Settings, Services, Modbus TCP. |
 | Huawei SUN2000 with a LUNA2000 battery | Modbus TCP through the SDongle, port 502 or 6607 | Turn on the SDongle's Modbus TCP access in the FusionSolar app. Both ports are tried. |
 | Zendure SolarFlow 800, 1600 AC+, 2400 AC | Zendure's local HTTP API, port 80 | Turn on the local API by adding HEMS in the Zendure app. |
+| Voltronic-made off-grid inverters (Axpert, MUST, EASun, MPP Solar) with the PI30 protocol | The RS232 cable or a USB-to-serial adapter (a COM port, 2400 baud), or the inverter's own USB port | For a COM port, enter it (Settings lists the ports Windows sees). On USB nothing is entered: the app finds the inverter by itself, with no driver. Models with the PI16, PI17 or PI18 protocol aren't read yet. |
+| Growatt SPF off-grid inverters | A USB cable or an RS485 adapter on the inverter's port (a COM port, 9600 baud, Modbus RTU) | Enter the COM port. Growatt's ShineWiFi stick talks only to Growatt's cloud, so a cable is the only local way. |
 
 The time to full or empty comes from the battery's own power and size where the
 inverter sends its size (Deye, Huawei), and from the device's own estimate where
-it has one (Victron and Zendure, while discharging). Sofar and Solis don't send the
-battery's size, so they show no time estimate. String inverters and
+it has one (Victron and Zendure, while discharging). Sofar, Solis, Voltronic and
+Growatt don't send the battery's size, so they show no time estimate. Voltronic
+inverters send the grid's voltage but not its power. String inverters and
 microinverters, which have no battery, are not supported.
 
 ## Other versions
@@ -200,7 +203,9 @@ The JBD, Daly and JK protocols follow syssi's
 [esphome-jbd-bms](https://github.com/syssi/esphome-jbd-bms),
 [esphome-daly-bms](https://github.com/syssi/esphome-daly-bms) and
 [esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0; only the
-protocol, no code).
+protocol, no code). The Voltronic PI30 commands follow
+[mpp-solar](https://github.com/jblance/mpp-solar) (MIT; only the protocol, no
+code), and the Growatt SPF registers Growatt's own SPF5000 Modbus RTU document.
 
 Other brands' protocols are ported from the Mac app, which builds on
 reverse-engineering work by others (notices in each file):
