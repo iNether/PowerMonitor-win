@@ -143,7 +143,7 @@ public sealed record AppSettings
     public bool OutageOnly => OutagesOn && !StationOn;
 
     /// <summary>How the window draws the outage schedule: a 24-hour ring or strips for today and tomorrow.</summary>
-    public ScheduleStyle ScheduleStyle { get; set; } = ScheduleStyle.Ring;
+    public ScheduleStyle ScheduleStyle { get; set; } = ScheduleStyle.Strips;
     /// <summary>The outage card shows only today's bar, so the window stays small.</summary>
     public bool ScheduleCollapsed { get; set; }
 
