@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Keeps the embedded bluetti-registers maps in step with the Mac app's
-// Sources/BluettiCore/Devices.swift (generated from bluetti-bt-lib) for every
+// Devices.swift (generated from bluetti-bt-lib, kept in Spec/) for every
 // field the app shows. A difference fails here unless it is listed below.
 
 using System.Text.RegularExpressions;
@@ -52,7 +52,7 @@ public class RegisterMapTests
 
     static Dictionary<string, (int Version, List<SwiftField> Fields)> SwiftDevices()
     {
-        var src = File.ReadAllText(RepoFile("Sources/BluettiCore/Devices.swift"));
+        var src = File.ReadAllText(RepoFile("tests/Bluetti.Core.Tests/Spec/Devices.swift"));
         var result = new Dictionary<string, (int, List<SwiftField>)>();
         foreach (Match m in Regex.Matches(src, @"""([^""]+)"": DeviceSpec\(protocolVersion: (\d), fields: \[(.*?)\]\)", RegexOptions.Singleline))
         {
