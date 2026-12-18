@@ -55,10 +55,10 @@ sealed class VoltageLimitsSlider : Grid
 
         _handles =
         [
-            new LimitHandle(this, 0, "Yellow below", above: true, _yellow),
-            new LimitHandle(this, 1, "Yellow above", above: true, _yellow),
-            new LimitHandle(this, 2, "Red below", above: false, _red),
-            new LimitHandle(this, 3, "Red above", above: false, _red),
+            new LimitHandle(this, 0, Loc.T("Yellow below"), above: true, _yellow),
+            new LimitHandle(this, 1, Loc.T("Yellow above"), above: true, _yellow),
+            new LimitHandle(this, 2, Loc.T("Red below"), above: false, _red),
+            new LimitHandle(this, 3, Loc.T("Red above"), above: false, _red),
         ];
         _labels = new TextBlock[_handles.Length];
         for (var i = 0; i < _handles.Length; i++)
@@ -161,7 +161,7 @@ sealed class VoltageLimitsSlider : Grid
             var above = _handles[i].Above;
             Canvas.SetLeft(_handles[i], x - HandleWidth / 2);
             Canvas.SetTop(_handles[i], above ? TrackY - HandleHeight : TrackY + TrackHeight);
-            _labels[i].Text = $"{Get(i):0} V";
+            _labels[i].Text = $"{Get(i):0} {Loc.T("V")}";
             Canvas.SetLeft(_labels[i], x - Pad);
             Canvas.SetTop(_labels[i], above ? 0 : TrackY + TrackHeight + HandleHeight + 2);
         }
@@ -191,7 +191,7 @@ sealed class VoltageLimitsSlider : Grid
         var (low, high) = Bounds(i);
         var box = new NumberBox
         {
-            Header = $"{_handles[i].Label} (V)",
+            Header = $"{_handles[i].Label} ({Loc.T("V")})",
             Value = Get(i),
             Minimum = low,
             Maximum = high,
@@ -256,7 +256,7 @@ sealed class VoltageLimitsSlider : Grid
                 triangle.Points.Add(new Point(p.Item1, p.Item2));
             Content = triangle;
             AutomationProperties.SetName(this, name);
-            ToolTipService.SetToolTip(this, $"{name}. Double-click to type a value.");
+            ToolTipService.SetToolTip(this, Loc.F("{0}. Double-click to type a value.", name));
             ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
 
             PointerPressed += (_, e) =>

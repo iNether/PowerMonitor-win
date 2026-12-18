@@ -206,8 +206,8 @@ public sealed class AnkerDriver : IStationDriver
     public IReadOnlyList<DriverEvent> SetOutput(Output output, bool on, DateTimeOffset now)
     {
         if (!Model.OutputTypes().TryGetValue(output, out var type))
-            throw new DriverException($"The {Model.Name()} cannot switch its {(output == Output.Ac ? "AC" : "DC")} output");
-        if (!Authorized) throw new DriverException("Not connected to the station yet");
+            throw new DriverException(Loc.F("The {0} cannot switch its {1} output", Model.Name(), output == Output.Ac ? "AC" : "DC"));
+        if (!Authorized) throw new DriverException(Loc.T("Not connected to the station yet"));
         if (Model.UsesPlainProtocol())
             return [new DriverEvent.Send(AnkerPowerHouse.ControlQuery, false),
                 new DriverEvent.Send(AnkerPowerHouse.Toggle((byte)type, on), false)];

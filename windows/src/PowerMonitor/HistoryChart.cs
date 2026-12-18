@@ -47,9 +47,9 @@ sealed class HistoryChart
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        legend.Children.Add(Key("In", null));
-        legend.Children.Add(Key("Out", Orange));
-        legend.Children.Add(Key("Battery", Blue));
+        legend.Children.Add(Key(Loc.T("In"), null));
+        legend.Children.Add(Key(Loc.T("Out"), Orange));
+        legend.Children.Add(Key(Loc.T("Battery"), Blue));
         head.Children.Add(legend);
         Grid.SetColumn(_picker, 1);
         head.Children.Add(_picker);
@@ -59,7 +59,7 @@ sealed class HistoryChart
         _canvas.SizeChanged += (_, _) => Draw();
         _canvas.PointerMoved += (_, e) => Hover(e.GetCurrentPoint(_canvas).Position.X);
         _canvas.PointerExited += (_, _) => { _hoverLine.Visibility = Visibility.Collapsed; _tip.Visibility = Visibility.Collapsed; };
-        AutomationProperties.SetName(_canvas, "History chart");
+        AutomationProperties.SetName(_canvas, Loc.T("History chart"));
         Picker();
     }
 
@@ -89,7 +89,7 @@ sealed class HistoryChart
         if (shown == _pickerShown && _picker.Children.Count > 0) return;
         _pickerShown = shown;
         _picker.Children.Clear();
-        foreach (var (seconds, label) in new[] { (900.0, "15 min"), (3600.0, "1 h"), (86400.0, "24 h") })
+        foreach (var (seconds, label) in new[] { (900.0, Loc.F("{0} min", 15)), (3600.0, Loc.F("{0} h", 1)), (86400.0, Loc.F("{0} h", 24)) })
         {
             if (seconds > _kept()) continue;
             var on = _range() == seconds;
@@ -97,7 +97,7 @@ sealed class HistoryChart
             {
                 Content = label, IsChecked = on, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinWidth = 0, MinHeight = 0,
             };
-            AutomationProperties.SetName(button, $"Last {label}");
+            AutomationProperties.SetName(button, Loc.F("Last {0}", label));
             button.Click += (_, _) =>
             {
                 // A ToggleButton unchecks itself when the chosen span is pressed again.
@@ -218,9 +218,9 @@ sealed class HistoryChart
         _tipLines.Children.Clear();
         var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(p.T * 1000)).ToLocalTime().ToString("HH:mm");
         _tipLines.Children.Add(Tip(time, Brush("TextFillColorPrimaryBrush")));
-        _tipLines.Children.Add(Tip($"In {Format.Power(p.Input)}", Brush("SystemFillColorSuccessBrush")));
-        _tipLines.Children.Add(Tip($"Out {Format.Power(p.Output)}", new SolidColorBrush(Orange)));
-        _tipLines.Children.Add(Tip($"Battery {p.Soc:0}%", new SolidColorBrush(Blue)));
+        _tipLines.Children.Add(Tip(Loc.F("In {0}", Format.Power(p.Input)), Brush("SystemFillColorSuccessBrush")));
+        _tipLines.Children.Add(Tip(Loc.F("Out {0}", Format.Power(p.Output)), new SolidColorBrush(Orange)));
+        _tipLines.Children.Add(Tip(Loc.F("Battery {0}%", p.Soc.ToString("0")), new SolidColorBrush(Blue)));
         _tip.Visibility = Visibility.Visible;
         // In the corner away from the mouse, so it never covers the line being read.
         _tip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
