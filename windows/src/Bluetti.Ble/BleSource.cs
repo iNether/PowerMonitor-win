@@ -34,6 +34,9 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
 
     public string Description => "Bluetooth";
     public TimeSpan MinInterval => TimeSpan.FromSeconds(2);
+
+    /// <summary>Seconds between reads, so another brand's quiet station isn't called silent too soon.</summary>
+    public double PollSeconds { get; init; } = 3;
     public bool IsConnected => _station is null
         ? _link is { IsLost: false } && _reader is { NeedsReopen: false }
         : _driver is { IsConnected: true };
@@ -151,7 +154,9 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
         var link = _driver ?? throw new InvalidOperationException("Not connected");
         link.Poll();
         await link.WaitForReadingAsync(TimeSpan.FromSeconds(10), ct);
-        if (link.Latest is not { } reading || link.LastHeard is not { } heard || DateTimeOffset.Now - heard > TimeSpan.FromSeconds(60))
+        // As on the Mac: quiet for longer than a minute, or five reads at a long interval.
+        var quiet = TimeSpan.FromSeconds(Math.Max(60, 5 * PollSeconds));
+        if (link.Latest is not { } reading || link.LastHeard is not { } heard || DateTimeOffset.Now - heard > quiet)
             throw new InvalidOperationException(link.Failure ?? "No data from the power station");
         return reading with { Updated = DateTimeOffset.Now };
     }

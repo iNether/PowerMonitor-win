@@ -296,6 +296,23 @@ public class AnkerTests
         Assert.Equal(Brand.Anker, AnkerDriver.Info.Brand);
     }
 
+    [Fact]
+    public void ScanResponseKeepsTheRecordsFacts()
+    {
+        // The record comes in the advertisement, the name in the scan response. Merged,
+        // the name-only packet no longer drops the outer and MAC the record gave.
+        var advert = new Advertisement(null, [0xFF, 0xFF, .. B("02007f1d23a37000b118444b393604")], ["FF09"]);
+        var response = new Advertisement("SOLIX C1000X Gen 2");
+        Assert.Null(AnkerDriver.Detect(response with { ServiceUuids = [] })?.Facts.GetValueOrDefault("outer"));
+        var merged = response.Over(advert);
+        Assert.Equal("SOLIX C1000X Gen 2", merged.Name);
+        Assert.Equal(["FF09"], merged.Services);
+        var s = AnkerDriver.Detect(merged);
+        Assert.Equal("C1000 Gen 2", s?.Model);
+        Assert.Equal("encrypted", s?.Facts.GetValueOrDefault("outer"));
+        Assert.Equal("00:7F:1D:23:A3:70", s?.Facts.GetValueOrDefault("mac"));
+    }
+
     // Plain-outer negotiation (recorded C1000X)
 
     [Fact]
@@ -575,6 +592,33 @@ public class AnkerTests
         if (File.Exists("/usr/share/zoneinfo/America/New_York"))
             Assert.Equal("EST5EDT,M3.2.0,M11.1.0",
                 AnkerClock.PosixString(TimeZoneInfo.FindSystemTimeZoneById("America/New_York"), SolixNow));
+    }
+
+    [Fact]
+    public void PosixStringFromZoneRulesWithoutTzdata()
+    {
+        // Windows has no tzdata files, so the string comes from the zone's own rules
+        // (the Mac reads EET-2EEST,M3.5.0/3,M10.5.0/4 and EST5EDT,M3.2.0,M11.1.0 from tzdata).
+        static TimeZoneInfo Zone(string id, double hours, TimeZoneInfo.TransitionTime start, TimeZoneInfo.TransitionTime end,
+            double delta = 1) =>
+            TimeZoneInfo.CreateCustomTimeZone(id, TimeSpan.FromHours(hours), id, id, id + " DST",
+            [
+                TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date,
+                    TimeSpan.FromHours(delta), start, end),
+            ]);
+        static TimeZoneInfo.TransitionTime Floating(int month, int week, int hour, int minute = 0, int second = 0, int ms = 0) =>
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, hour, minute, second, ms), month, week, DayOfWeek.Sunday);
+        var kyiv = Zone("Test Kyiv", 2, Floating(3, 5, 3), Floating(10, 5, 4));
+        Assert.Equal("<+02>-2<+03>,M3.5.0/3,M10.5.0/4", AnkerClock.PosixString(kyiv, SolixNow));
+        var newYork = Zone("Test New York", -5, Floating(3, 2, 2), Floating(11, 1, 2));
+        Assert.Equal("<-05>5<-04>,M3.2.0,M11.1.0", AnkerClock.PosixString(newYork, SolixNow));
+        // Half-hour offsets, Windows' 23:59:59.999 for midnight, and fixed dates.
+        var odd = Zone("Test Odd", 9.5, Floating(10, 1, 23, 59, 59, 999),
+            TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 3, 30, 0), 4, 5));
+        Assert.Equal("<+0930>-9:30<+1030>,M10.1.0/24,J95/3:30", AnkerClock.PosixString(odd, SolixNow));
+        // A daylight shift other than one hour is written out (Lord Howe Island).
+        var lordHowe = Zone("Test Lord Howe", 10.5, Floating(10, 1, 2), Floating(4, 1, 2), delta: 0.5);
+        Assert.Equal("<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", AnkerClock.PosixString(lordHowe, SolixNow));
     }
 
     // Outer hints (the Mac app's deinit, recorded at start here)

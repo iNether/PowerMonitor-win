@@ -54,6 +54,8 @@ public sealed class DriverLink : IAsyncDisposable
 
     public static readonly TimeSpan SetupTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>The longest value one GATT write may carry.</summary>
+    const int MaxAttributeLength = 512;
 
     /// <summary>Connects, finds the driver's characteristics, subscribes and runs the handshake.</summary>
     public static async Task<DriverLink> OpenAsync(ulong address, DriverInfo info, IStationDriver driver, Action<string> log,
@@ -323,7 +325,11 @@ public sealed class DriverLink : IAsyncDisposable
         if (withResponse && !props.HasFlag(GattCharacteristicProperties.Write)) withResponse = false;
         if (!withResponse && !props.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)) withResponse = true;
         var option = withResponse ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse;
-        var limit = Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
+        // As CoreBluetooth on the Mac: a write with response goes out whole (Windows uses a
+        // long write past the MTU, up to the 512-byte attribute limit), so a frame such as an
+        // Anker negotiation request reaches the station in one piece; writes without
+        // response are cut to the MTU.
+        var limit = withResponse ? MaxAttributeLength : Math.Max(20, (_session?.MaxPduSize ?? 23) - 3);
         lock (_gate)
             _writes = _writes.ContinueWith(async _ =>
             {

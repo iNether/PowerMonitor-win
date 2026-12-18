@@ -34,6 +34,7 @@ sealed class HistoryChart
     readonly StackPanel _tipLines = new() { Spacing = 1 };
     List<HistoryPoint> _points = [], _drawn = [];
     double _from, _to, _top;
+    double? _custom, _capacity;
 
     public StackPanel View { get; } = new() { Spacing = 6 };
 
@@ -63,9 +64,13 @@ sealed class HistoryChart
     }
 
     /// <summary>Redraws with the history's points for the chosen span, ending now.</summary>
-    public void Show(List<HistoryPoint> points)
+    /// <param name="custom">The top fixed in Settings, in watts; null for Automatic.</param>
+    /// <param name="capacityWh">The station's capacity with the packs it has; null if unknown.</param>
+    public void Show(List<HistoryPoint> points, double? custom, double? capacityWh)
     {
         _points = points;
+        _custom = custom;
+        _capacity = capacityWh;
         _to = DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
         _from = _to - _range();
         Picker();
@@ -128,14 +133,16 @@ sealed class HistoryChart
         if (_canvas.ActualWidth <= 0) return;
         var grid = Brush("DividerStrokeColorDefaultBrush");
         var labels = Brush("TextFillColorSecondaryBrush");
-        _top = ChartScale.WattTop(_points.Count == 0 ? 0 : _points.Max(p => Math.Max(p.Input, p.Output)));
+        _top = ChartScale.Top(_custom, _capacity, _points.Count == 0 ? 0 : _points.Max(p => Math.Max(p.Input, p.Output)));
 
-        // One set of faint lines, labelled in watts on the left.
+        // One set of faint lines, labelled in watts on the left; the top is the station's capacity
+        // (or the value from Settings), so readings keep the same height from one update to the next.
         Rule(0, grid, solid: true);
-        foreach (var h in ChartScale.Lines)
+        foreach (var w in ChartScale.GridWatts(_top))
         {
+            var h = ChartScale.WattHeight(w, _top);
             Rule(h, grid, solid: false);
-            Label(ChartScale.Label(ChartScale.WattsAt(h, _top)), 0, Y(h), LeftAxis - 6, TextAlignment.Right, labels);
+            Label(ChartScale.Label(w), 0, Y(h), LeftAxis - 6, TextAlignment.Right, labels);
         }
         var offset = TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.FromUnixTimeSeconds((long)_to)).TotalSeconds;
         foreach (var t in ChartScale.TimeTicks(_from, _to, offset))

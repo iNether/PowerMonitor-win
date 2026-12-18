@@ -56,6 +56,8 @@ public static class Ble
     {
         using var early = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var seen = new Dictionary<ulong, Found>();
+        // Each device's packets so far, merged as CoreBluetooth merges them on the Mac.
+        var heard = new Dictionary<ulong, Advertisement>();
         var reported = new HashSet<ulong>();
         var gate = new object();
         BluetoothLEAdvertisementWatcherStoppedEventArgs? stopped = null;
@@ -82,10 +84,10 @@ public static class Ble
                 var old = seen.GetValueOrDefault(a.BluetoothAddress);
                 name ??= old?.Name;
                 var model = Names.ModelFromName(name);
+                var ad = new Advertisement(name, manufacturer, services, serviceData).Over(heard.GetValueOrDefault(a.BluetoothAddress));
+                heard[a.BluetoothAddress] = ad;
                 // Another brand: only when the name is not a Bluetti one, as on the Mac.
-                var other = model is null
-                    ? Drivers.Detect(new Advertisement(name, manufacturer, services, serviceData)) ?? old?.Other
-                    : null;
+                var other = model is null ? Drivers.Detect(ad) ?? old?.Other : null;
                 var found = new Found(a.BluetoothAddress, name, a.RawSignalStrengthInDBm, model,
                     other is null ? encrypted ?? old?.Encrypted : null, other is null && (hasService || old?.HasService == true), other);
                 seen[a.BluetoothAddress] = found;

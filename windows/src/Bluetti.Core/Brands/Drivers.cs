@@ -41,6 +41,22 @@ public sealed record Advertisement(string? Name = null, byte[]? ManufacturerData
 {
     public IReadOnlyList<string> Services => ServiceUuids ?? [];
     public IReadOnlyDictionary<string, byte[]> Data => ServiceData ?? new Dictionary<string, byte[]>();
+
+    /// <summary>
+    /// This packet on top of what the same device sent before. CoreBluetooth gives the Mac
+    /// app the advertisement and its scan response as one; Windows reports each packet
+    /// alone, so a scan response with only the name would hide the manufacturer record and
+    /// service data the drivers detect by (Anker's outer and MAC, Jackery's serial and key).
+    /// What this packet carries wins; services and service data add up.
+    /// </summary>
+    public Advertisement Over(Advertisement? earlier)
+    {
+        if (earlier is null) return this;
+        var data = new Dictionary<string, byte[]>(earlier.Data);
+        foreach (var (uuid, bytes) in Data) data[uuid] = bytes;
+        return new Advertisement(Name ?? earlier.Name, ManufacturerData ?? earlier.ManufacturerData,
+            Services.Concat(earlier.Services).Distinct().ToList(), data);
+    }
 }
 
 /// <summary>A secret some brands need for every connection, entered once in Settings.</summary>

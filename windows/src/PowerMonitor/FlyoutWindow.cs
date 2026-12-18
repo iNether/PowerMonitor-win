@@ -43,6 +43,7 @@ sealed class FlyoutWindow : Window
     // The ring and the times beside it; hidden in outage-only mode with the rows.
     readonly Grid _battery = new() { ColumnSpacing = 16 };
     readonly HistoryChart _chart;
+    double? _capacity;
     readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
     readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
     // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
@@ -511,8 +512,12 @@ sealed class FlyoutWindow : Window
             SwitchRow("DC output", null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
         }
 
-        // The station's history; outage-only mode reads no station, so it has none.
-        if (!_host.Settings.OutageOnly && _host.Settings.GatherData) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept));
+        // The station's history; outage-only mode reads no station, so it has none. The chart's
+        // top follows the station's capacity with the packs it has; the last one known stays
+        // while the station is away, so the chart doesn't jump.
+        if (_host.Latest?.CapacityWhNow is { } capacity) _capacity = capacity;
+        if (!_host.Settings.OutageOnly && _host.Settings.GatherData)
+            _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept), _host.Settings.ChartTopWatts, _capacity);
         UpdateOutage();
         UpdateStatus();
         FitLater();
