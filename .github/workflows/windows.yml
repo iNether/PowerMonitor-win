@@ -102,6 +102,73 @@ jobs:
           }
           "channel=$channel" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+      # Experiment, not the release packaging: the whole app as one PowerMonitor.exe.
+      - name: Try one .exe (experiment)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # As released: the installed .NET runtime, the Windows App SDK inside.
+          dotnet publish windows/src/PowerMonitor -c Release -r win-x64 -p:PublishSingleFile=true `
+            -p:IncludeAllContentForSelfExtract=true -o out/single-win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # For comparison: .NET inside too, compressed (compression needs a self-contained build).
+          dotnet publish windows/src/PowerMonitor -c Release -r win-x64 --self-contained -p:PublishSingleFile=true `
+            -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out/single-sc-win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($d in 'out/single-win-x64', 'out/single-sc-win-x64') {
+            "${d}:"
+            Get-ChildItem $d -File | ForEach-Object { "  $($_.Name) $([math]::Round($_.Length / 1MB, 1)) MB" }
+          }
+          $zip = Get-ChildItem dist -Filter '*-win-x64.zip' | Select-Object -First 1
+          "Current x64 zip: $($zip.Name) $([math]::Round($zip.Length / 1MB, 1)) MB"
+          $folder = (Get-ChildItem out/monitor-win-x64 -Recurse -File | Measure-Object Length -Sum).Sum
+          "Current x64 folder unzipped: $([math]::Round($folder / 1MB, 1)) MB"
+          & {
+            Compress-Archive -Path out/single-win-x64/PowerMonitor.exe -DestinationPath out/single-win-x64.zip -CompressionLevel Optimal
+            "One .exe zipped: $([math]::Round((Get-Item out/single-win-x64.zip).Length / 1MB, 1)) MB"
+          }
+
+      - name: Start the app (experiment)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # Starts each build for 25 seconds, then reports whether it kept running, its memory,
+          # any crash.log, and where the one-file builds unpacked themselves.
+          $log = Join-Path $env:LOCALAPPDATA 'PowerMonitor/crash.log'
+          $unpack = Join-Path $env:TEMP '.net'
+          $runs = [ordered]@{
+            'Current (Resource folder)' = 'out/monitor-win-x64/Resource/PowerMonitor.exe'
+            'One .exe' = 'out/single-win-x64/PowerMonitor.exe'
+            'One .exe, .NET inside' = 'out/single-sc-win-x64/PowerMonitor.exe'
+          }
+          foreach ($name in $runs.Keys) {
+            Remove-Item $log -ErrorAction SilentlyContinue
+            Get-Process PowerMonitor -ErrorAction SilentlyContinue | Stop-Process -Force
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process (Resolve-Path $runs[$name]) -PassThru
+            Start-Sleep -Seconds 25
+            $p.Refresh()
+            if ($p.HasExited) { "${name}: exited with $($p.ExitCode)" }
+            else {
+              "${name}: running after 25 s, working set $([math]::Round($p.WorkingSet64 / 1MB, 1)) MB, private $([math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB"
+              Stop-Process -Id $p.Id -Force
+            }
+            if (Test-Path $log) { "  crash.log:"; Get-Content $log | Select-Object -First 30 }
+          }
+          if (Test-Path $unpack) {
+            "Unpacked into ${unpack}:"
+            Get-ChildItem $unpack -Directory -Recurse -Depth 1 | ForEach-Object {
+              $sum = (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum)
+              "  $($_.FullName): $($sum.Count) files, $([math]::Round($sum.Sum / 1MB, 1)) MB"
+            }
+          } else { "Nothing in $unpack" }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: experiment-one-exe-win-x64
+          path: out/single-win-x64/PowerMonitor.exe
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: PowerMonitor-${{ steps.zip.outputs.version }}${{ steps.zip.outputs.channel }}-win-x64
