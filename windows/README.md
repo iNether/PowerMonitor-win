@@ -37,7 +37,9 @@ Windows Settings; the app needs no pairing.
   beside the weather or the tray icons, plus a tray icon. The grid voltage shows
   there while charging, yellow or red outside the limits set in Settings.
 - **Window** (click the tray icon or the text): the battery ring, power in and
-  out, time until empty or full from the last 5 minutes, the AC and DC output
+  out, time until empty or full from the last 5 minutes (until empty counts the
+  inverter's losses: 90% efficiency by default, BLUETTI's figure for the AC500,
+  changeable in Settings), the AC and DC output
   switches, and the station's name or model. The icon in the top-left corner
   opens this repository. The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its

@@ -104,7 +104,7 @@ public static class OutageText
         if (Countdown(i) is { Early: false }) return null;
         var watts = loadW ?? r.TotalOut;
         if (watts <= PowerAverage.IdleWatts) return new GridOffProjection(watts, soc, null);
-        var minutes = (int)Math.Round(soc / 100 * cap / watts * 60, MidpointRounding.AwayFromZero);
+        var minutes = (int)Math.Round(soc / 100 * cap * r.Efficiency / watts * 60, MidpointRounding.AwayFromZero);
         return new GridOffProjection(watts, soc, Math.Min(minutes, Reading.MaxEtaMinutes));
     }
 
@@ -116,7 +116,7 @@ public static class OutageText
         // an outage that goes on (the countdown's red part) counts as well.
         var off = Outages.GridOff(r, i.Periods, i.Now, wasOff: false) || Countdown(i) is { Overdue: true };
         var output = i.OutputW?.Invoke(off) ?? r.TotalOut;
-        return Outages.Forecast(i.Periods, i.Now, off, soc, cap, output, r.TotalIn);
+        return Outages.Forecast(i.Periods, i.Now, off, soc, cap, output, r.TotalIn, efficiency: r.Efficiency);
     }
 
     public static OutageInfo Info(OutageInput i)

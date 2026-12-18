@@ -278,12 +278,13 @@ public static class Outages
     /// <param name="outputW">Average output over the last minutes.</param>
     /// <param name="inputW">Average input. While the grid is off all input is solar/DC; while it is on, input may be the grid charging the battery.</param>
     /// <param name="margin">The battery must last this much longer than the outage to be "enough"; 30 minutes by default.</param>
+    /// <param name="efficiency">The inverter's efficiency, 0 to 1: the share of the stored energy the load gets.</param>
     public static OutageForecast? Forecast(IReadOnlyList<OffPeriod> periods, DateTimeOffset now, bool gridOff, double soc,
-        double capacityWh, double outputW, double inputW, TimeSpan? margin = null)
+        double capacityWh, double outputW, double inputW, TimeSpan? margin = null, double efficiency = 1)
     {
         var m = margin ?? TimeSpan.FromMinutes(30);
         var energy = Math.Clamp(soc, 0, 100) / 100 * capacityWh;
-        static double? Runtime(double wh, double drain) => drain > 5 ? wh / drain * 3600 : null;
+        double? Runtime(double wh, double drain) => drain > 5 ? wh * efficiency / drain * 3600 : null;
         OutageVerdict Verdict(double? lasts, DateTimeOffset from, OffPeriod p)
         {
             if (lasts is not { } s) return OutageVerdict.Enough;

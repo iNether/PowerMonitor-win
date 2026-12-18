@@ -61,6 +61,9 @@ sealed class SettingsWindow : Window
     readonly NumberBox _fitTop = new() { Header = "Top of the chart (W)", Minimum = ChartScale.MinTop, Maximum = ChartScale.MaxTop,
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+    readonly NumberBox _efficiency = new() { Header = "Inverter efficiency (%)", Minimum = AppSettings.MinEfficiency,
+        Maximum = AppSettings.MaxEfficiency, SmallChange = 1, LargeChange = 5, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
+        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly NumberBox _packs = new() { Header = "Battery packs", Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -129,6 +132,8 @@ sealed class SettingsWindow : Window
         foreach (var m in AppSettings.KeepChoices) _keep.Items.Add(m < 60 ? $"{m} min" : m == 60 ? "1 hour" : $"{m / 60} hours");
         Tip(_keep, "How far back the chart goes. Less keeps less in memory, and the saved file holds the same span. " +
             "24 hours of readings take about 0.2 MB.");
+        Tip(_efficiency, "For the time until empty: the battery gives out more than the outlets draw. " +
+            "BLUETTI gives 90% for the AC500.");
         _fit.Items.Add("Automatic");
         _fit.Items.Add("Custom");
         Tip(_fit, "Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. " +
@@ -309,7 +314,7 @@ sealed class SettingsWindow : Window
         _stationPanel.Children.Add(_bluetoothPanel);
         _stationPanel.Children.Add(_wifiPanel);
         root.Children.Add(Group("Station", _stationOn, _stationPanel));
-        var readings = Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _gather, _keep, _fit, _fitTop, _saveEvery);
+        var readings = Group("Readings", Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
         root.Children.Add(Group("Windows", _strip, _batteryOnStrip, _startup));
         var grid = Group("Grid voltage", Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
@@ -364,6 +369,7 @@ sealed class SettingsWindow : Window
         _saveEvery.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.SaveChoices, _draft.HistorySaveMinutes));
         _saveEvery.IsEnabled = _gather.IsOn;
         _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
+        _efficiency.Value = _draft.InverterEfficiency;
         _fit.SelectedIndex = _draft.ChartTopWatts is null ? 0 : 1;
         _fitTop.Value = _draft.ChartTopWatts ?? _host.Latest?.CapacityWhNow ?? 3000;
         _fitTop.Visibility = _fit.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -832,6 +838,8 @@ sealed class SettingsWindow : Window
             HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : 1440,
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)
                 ? Math.Clamp(Math.Round(_fitTop.Value), ChartScale.MinTop, ChartScale.MaxTop) : null,
+            InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
+                : (int)Math.Clamp(Math.Round(_efficiency.Value), AppSettings.MinEfficiency, AppSettings.MaxEfficiency),
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))

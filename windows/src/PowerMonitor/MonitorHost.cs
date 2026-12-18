@@ -122,6 +122,7 @@ sealed class MonitorHost : IAsyncDisposable
                 : _settings.Interval,
             KeepConnected = _settings.KeepConnected,
             PacksFor = _settings.PacksFor,
+            InverterEfficiency = _settings.InverterEfficiency / 100.0,
         });
         _monitor.Connected += station =>
         {

@@ -95,6 +95,8 @@ public class OutageTests
         // Grid off at 13:00, an hour to go: 50 % of 2048 Wh at 400 W lasts 2 h 34 min.
         Assert.Equal(OutageVerdict.Enough, F(At(13), true, 50, 400, 0)?.Verdict);
         Assert.Equal(154, F(At(13), true, 50, 400, 0)?.Runtime);
+        // At 90% efficiency: 1024 Wh x 0.9 / 400 W, 2 h 18 min.
+        Assert.Equal(138, Outages.Forecast([p], At(13), true, 50, 2048, 400, 0, efficiency: 0.9)?.Runtime);
         Assert.Equal(OutagePhase.Now, F(At(13), true, 50, 400, 0)?.Phase);
         // 10 % at 400 W: 31 min, the grid may be back at 13:30 but should be by 14:00.
         Assert.Equal(OutageVerdict.Tight, F(At(13), true, 10, 400, 0)?.Verdict);
@@ -328,6 +330,8 @@ public class OutageTests
         // alone, not from the balance, which would say the battery isn't draining at all.
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 1500), null), 300)!.Minutes);
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 1500), null), null)!.Minutes);
+        // With the inverter's losses (90%, BLUETTI's figure for the AC500): 1843 Wh x 0.9 / 300 W.
+        Assert.Equal(332, OutageText.IfGridOffNow(Input(At(9), R(229, 600) with { Efficiency = 0.9 }, null), 300)!.Minutes);
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Minutes);
         Assert.Equal("If the grid goes off now: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Until(At(9)));
 

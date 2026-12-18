@@ -17,6 +17,21 @@ public class PowerAverageTests
         new() { Model = model, Updated = T0.AddSeconds(seconds), Soc = soc, AcIn = acIn, DcIn = 0, AcOut = acOut, DcOut = dcOut, Packs = packs };
 
     [Fact]
+    public void TimeUntilEmptyCountsTheInvertersLosses()
+    {
+        // BLUETTI's AC500 FAQ: 3072 Wh x 90% / 1000 W. At 50% and 300 W out: 1536 Wh x 0.9 / 300 W.
+        Assert.Equal(new Eta.ToEmpty(276), (R(0, 50, 0, 300) with { Efficiency = 0.9 }).Eta);
+        Assert.Equal(new Eta.ToEmpty(307), R(0, 50, 0, 300).Eta);
+        // Charging isn't changed.
+        Assert.Equal(new Eta.ToFull(128), (R(0, 50, 750, 30) with { Efficiency = 0.9 }).EtaFor(720));
+        // Settings: 90% unless set; a value Settings doesn't allow goes back to 90%.
+        Assert.Equal(90, new AppSettings().InverterEfficiency);
+        Assert.Equal(85, AppSettings.FromJson(new AppSettings { InverterEfficiency = 85 }.ToJson())!.InverterEfficiency);
+        Assert.Equal(90, AppSettings.FromJson(new AppSettings { InverterEfficiency = 0 }.ToJson())!.InverterEfficiency);
+        Assert.Equal(90, AppSettings.FromJson("{}")!.InverterEfficiency);
+    }
+
+    [Fact]
     public void EtaUsesOnePackOnAnAc500()
     {
         // 50 % of one 3072 Wh pack at 300 W: 1536 Wh / 300 W = 5 h 7 min.

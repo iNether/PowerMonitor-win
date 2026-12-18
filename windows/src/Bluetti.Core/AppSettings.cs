@@ -79,6 +79,13 @@ public sealed record AppSettings
     /// </summary>
     public double? ChartTopWatts { get; set; }
 
+    /// <summary>
+    /// The inverter's efficiency in percent, for the time until empty. 90 by default: BLUETTI's
+    /// AC500 FAQ gives 90% for its inverter in its runtime formula.
+    /// </summary>
+    public int InverterEfficiency { get; set; } = DefaultEfficiency;
+    public const int DefaultEfficiency = 90, MinEfficiency = 50, MaxEfficiency = 100;
+
     /// <summary>The chart's span, no longer than the history kept.</summary>
     public double ChartRangeKept => Math.Min(ChartRange, HistoryKeepMinutes * 60.0);
 
@@ -190,6 +197,7 @@ public sealed record AppSettings
             if (s is not null && !KeepChoices.Contains(s.HistoryKeepMinutes)) s = s with { HistoryKeepMinutes = 1440 };
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
+            if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };
             return s;
         }
         catch (JsonException)
