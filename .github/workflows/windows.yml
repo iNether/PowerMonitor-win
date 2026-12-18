@@ -1,0 +1,152 @@
+# Windows app (windows/ folder). bluetti-win is Windows-only; the upstream Swift code isn't built here.
+name: Windows
+
+on:
+  push:
+    paths: ["windows/**", ".github/workflows/windows.yml", "Sources/BluettiCore/Devices.swift"]
+    # A tag such as win-v0.1.0 (main) or win-v0.1.0-ua (outages build) also makes a draft
+    # release with the zips. GitHub doesn't apply the paths filter to tags.
+    tags: ["win-v*"]
+  pull_request:
+    paths: ["windows/**", ".github/workflows/windows.yml", "Sources/BluettiCore/Devices.swift"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.zip.outputs.version }}
+      channel: ${{ steps.zip.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test windows/tests/Bluetti.Core.Tests -c Release
+      - name: Publish bluetti-probe
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish windows/src/Bluetti.Probe -c Release -r $rid --self-contained `
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "out/$rid"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Publish Power Monitor (tray app)
+        shell: pwsh
+        run: |
+          # The download holds PowerMonitor.exe (a small native launcher) and a
+          # Resource folder with the app itself and everything it needs.
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish windows/src/PowerMonitor -c Release -r $rid -o "out/monitor-$rid/Resource"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet publish windows/src/Launcher -c Release -r $rid -o "out/launcher-$rid"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Copy-Item "out/launcher-$rid/PowerMonitor.exe" "out/monitor-$rid/"
+          }
+      - name: Check the download's layout
+        shell: pwsh
+        run: |
+          foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
+            $top = Get-ChildItem $dir.FullName | ForEach-Object Name | Sort-Object
+            if (($top -join ',') -ne 'PowerMonitor.exe,Resource') { Write-Error "$($dir.Name) holds: $($top -join ', ')"; exit 1 }
+            foreach ($f in 'PowerMonitor.exe', 'Resource/PowerMonitor.exe') {
+              "$($dir.Name)/${f}: $((Get-Item (Join-Path $dir.FullName $f)).Length) bytes"
+            }
+          }
+      - name: Start the launcher
+        shell: pwsh
+        run: |
+          # With no Resource folder beside it, the launcher must say so and stop, not crash.
+          $p = Start-Process out/launcher-win-x64/PowerMonitor.exe -PassThru
+          Start-Sleep -Seconds 3
+          if ($p.HasExited -and $p.ExitCode -ne 1) { Write-Error "Launcher exited with $($p.ExitCode)"; exit 1 }
+          Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+          "Launcher ran ($([math]::Round((Get-Item out/launcher-win-x64/PowerMonitor.exe).Length / 1KB)) KB)"
+      - name: Check the resource languages
+        shell: pwsh
+        run: |
+          $keep = '^((en|uk|de|fr|es|it|pl|ja)(-[A-Za-z0-9]+)*|pt-BR|zh-CN|zh-Hans)$'
+          $other = Get-ChildItem out/monitor-* -Recurse -Directory |
+            Where-Object { $_.Name -cmatch '^[a-z]{2,3}(-[A-Za-z0-9]+)*$' -and $_.Name -notmatch $keep }
+          if ($other) { $other.FullName; Write-Error 'Resource folders for languages the app does not have'; exit 1 }
+      - name: Check the tray app's resource file
+        shell: pwsh
+        run: |
+          # WinUI loads its control styles from the .pri file; without it the app crashes at startup.
+          foreach ($dir in Get-ChildItem out -Directory -Filter 'monitor-*') {
+            $pri = Join-Path $dir.FullName 'Resource/PowerMonitor.pri'
+            if (-not (Test-Path $pri)) { Write-Error "No PowerMonitor.pri in $($dir.Name)"; exit 1 }
+            "$($dir.Name): PowerMonitor.pri $((Get-Item $pri).Length) bytes"
+          }
+      - name: Zip the downloads
+        id: zip
+        shell: pwsh
+        run: |
+          # The outages build (ukraine branch) has the outage schedule; its zips end in -ua.
+          $channel = if (Test-Path windows/src/PowerMonitor/OutageService.cs) { '-ua' } else { '' }
+          $version = ([xml](Get-Content windows/Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            # Unzipping gives one PowerMonitor folder with PowerMonitor.exe and Resource in it.
+            $stage = "out/zip-$rid/PowerMonitor"
+            New-Item -ItemType Directory -Force $stage | Out-Null
+            Copy-Item "out/monitor-$rid/*" $stage -Recurse
+            $zip = "dist/PowerMonitor-$version$channel-$rid.zip"
+            Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
+            "${zip}: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB"
+          }
+          "channel=$channel" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerMonitor-${{ steps.zip.outputs.version }}${{ steps.zip.outputs.channel }}-win-x64
+          path: out/monitor-win-x64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerMonitor-${{ steps.zip.outputs.version }}${{ steps.zip.outputs.channel }}-win-arm64
+          path: out/monitor-win-arm64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zips
+          path: dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bluetti-probe-win-x64
+          path: out/win-x64/bluetti-probe.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bluetti-probe-win-arm64
+          path: out/win-arm64/bluetti-probe.exe
+
+  # Runs only for a win-v* tag. It makes a draft release, which stays hidden until it's published
+  # by hand on GitHub. The tag must match the version in windows/Directory.Build.props and the
+  # build's channel: win-v0.1.0 for main, win-v0.1.0-ua for the outages build.
+  draft-release:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/win-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zips
+          path: dist
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.windows.outputs.version }}
+          CHANNEL: ${{ needs.windows.outputs.channel }}
+        run: |
+          if [ "$TAG" != "win-v$VERSION$CHANNEL" ]; then
+            echo "::error::Tag $TAG doesn't match this build (win-v$VERSION$CHANNEL). Change the tag or the version in windows/Directory.Build.props."
+            exit 1
+          fi
+          if [ -n "$CHANNEL" ]; then title="PowerMonitor $VERSION (outages)"; else title="PowerMonitor $VERSION"; fi
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "$title" \
+            --notes "Unzip, then run PowerMonitor.exe in the PowerMonitor folder. Windows 11. The app isn't signed, so SmartScreen asks once: More info, then Run anyway."
+
