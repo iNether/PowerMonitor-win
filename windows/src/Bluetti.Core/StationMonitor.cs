@@ -62,6 +62,9 @@ public sealed record MonitorOptions
     /// <summary>The saved battery pack count for a serial number (AC300/AC500), or null for one pack.</summary>
     public Func<string?, int?> PacksFor { get; init; } = _ => null;
 
+    /// <summary>The inverter's efficiency, 0 to 1, for the time until empty (<see cref="Reading.Efficiency"/>).</summary>
+    public double InverterEfficiency { get; init; } = 1;
+
     /// <summary>How far back the time until empty averages the power.</summary>
     public TimeSpan AverageWindow { get; init; } = PowerAverage.DefaultWindow;
 }
@@ -205,7 +208,7 @@ public sealed class StationMonitor : IAsyncDisposable
     async Task<Reading> ReadAsync(CancellationToken ct)
     {
         var reading = await _source.ReadAsync(ct);
-        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs };
+        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = Options.InverterEfficiency };
         Failures = 0;
         Latest = reading;
         Average.Add(reading);

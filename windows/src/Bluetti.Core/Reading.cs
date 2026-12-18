@@ -56,6 +56,12 @@ public sealed record Reading
     public double? DcOut { get; init; }
     /// <summary>Battery packs attached to an AC300/AC500, as the user set it; null means one.</summary>
     public int? Packs { get; init; }
+    /// <summary>
+    /// The inverter's efficiency, 0 to 1, as set in Settings (0.9 by default, BLUETTI's figure
+    /// for the AC500). The battery gives out more than the outlets draw, so the time until empty
+    /// counts only this share of the stored energy, as BLUETTI's own runtime formula does.
+    /// </summary>
+    public double Efficiency { get; init; } = 1;
     public bool? AcOn { get; init; }
     public bool? DcOn { get; init; }
     /// <summary>AC output mode (Bluetooth) or inverter status (Modbus TCP).</summary>
@@ -103,7 +109,7 @@ public sealed record Reading
 
     public bool? IsOn(Output output) => output == Output.Ac ? AcOn : DcOn;
 
-    /// <summary>Rough time to full or empty from this reading alone. Ignores inverter losses and charge tapering.</summary>
+    /// <summary>Rough time to full or empty from this reading alone. Ignores charge tapering.</summary>
     public Eta? Eta => ReportedEta ?? EtaFor(TotalIn - TotalOut);
 
     /// <summary>
@@ -124,7 +130,7 @@ public sealed record Reading
         }
         if (netWatts < -PowerAverage.IdleWatts && soc > 0)
         {
-            var minutes = soc / 100 * cap / -netWatts * 60;
+            var minutes = soc / 100 * cap * Efficiency / -netWatts * 60;
             return minutes > MaxEtaMinutes ? null : new Eta.ToEmpty((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
         }
         return null;
