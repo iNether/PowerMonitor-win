@@ -10,7 +10,7 @@
 
 namespace Bluetti.Core.Brands;
 
-public enum Brand { Bluetti, EcoFlow, Anker, Fossibot, Allpowers, Dji, Jackery, Deye, Sofar, Solis, Victron, Huawei, Zendure, Jbd, Daly, Jk }
+public enum Brand { Bluetti, EcoFlow, Anker, Fossibot, Allpowers, Dji, Jackery, Deye, Sofar, Solis, Victron, Huawei, Zendure, Jbd, Daly, Jk, Voltronic, Growatt }
 
 public static class BrandNames
 {
@@ -32,6 +32,8 @@ public static class BrandNames
         Brand.Jbd => "JBD",
         Brand.Daly => "Daly",
         Brand.Jk => "JK BMS",
+        Brand.Voltronic => "Voltronic",
+        Brand.Growatt => "Growatt",
         _ => brand.ToString(),
     };
 

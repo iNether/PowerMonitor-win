@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Settings: how to reach the station (Bluetooth from a scan, Wi-Fi by address
-// with a Test button, or another brand's inverter through its Wi-Fi logger), how often to read, whether to stay connected,
+// with a Test button, or another brand's inverter on the network or a cable), how often to read, whether to stay connected,
 // the battery pack count, and start with Windows. Saving restarts the monitor.
 // Nothing here writes to the station. Built in code, no XAML.
 
@@ -53,7 +53,7 @@ sealed class SettingsWindow : Window
     readonly Button _test = new() { Content = Loc.T("Test") };
     readonly TextBlock _testStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
-    // Another brand's inverter on the network, through its Wi-Fi logger.
+    // Another brand's inverter on the network (through its Wi-Fi logger or its own) or on a cable.
     readonly ComboBox _inverterKind = new() { Header = Loc.T("Inverter"), Width = 320 };
     readonly TextBox _inverterHost = new() { Header = Loc.T("Logger IP address"), PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBox _loggerSerial = new() { Header = Loc.T("Logger serial number"), PlaceholderText = "2700000001", Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
@@ -140,7 +140,7 @@ sealed class SettingsWindow : Window
         _connection.Header = Loc.T("Connect over");
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
-        _connection.Items.Add(Loc.T("Inverter on the network (experimental)"));
+        _connection.Items.Add(Loc.T("Inverter on the network or a cable (experimental)"));
         _connection.SelectionChanged += (_, _) => ShowConnection();
 
         _strip.Items.Add(Loc.T("Off"));
@@ -303,7 +303,7 @@ sealed class SettingsWindow : Window
         _connection.SelectedIndex = (int)_draft.Connection;
         _inverterKind.SelectedIndex = Math.Max(0, InverterKinds.All.ToList().IndexOf(_draft.InverterKind));
         ShowInverterKind();
-        _inverterHost.Text = _draft.InverterHost ?? "";
+        _inverterHost.Text = _draft.InverterHost is { } h && h != InverterKinds.UsbHost ? h : "";
         _loggerSerial.Text = _draft.LoggerSerial?.ToString(CultureInfo.InvariantCulture) ?? "";
         _inverterNote.Text = Loc.T("Experimental: not tried on a real inverter yet.");
         _wifiHost.Text = _draft.WifiHost ?? "";
@@ -581,22 +581,44 @@ sealed class SettingsWindow : Window
 
     InverterKind PickedInverter => _inverterKind.SelectedIndex >= 0 ? InverterKinds.All[_inverterKind.SelectedIndex] : InverterKind.DeyeAuto;
 
-    /// <summary>A Solarman logger needs its own serial number; the others only an address.</summary>
+    /// <summary>A Solarman logger needs its own serial number; the others only an address, or a COM port on a cable.</summary>
     void ShowInverterKind()
     {
         var kind = PickedInverter;
         var logger = kind.NeedsLoggerSerial();
-        _inverterHost.Header = logger ? Loc.T("Logger IP address") : Loc.T("IP address");
+        var link = kind.Link();
+        _inverterHost.Header = link == InverterLink.Serial ? Loc.T("COM port") : logger ? Loc.T("Logger IP address") : Loc.T("IP address");
+        _inverterHost.Visibility = link == InverterLink.UsbHid ? Visibility.Collapsed : Visibility.Visible;
         _loggerSerial.Visibility = logger ? Visibility.Visible : Visibility.Collapsed;
-        _inverterHelp.Text = kind.Help();
+        if (link == InverterLink.Serial)
+        {
+            var ports = SerialPortStream.PortNames();
+            _inverterHost.PlaceholderText = ports.Count > 0 ? ports[0] : "COM3";
+            _inverterHelp.Text = kind.Help() + " " + (ports.Count > 0
+                ? Loc.F("COM ports Windows sees now: {0}.", string.Join(", ", ports))
+                : Loc.T("Windows sees no COM ports now. Plug the cable in, then open Settings again."));
+        }
+        else
+        {
+            _inverterHost.PlaceholderText = "192.168.1.20";
+            _inverterHelp.Text = kind.Help();
+        }
     }
 
     /// <summary>The inverter from what's typed, or what's wrong with it.</summary>
     (InverterAddress? Address, string? Error) TypedInverter()
     {
         var host = _inverterHost.Text.Trim();
-        if (SettingsRules.CheckHost(host) is { } bad) return (null, bad);
         var kind = PickedInverter;
+        switch (kind.Link())
+        {
+            case InverterLink.UsbHid:
+                return (new InverterAddress(kind, InverterKinds.UsbHost, kind.DefaultPort()), null);
+            case InverterLink.Serial:
+                var (port, wrong) = SettingsRules.CheckSerialPort(host);
+                return port is null ? (null, wrong) : (new InverterAddress(kind, port, kind.DefaultPort()), null);
+        }
+        if (SettingsRules.CheckHost(host) is { } bad) return (null, bad);
         uint serial = 0;
         if (kind.NeedsLoggerSerial())
         {
@@ -619,7 +641,12 @@ sealed class SettingsWindow : Window
             return;
         }
         _inverterTest.IsEnabled = false;
-        _inverterNote.Text = Loc.F("Connecting to {0}...", $"{address.Host}:{address.Port}");
+        _inverterNote.Text = address.Kind.Link() switch
+        {
+            InverterLink.UsbHid => Loc.T("Looking for the inverter on USB..."),
+            InverterLink.Serial => Loc.F("Connecting to {0}...", address.Host),
+            _ => Loc.F("Connecting to {0}...", $"{address.Host}:{address.Port}"),
+        };
         var source = new InverterSource(address, ConnectionLog.Write);
         try
         {
@@ -630,7 +657,9 @@ sealed class SettingsWindow : Window
         }
         catch (OperationCanceledException)
         {
-            _inverterNote.Text = address.Kind.NeedsLoggerSerial()
+            _inverterNote.Text = address.Kind.IsCabled()
+                ? Loc.T("No answer in 30 seconds. Check the cable, the port and that the inverter is on.")
+                : address.Kind.NeedsLoggerSerial()
                 ? Loc.T("No answer in 30 seconds. Check the address and the logger serial number.")
                 : Loc.T("No answer in 30 seconds. Check the address and that the local access is turned on.");
         }
