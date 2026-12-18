@@ -60,6 +60,8 @@ sealed class SettingsWindow : Window
         InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
     readonly Button _inverterTest = new() { Content = Loc.T("Test") };
     readonly TextBlock _inverterNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    // What has to be set up on the inverter's side, for the kind picked.
+    readonly TextBlock _inverterHelp = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left };
 
     readonly NumberBox _interval = new() { Header = Loc.T("Update every (seconds)"), Minimum = 2, Maximum = 600, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
@@ -103,7 +105,7 @@ sealed class SettingsWindow : Window
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _nameNote, _inverterNote })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _nameNote, _inverterNote, _inverterHelp })
             _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
@@ -199,13 +201,15 @@ sealed class SettingsWindow : Window
 
         // Inverter
         foreach (var k in InverterKinds.All) _inverterKind.Items.Add(k.DisplayName());
-        Tip(_inverterKind, Loc.T("Deye SUN hybrids with a battery, through the Solarman Wi-Fi stick. Experimental and read only: the app never changes the inverter's settings."));
+        Tip(_inverterKind, Loc.T("Experimental and read only: the app never changes the inverter's settings."));
+        _inverterKind.SelectionChanged += (_, _) => ShowInverterKind();
         Tip(_loggerSerial, Loc.T("On the sticker on the Wi-Fi stick, and in the stick's own web page. The stick answers only requests that carry it."));
         _inverterTest.Click += (_, _) => _ = TestInverterAsync();
         var inverterRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         inverterRow.Children.Add(_inverterHost);
         inverterRow.Children.Add(_loggerSerial);
         _inverterPanel.Children.Add(_inverterKind);
+        _inverterPanel.Children.Add(_inverterHelp);
         _inverterPanel.Children.Add(inverterRow);
         _inverterPanel.Children.Add(_inverterTest);
         _inverterPanel.Children.Add(_inverterNote);
@@ -298,6 +302,7 @@ sealed class SettingsWindow : Window
     {
         _connection.SelectedIndex = (int)_draft.Connection;
         _inverterKind.SelectedIndex = Math.Max(0, InverterKinds.All.ToList().IndexOf(_draft.InverterKind));
+        ShowInverterKind();
         _inverterHost.Text = _draft.InverterHost ?? "";
         _loggerSerial.Text = _draft.LoggerSerial?.ToString(CultureInfo.InvariantCulture) ?? "";
         _inverterNote.Text = Loc.T("Experimental: not tried on a real inverter yet.");
@@ -574,12 +579,24 @@ sealed class SettingsWindow : Window
         }
     }
 
+    InverterKind PickedInverter => _inverterKind.SelectedIndex >= 0 ? InverterKinds.All[_inverterKind.SelectedIndex] : InverterKind.DeyeAuto;
+
+    /// <summary>A Solarman logger needs its own serial number; the others only an address.</summary>
+    void ShowInverterKind()
+    {
+        var kind = PickedInverter;
+        var logger = kind.NeedsLoggerSerial();
+        _inverterHost.Header = logger ? Loc.T("Logger IP address") : Loc.T("IP address");
+        _loggerSerial.Visibility = logger ? Visibility.Visible : Visibility.Collapsed;
+        _inverterHelp.Text = kind.Help();
+    }
+
     /// <summary>The inverter from what's typed, or what's wrong with it.</summary>
     (InverterAddress? Address, string? Error) TypedInverter()
     {
         var host = _inverterHost.Text.Trim();
         if (SettingsRules.CheckHost(host) is { } bad) return (null, bad);
-        var kind = _inverterKind.SelectedIndex >= 0 ? InverterKinds.All[_inverterKind.SelectedIndex] : InverterKind.DeyeAuto;
+        var kind = PickedInverter;
         uint serial = 0;
         if (kind.NeedsLoggerSerial())
         {
@@ -613,7 +630,9 @@ sealed class SettingsWindow : Window
         }
         catch (OperationCanceledException)
         {
-            _inverterNote.Text = Loc.T("No answer in 30 seconds. Check the address and the logger serial number.");
+            _inverterNote.Text = address.Kind.NeedsLoggerSerial()
+                ? Loc.T("No answer in 30 seconds. Check the address and the logger serial number.")
+                : Loc.T("No answer in 30 seconds. Check the address and that the local access is turned on.");
         }
         catch (Exception e)
         {
