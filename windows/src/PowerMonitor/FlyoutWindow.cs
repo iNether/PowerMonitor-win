@@ -496,6 +496,7 @@ sealed class FlyoutWindow : Window
         if (r is not null)
         {
             if (r.IsInverter) InverterRows(r);
+            else if (r.IsBattery) BatteryRows(r);
             else StationRows(r);
         }
 
@@ -560,14 +561,24 @@ sealed class FlyoutWindow : Window
         var volts = r.GridVoltage is { } v ? Format.Voltage(v) : null;
         Row(Loc.T("Grid"), volts is null && flow is null ? NoData : string.Join(", ", new[] { volts, flow }.Where(x => x is not null)), GridBrush(r));
         Row(Loc.T("Home"), Watts(r.AcOut));
-        Row(Loc.T("Battery"), r.BatteryWatts switch
-        {
-            > PowerAverage.IdleWatts and var w => Loc.F("charging {0}", Format.Power(w)),
-            < -PowerAverage.IdleWatts and var w => Loc.F("discharging {0}", Format.Power(-w)),
-            null => NoData,
-            _ => Loc.T("idle"),
-        });
+        Row(Loc.T("Battery"), BatteryFlow(r));
     }
+
+    /// <summary>A battery's own BMS: which way the power flows, and the pack's voltage and current.</summary>
+    void BatteryRows(Reading r)
+    {
+        Row(Loc.T("Battery"), BatteryFlow(r));
+        Row(Loc.T("Voltage"), r.BatteryVolts is { } v ? Format.PackVoltage(v) : NoData);
+        Row(Loc.T("Current"), r.BatteryAmps is { } a ? Format.Current(a) : NoData);
+    }
+
+    static string BatteryFlow(Reading r) => r.BatteryWatts switch
+    {
+        > PowerAverage.IdleWatts and var w => Loc.F("charging {0}", Format.Power(w)),
+        < -PowerAverage.IdleWatts and var w => Loc.F("discharging {0}", Format.Power(-w)),
+        null => NoData,
+        _ => Loc.T("idle"),
+    };
 
     Brush? GridBrush(Reading r) =>
         (r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal) switch

@@ -80,6 +80,15 @@ public sealed record Reading
     public double? GridWatts { get; init; }
     /// <summary>Battery power, positive while charging and negative while discharging; null if not reported.</summary>
     public double? BatteryWatts { get; init; }
+    /// <summary>
+    /// A battery's own BMS (JBD, Daly, JK), not a power station: it reports the pack's
+    /// voltage and current and has no outputs. Battery power shows as DC in or out.
+    /// </summary>
+    public bool IsBattery { get; init; }
+    /// <summary>The battery pack's voltage, where the device reports it.</summary>
+    public double? BatteryVolts { get; init; }
+    /// <summary>The battery pack's current, positive while charging, where the device reports it.</summary>
+    public double? BatteryAmps { get; init; }
     /// <summary>The battery's size in Wh as the device reports it; it wins over the model tables.</summary>
     public double? ReportedCapacityWh { get; init; }
 
@@ -138,7 +147,8 @@ public sealed record Reading
     /// </summary>
     public Eta? EtaFor(double netWatts)
     {
-        if (Soc is not { } soc || CapacityWhNow is not { } cap || AcIn is null || AcOut is null) return null;
+        // Without measured battery power, input minus output needs both AC sides.
+        if (Soc is not { } soc || CapacityWhNow is not { } cap || BatteryWatts is null && (AcIn is null || AcOut is null)) return null;
         if (soc >= 100 && TotalIn > 0) return new Eta.Charged();
         // Small differences are measurement noise or grid passthrough, where the
         // grid feeds the load and the battery is idle.
