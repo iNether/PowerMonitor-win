@@ -449,6 +449,26 @@ public class ModbusTcpSourceTests
 public class ChartScaleTests
 {
     [Fact]
+    public void ChartTopIsTheStationsCapacityUnlessSettingsFixesIt()
+    {
+        // One 3072 Wh pack: the top is 3072 W, whatever the readings, with round lines under it.
+        Assert.Equal(3072, ChartScale.Top(null, 3072, 1500));
+        Assert.Equal([200.0, 800.0, 1800.0, 3072.0], ChartScale.GridWatts(3072));
+        // Two packs.
+        Assert.Equal(6144, ChartScale.Top(null, 6144, 1500));
+        Assert.Equal([500.0, 1500.0, 3500.0, 6144.0], ChartScale.GridWatts(6144));
+        // Custom wins; with no capacity known, the top fits the readings as before.
+        Assert.Equal(2000, ChartScale.Top(2000, 3072, 1500));
+        Assert.Equal(1600, ChartScale.Top(null, null, 1500));
+        // A fitted top keeps its own round lines.
+        Assert.Equal([50.0, 200.0, 450.0, 800.0], ChartScale.GridWatts(ChartScale.WattTop(600)));
+        // Settings: a top out of range goes back to Automatic.
+        var saved = new AppSettings { ChartTopWatts = 2500 }.ToJson();
+        Assert.Equal(2500, AppSettings.FromJson(saved)!.ChartTopWatts);
+        Assert.Null(AppSettings.FromJson(new AppSettings { ChartTopWatts = -5 }.ToJson())!.ChartTopWatts);
+    }
+
+    [Fact]
     public void WattAxisIsRoundOnThePercentLines()
     {
         // 600 W of charge: the top is 800 W, and the lines read 50, 200, 450 and 800 W.

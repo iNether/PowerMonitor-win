@@ -40,6 +40,7 @@ sealed class FlyoutWindow : Window
     readonly ProgressRing _level = new() { IsIndeterminate = false, Minimum = 0, Maximum = 100, Width = 72, Height = 72 };
     readonly Grid _rows = new() { ColumnSpacing = 12, RowSpacing = 8 };
     readonly HistoryChart _chart;
+    double? _capacity;
     readonly ToggleSwitch _acSwitch = OutputSwitch("AC output");
     readonly ToggleSwitch _dcSwitch = OutputSwitch("DC output");
     // Set while Update moves the switches to the station's state, so that isn't taken for a flip.
@@ -442,7 +443,11 @@ sealed class FlyoutWindow : Window
         }
 
         _chart.View.Visibility = _host.Settings.GatherData ? Visibility.Visible : Visibility.Collapsed;
-        if (_host.Settings.GatherData) _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept));
+        // The chart's top follows the station's capacity with the packs it has; the last one
+        // known stays while the station is away, so the chart doesn't jump.
+        if (_host.Latest?.CapacityWhNow is { } capacity) _capacity = capacity;
+        if (_host.Settings.GatherData)
+            _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept), _host.Settings.ChartTopWatts, _capacity);
         UpdateStatus();
     }
 

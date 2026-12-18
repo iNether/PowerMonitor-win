@@ -236,6 +236,42 @@ public static class ChartScale
 
     static readonly double[] Units = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
 
+    /// <summary>The range Settings takes for a fixed top, in watts.</summary>
+    public const double MinTop = 100, MaxTop = 100_000;
+
+    /// <summary>
+    /// The watt axis's top: the fixed one from Settings, else the station's capacity in Wh as
+    /// watts (a 3072 Wh pack tops the chart at 3072 W), else fitted to the readings.
+    /// </summary>
+    public static double Top(double? custom, double? capacityWh, double highest) =>
+        custom is double c && c > 0 ? c : capacityWh is double w && w > 0 ? w : WattTop(highest);
+
+    /// <summary>
+    /// The gridlines under the top, in watts: near a sixteenth, a quarter and nine sixteenths
+    /// of it (evenly spaced on the square-root scale), each rounded to a round step, so a
+    /// 3072 W top gets 200, 800 and 1800 W; a top from <see cref="WattTop"/> keeps its own.
+    /// </summary>
+    public static double[] GridWatts(double top)
+    {
+        if (top <= 0) return [];
+        var step = Round(top / 16);
+        var lines = new List<double>();
+        foreach (var h in Lines[..^1])
+        {
+            var w = Math.Max(step, Math.Round(top * h * h / step) * step);
+            if (w < top * 0.9 && (lines.Count == 0 || w > lines[^1])) lines.Add(w);
+        }
+        lines.Add(top);
+        return lines.ToArray();
+    }
+
+    /// <summary>The nearest of 1, 2, 2.5 and 5 times a power of ten.</summary>
+    static double Round(double v)
+    {
+        var p = Math.Pow(10, Math.Floor(Math.Log10(v)));
+        return new[] { 1, 2, 2.5, 5, 10 }.Select(m => m * p).MinBy(x => Math.Abs(Math.Log(x / v)));
+    }
+
     /// <summary>The watt axis's top: 16 round units, at or above the highest value with a little room.</summary>
     public static double WattTop(double highest)
     {

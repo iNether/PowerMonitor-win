@@ -73,6 +73,12 @@ public sealed record AppSettings
     public int HistoryKeepMinutes { get; set; } = 1440;
     public static readonly int[] KeepChoices = [15, 60, 1440];
 
+    /// <summary>
+    /// "Fit graph": null for Automatic, where the chart's top is the station's capacity (the
+    /// packs it has, as for the time left), or watts the chart's top is fixed at (Custom).
+    /// </summary>
+    public double? ChartTopWatts { get; set; }
+
     /// <summary>The chart's span, no longer than the history kept.</summary>
     public double ChartRangeKept => Math.Min(ChartRange, HistoryKeepMinutes * 60.0);
 
@@ -126,6 +132,7 @@ public sealed record AppSettings
             if (s is not null && !SaveChoices.Contains(s.HistorySaveMinutes)) s = s with { HistorySaveMinutes = 30 };
             if (s is not null && !KeepChoices.Contains(s.HistoryKeepMinutes)) s = s with { HistoryKeepMinutes = 1440 };
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
+            if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             return s;
         }
         catch (JsonException)
