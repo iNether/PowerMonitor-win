@@ -74,9 +74,17 @@ public static class RegisterMaps
             [(Transport.Bluetooth, "AC200M")] = [DcSwitch, V1GridVoltage],
             // Grid voltage at 77 for the AC200 family: ExtraDevices.swift.
             [(Transport.Bluetooth, "AC200L")] = [V1GridVoltage],
+            // Grid voltage over Wi-Fi: the newer models' maps have it at 50236 in 0.1 V;
+            // the AC300 and AC500 maps leave it out. Tried as an optional read, so a
+            // station that doesn't answer it is skipped from then on after one timeout.
+            // An AC500 answers 0 there even on the grid (16 December 2026); Reading leaves that out.
+            [(Transport.ModbusTcp, "AC300")] = [TcpGridVoltage],
+            [(Transport.ModbusTcp, "AC500")] = [TcpGridVoltage],
         };
 
     static FieldSpec DcSwitch => new() { Name = "dc_o_switch", Address = 3008, Content = "bool", Writeable = true };
+
+    static FieldSpec TcpGridVoltage => new() { Name = "g_1_i_v", Address = 50236, Content = "uint", Unit = "V", Scale = 0.1 };
 
     static FieldSpec V1GridVoltage => new() { Name = "ac_i_v", Address = 77, Content = "uint", Unit = "V", Scale = 0.1 };
 

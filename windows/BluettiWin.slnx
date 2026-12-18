@@ -2,6 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/Bluetti.Ble/Bluetti.Ble.csproj" />
     <Project Path="src/Bluetti.Core/Bluetti.Core.csproj" />
+    <Project Path="src/PowerMonitor/PowerMonitor.csproj" />
+    <Project Path="src/Launcher/Launcher.csproj" />
     <Project Path="src/Bluetti.Probe/Bluetti.Probe.csproj" />
   </Folder>
   <Folder Name="/tests/">

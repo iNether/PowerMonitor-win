@@ -1,30 +1,125 @@
-# Bluetti Monitor for Windows (work in progress)
+# Power Monitor for Windows
 
-The Windows port of the Mac app in this repository, in C# on .NET 10. The Swift
-sources stay untouched as the specification, so merges from
+See your power station from the Windows taskbar: how full the battery is, how much
+power comes in and goes out, and how long until it is full or empty. Power Monitor
+talks to the station directly, over Bluetooth or, for Bluetti stations that offer
+it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
+
+It is the Windows port of the Mac app in this repository, in C# on .NET 10. The
+Swift sources stay untouched as the specification, so merges from
 [boglab33/bluetti-mac](https://github.com/boglab33/bluetti-mac) stay clean.
-Windows 11 only.
 
-Where it stands: milestones 1 to 5 of the port plan. The protocol core, history,
-the station monitor (the polling loop the tray app will run, over Bluetooth or
-Wi-Fi) and a console tool, `bluetti-probe`, that reads a station once or keeps
-watching it. There is no tray app yet; that is milestone 6.
+## Download
+
+Get the newest zip from [Releases](https://github.com/iNether/bluetti-win/releases):
+
+- `PowerMonitor-<version>-win-x64.zip` for most PCs, `-win-arm64.zip` for ARM PCs.
+- The outages build, with Ukraine's planned outage schedules, ends in `-ua`
+  (`PowerMonitor-<version>-ua-win-x64.zip`). It comes from the `ukraine` branch,
+  like the Mac app's Ukrainian release.
+
+Unzip it anywhere (Documents, for example) and run `PowerMonitor.exe` in the
+`PowerMonitor` folder. Keep the `Resource` folder beside it: it holds the app
+itself. Nothing is installed; delete the folder to remove the app. The app isn't
+signed yet, so SmartScreen asks once: **More info**, then **Run anyway**.
+
+Between releases, every push builds the app on GitHub Actions (workflow
+**Windows**): open a run and download `PowerMonitor-<version>-win-x64` under
+**Artifacts**.
+
+Close the station's phone app first (or turn off Bluetooth on the phone): most
+stations accept one Bluetooth connection at a time. Don't pair the station in
+Windows Settings; the app needs no pairing.
+
+## What it does
+
+- **Taskbar:** battery level, time left and power in or out as a line of text
+  beside the weather or the tray icons, plus a tray icon. The grid voltage shows
+  there while charging, yellow or red outside the limits set in Settings.
+- **Window** (click the tray icon or the text): the battery ring, power in and
+  out, time until empty or full from the last 5 minutes (until empty counts the
+  inverter's losses: 90% efficiency by default, BLUETTI's figure for the AC500,
+  changeable in Settings), the AC and DC output
+  switches, and the station's name or model. The icon in the top-left corner
+  opens this repository. The window can be detached from the taskbar.
+- **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
+  top is the station's capacity (the AC300 and AC500 with the packs set in
+  Settings), or a top you choose with **Fit graph: Custom**. With
+  **Gather Data (Local)** off there is no chart and nothing is recorded.
+- **Outputs:** the AC and DC switches send a command only when you flip them,
+  and ask first when you turn off an output that is powering something.
+- **Settings:** the station and how to connect, update interval, battery packs
+  (AC300 and AC500), a name for the station, taskbar options, grid voltage
+  limits, chart and history options, Start with Windows.
+- Light and dark mode follow Windows.
+
+## Stations
+
+**Bluetti** stations are the main goal, read over Bluetooth with the register maps
+of [bluetti-registers](https://github.com/bluetti-community/bluetti-registers),
+including the stations that encrypt their Bluetooth link (the AC500 and newer).
+It has been used on an AC500 with a B300 pack. The AC300 and AC500 don't report
+their packs: set the number in Settings (`bluetti-probe packs` can count them
+over Bluetooth).
+
+**Other brands, experimental:** EcoFlow, Anker SOLIX, FOSSiBOT (SYDPOWER,
+AFERIY), ALLPOWERS, DJI Power and Jackery, over Bluetooth. The drivers are ported
+from the Mac app with its tests, but not yet tried on real stations. A scan tries
+Bluetti first. EcoFlow needs the account's user ID (Settings can sign in once to
+find it; the password is sent to EcoFlow once and not kept), DJI the pair key
+from the DJI Home app, and some Jackery stations a Bluetooth key.
+
+## Wi-Fi
+
+Over Wi-Fi the app reads Bluetti stations that have **Modbus TCP**: turn it on in
+the station's web page (Settings, Modbus TCP, Enable, port 502), then in the
+app's Settings choose **Connect over: Wi-Fi** and enter the station's IP address.
+Readings come every 15 seconds at the fastest. The AC300 and AC500 don't send
+the grid voltage or the DC output power over Wi-Fi.
+
+The other brands have no way to read them on the local network: their Wi-Fi goes
+through the maker's cloud and needs your account there (EcoFlow, Anker SOLIX,
+Jackery and FOSSiBOT through the makers' cloud services, DJI Power through DJI
+Home, ALLPOWERS through Tuya's cloud). Power Monitor reads them over Bluetooth
+only, so it keeps working without the internet and without an account.
+
+## For developers
+
+Where it stands: milestones 1 to 7 of the port plan. The protocol core, history,
+the station monitor (the polling loop the tray app runs, over Bluetooth or
+Wi-Fi), a console tool, `bluetti-probe`, that reads a station once or keeps
+watching it, the tray app, Power Monitor, and the other brands' drivers. The
+Bluetti libraries and `bluetti-probe` keep their names.
+
+To build the app: install the .NET 10 SDK, then from this folder
+
+```
+dotnet test tests/Bluetti.Core.Tests
+dotnet run --project src/PowerMonitor
+```
+
+A tag such as `win-v0.1.0` (or `win-v0.1.0-ua` on the `ukraine` branch) makes a
+draft release with the zips; it stays hidden until it is published on GitHub. The
+tag has to match the version in `Directory.Build.props`.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows API dependencies; translated from `Sources/BluettiCore` and the Bluetti part of `StationMonitor.swift`. |
-| `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, and the Bluetooth source for the monitor. |
+| `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, the link for other brands' drivers, and the Bluetooth source for the monitor. |
+| `src/Bluetti.Core/Brands` | Other brands' drivers, translated from `Sources/BluettiCore` (EcoFlow, Anker, FOSSiBOT, ALLPOWERS, DJI, Jackery): each a protocol state machine without I/O, with the upstream notices in each file. |
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
+| `src/PowerMonitor` | `PowerMonitor.exe`, the tray app (WinUI 3): tray icon, taskbar text, window, chart, settings and the output switches. |
+| `src/Launcher` | The `PowerMonitor.exe` at the top of the download: a small native launcher that starts `Resource\PowerMonitor.exe`, so the download holds just that `.exe` and the `Resource` folder. |
 | `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against `Devices.swift`, and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock. |
 
 ## Getting bluetti-probe
 
 Each push builds it on GitHub Actions (workflow **Windows**). Open the run, scroll
 to **Artifacts** and download `bluetti-probe-win-x64` (or `-win-arm64` on an ARM
-PC). It is one self-contained `.exe`; nothing to install. It is not signed yet,
+PC). It isn't part of the release zips. It is one self-contained `.exe`; nothing to install. It is not signed yet,
 so Windows SmartScreen may warn: **More info**, then **Run anyway**.
 
 To build it yourself: install the .NET 10 SDK, then from this folder
@@ -66,10 +161,10 @@ Windows Settings; the probe needs no pairing.
 - `tcp` reads over Wi-Fi with Modbus TCP (turn it on first on the station's
   web page: Settings, Modbus TCP, Enable, port 502). Unit id 1, one connection,
   one register per request, about 3 requests a second.
-- `watch` runs the station monitor, the same loop the tray app will run, and
+- `watch` runs the station monitor, the same loop the tray app runs, and
   prints one line per reading until Ctrl+C (or `--minutes N`): battery, power
   in and out, grid voltage, the 5-minute power average, the time until empty
-  (or full) from that average, and what the taskbar strip will show. Without an
+  (or full) from that average, and what the taskbar text shows. Without an
   IP address it uses Bluetooth every 3 seconds; with one, Wi-Fi every 15
   seconds (the floor; `--interval` can only make it slower). It reconnects
   after the station goes out of range, waits longer after each failed reading
@@ -92,8 +187,12 @@ To save the output to a file: `.\bluetti-probe.exe read --all > probe-ble.txt`.
 
 ### Files
 
-`watch` and `packs` keep the app's files in `%LOCALAPPDATA%\BluettiMonitor`,
-where the tray app will find them:
+`watch`, `packs` and the tray app keep their files in
+`%LOCALAPPDATA%\PowerMonitor`. Earlier builds used
+`%LOCALAPPDATA%\PowerStationMonitor`, `ChargingStationMonitor` or `BluettiMonitor`; the
+first start of a newer build copies `settings.json` and `history.json` from the
+newest of those when the new folder lacks them,
+and leaves the old folder in place:
 
 - `settings.json`: the Bluetooth station that `watch` found, so the next start
   connects without a scan, and the pack count that `packs` found, by serial

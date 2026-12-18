@@ -17,6 +17,21 @@ public class PowerAverageTests
         new() { Model = model, Updated = T0.AddSeconds(seconds), Soc = soc, AcIn = acIn, DcIn = 0, AcOut = acOut, DcOut = dcOut, Packs = packs };
 
     [Fact]
+    public void TimeUntilEmptyCountsTheInvertersLosses()
+    {
+        // BLUETTI's AC500 FAQ: 3072 Wh x 90% / 1000 W. At 50% and 300 W out: 1536 Wh x 0.9 / 300 W.
+        Assert.Equal(new Eta.ToEmpty(276), (R(0, 50, 0, 300) with { Efficiency = 0.9 }).Eta);
+        Assert.Equal(new Eta.ToEmpty(307), R(0, 50, 0, 300).Eta);
+        // Charging isn't changed.
+        Assert.Equal(new Eta.ToFull(128), (R(0, 50, 750, 30) with { Efficiency = 0.9 }).EtaFor(720));
+        // Settings: 90% unless set; a value Settings doesn't allow goes back to 90%.
+        Assert.Equal(90, new AppSettings().InverterEfficiency);
+        Assert.Equal(85, AppSettings.FromJson(new AppSettings { InverterEfficiency = 85 }.ToJson())!.InverterEfficiency);
+        Assert.Equal(90, AppSettings.FromJson(new AppSettings { InverterEfficiency = 0 }.ToJson())!.InverterEfficiency);
+        Assert.Equal(90, AppSettings.FromJson("{}")!.InverterEfficiency);
+    }
+
+    [Fact]
     public void EtaUsesOnePackOnAnAc500()
     {
         // 50 % of one 3072 Wh pack at 300 W: 1536 Wh / 300 W = 5 h 7 min.
@@ -86,26 +101,53 @@ public class HistoryTests
     }
 
     [Fact]
+    public void KeepsNoMoreThanTheLimit()
+    {
+        // 15 minutes kept: raw and minutes both stop at 15 minutes back.
+        var h = new History { Keep = 900 };
+        for (var t = 0; t <= 3600; t += 5) h.Add(t, 100, 50, 60);
+        Assert.Equal(2700, h.Raw[0].T);
+        Assert.True(h.Minutes[0].T >= 3600 - 900 - 60);
+        Assert.True(h.Points(900, 3600).Count > 100); // every reading for the 15-minute view
+
+        // A shorter limit set later drops the rest on the next trim.
+        var day = new History();
+        for (var t = 0; t <= 7200; t += 5) day.Add(t, 100, 50, 60);
+        day.Keep = 900;
+        day.Trim(7200);
+        Assert.Equal(6300, day.Raw[0].T);
+        Assert.True(day.Minutes[0].T >= 7200 - 900);
+    }
+
+    [Fact]
     public void SavesAndLoads()
     {
         var h = new History();
-        Assert.False(h.SetDevice("AC500/2308001483712"));
+        Assert.False(h.SetDevice("AC500/2300000000001"));
         h.Add(60, 100, 10, 50);
         h.Add(125, 0, 0, 52);
-        var loaded = History.FromJson(h.ToJson(), 130)!;
-        Assert.Equal("AC500/2308001483712", loaded.Device);
-        Assert.Equal(h.Raw, loaded.Raw);
+        var json = h.ToJson();
+        // Compact, and only the minutes: every reading of the last hour stays in memory.
+        Assert.DoesNotContain("\n", json);
+        Assert.Contains("\"raw\":[]", json);
+        var loaded = History.FromJson(json, 130)!;
+        Assert.Equal("AC500/2300000000001", loaded.Device);
+        Assert.Empty(loaded.Raw);
         Assert.Equal(h.Minutes, loaded.Minutes);
         Assert.Equal(h.Points(86400, 130), loaded.Points(86400, 130));
+        // The hour view falls back to the saved minutes, then the new readings follow.
+        Assert.Equal([new HistoryPoint(90, 100, 10, 50), new HistoryPoint(150, 0, 0, 52)], loaded.Points(3600, 130));
         Assert.False(loaded.Add(125, 1, 1, 1)); // remembers the last reading
+        Assert.True(loaded.Add(200, 50, 5, 53));
+        Assert.Equal([90.0, 150.0, 200.0], loaded.Points(3600, 200).Select(p => p.T));
 
         // A day later only the minutes that are still within 24 hours stay.
         Assert.Empty(History.FromJson(h.ToJson(), 200000)!.Raw);
         Assert.Null(History.FromJson("not json", 0));
         Assert.Null(History.FromJson("{\"version\":2}", 0));
 
-        Assert.False(loaded.SetDevice("AC500/2308001483712")); // same station keeps it
-        Assert.Equal(h.Raw, loaded.Raw);
+        Assert.False(loaded.SetDevice("AC500/2300000000001")); // same station keeps it
+        Assert.Single(loaded.Raw);
         Assert.True(loaded.SetDevice("AC300/1"));
         Assert.Empty(loaded.Raw); // another station starts afresh
     }
@@ -129,19 +171,27 @@ public class SettingsAndFormatTests
     [Fact]
     public void SettingsRoundTrip()
     {
-        var s = new AppSettings { Connection = Connection.Wifi, WifiHost = "192.168.1.150", BluetoothAddress = 0xC8_47_80_12_34_56 }
-            .WithPacks("2308001483712", 1);
+        var s = new AppSettings { Connection = Connection.Wifi, WifiHost = "192.168.1.20", BluetoothAddress = 0xC8_47_80_12_34_56 }
+            .WithPacks("2300000000001", 1);
         var json = s.ToJson();
         Assert.Contains("\"wifi\"", json, StringComparison.OrdinalIgnoreCase);
         var back = AppSettings.FromJson(json)!;
         Assert.Equal(Connection.Wifi, back.Connection);
-        Assert.Equal("192.168.1.150", back.WifiHost);
+        Assert.Equal("192.168.1.20", back.WifiHost);
         Assert.Equal(s.BluetoothAddress, back.BluetoothAddress);
-        Assert.Equal(1, back.PacksFor("2308001483712"));
+        Assert.Equal(1, back.PacksFor("2300000000001"));
         Assert.Null(back.PacksFor("other"));
         Assert.Null(back.PacksFor(null));
         Assert.Equal(3, back.Interval);
         Assert.Null(AppSettings.FromJson("[1,2"));
+
+        // One name per station, by serial, whichever way it is reached.
+        var named = AppSettings.FromJson(s.WithName("2300000000001", "  Kitchen AC500 ").ToJson())!;
+        Assert.Equal("Kitchen AC500", named.NameFor("2300000000001"));
+        Assert.Null(named.NameFor("other"));
+        Assert.Null(named.NameFor(null));
+        Assert.Null(named.WithName("2300000000001", " ").NameFor("2300000000001"));
+        Assert.Null(AppSettings.FromJson("{\"Names\":null}")!.NameFor("2300000000001"));
 
         var path = Path.Combine(Path.GetTempPath(), $"bluetti-settings-{Guid.NewGuid():N}", "settings.json");
         try
@@ -198,7 +248,7 @@ sealed class FakeSource(TimeProvider time) : IStationSource
         lock (_gate) _connects++;
         Open = true;
         Lost = false;
-        Station = new StationInfo("AC500", "2308001483712");
+        Station = new StationInfo("AC500", "2300000000001");
         return Task.CompletedTask;
     }
 
@@ -256,11 +306,12 @@ public class StationMonitorTests
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var source = new FakeSource(time);
         var errors = new List<string>();
-        await using var m = new StationMonitor(source, new MonitorOptions { Interval = 3, PacksFor = s => s == "2308001483712" ? 2 : null }, time);
+        await using var m = new StationMonitor(source, new MonitorOptions { Interval = 3, PacksFor = s => s == "2300000000001" ? 2 : null }, time);
         m.Failed += errors.Add;
         m.Start();
 
-        await Until(() => source.Reads == 1);
+        // The source counts the read before the monitor stores it: wait for both.
+        await Until(() => source.Reads == 1 && m.Latest is not null && m.Estimate is not null);
         Assert.Equal(1, source.Connects);
         Assert.Equal(2, m.Latest!.Packs); // the saved pack count for this serial
         Assert.Equal(new Eta.ToEmpty(614), m.Estimate);
@@ -379,15 +430,15 @@ public class ModbusTcpSourceTests
             [50002] = 315, [50004] = 0, [50006] = 0, [50022] = 1, [51004] = 42, [57001] = 1, [57005] = 1,
         };
         Text(regs, 50200, "AC500", 6);
-        // 2308001483712 = 0x0219_5F9B_CBC0: four registers, low word first.
-        foreach (var (i, w) in new[] { (0, 0xCBC0), (1, 0x5F9B), (2, 0x0219), (3, 0) }) regs[50206 + i] = (ushort)w;
+        // 2300000000001 = 0x0217_82AE_D801: four registers, low word first.
+        foreach (var (i, w) in new[] { (0, 0xD801), (1, 0x82AE), (2, 0x0217), (3, 0) }) regs[50206 + i] = (ushort)w;
         await using var station = new FakeStation(regs);
         station.WriteEchoes[57005] = 3008;
 
         await using var source = new ModbusTcpSource("127.0.0.1", station.Port);
         Assert.Equal(TimeSpan.FromSeconds(15), source.MinInterval);
         await source.ConnectAsync(default);
-        Assert.Equal(new StationInfo("AC500", "2308001483712"), source.Station);
+        Assert.Equal(new StationInfo("AC500", "2300000000001"), source.Station);
         Assert.True(source.IsConnected);
 
         var r = await source.ReadAsync(default);
@@ -407,5 +458,83 @@ public class ModbusTcpSourceTests
         Assert.False(source.IsConnected); // out of step: the monitor reconnects
         await source.CloseAsync();
         Assert.Equal(1, station.Connections);
+    }
+}
+
+public class ChartScaleTests
+{
+    [Fact]
+    public void ChartTopIsTheStationsCapacityUnlessSettingsFixesIt()
+    {
+        // One 3072 Wh pack: the top is 3072 W, whatever the readings, with round lines under it.
+        Assert.Equal(3072, ChartScale.Top(null, 3072, 1500));
+        Assert.Equal([200.0, 800.0, 1800.0, 3072.0], ChartScale.GridWatts(3072));
+        // Two packs.
+        Assert.Equal(6144, ChartScale.Top(null, 6144, 1500));
+        Assert.Equal([500.0, 1500.0, 3500.0, 6144.0], ChartScale.GridWatts(6144));
+        // Custom wins; with no capacity known, the top fits the readings as before.
+        Assert.Equal(2000, ChartScale.Top(2000, 3072, 1500));
+        Assert.Equal(1600, ChartScale.Top(null, null, 1500));
+        // A fitted top keeps its own round lines.
+        Assert.Equal([50.0, 200.0, 450.0, 800.0], ChartScale.GridWatts(ChartScale.WattTop(600)));
+        // Settings: a top out of range goes back to Automatic.
+        var saved = new AppSettings { ChartTopWatts = 2500 }.ToJson();
+        Assert.Equal(2500, AppSettings.FromJson(saved)!.ChartTopWatts);
+        Assert.Null(AppSettings.FromJson(new AppSettings { ChartTopWatts = -5 }.ToJson())!.ChartTopWatts);
+    }
+
+    [Fact]
+    public void WattAxisIsRoundOnThePercentLines()
+    {
+        // 600 W of charge: the top is 800 W, and the lines read 50, 200, 450 and 800 W.
+        var top = ChartScale.WattTop(600);
+        Assert.Equal(800, top);
+        Assert.Equal([50.0, 200.0, 450.0, 800.0], ChartScale.Lines.Select(h => ChartScale.WattsAt(h, top)));
+        Assert.Equal(80, ChartScale.WattTop(0));
+        Assert.Equal(3200, ChartScale.WattTop(3000));
+        Assert.Equal(32000, ChartScale.WattTop(20000));
+        // From 1000 W up the labels are in kW.
+        Assert.Equal("450 W", ChartScale.Label(450));
+        Assert.Equal("1 kW", ChartScale.Label(1000));
+        Assert.Equal("2.25 kW", ChartScale.Label(2250));
+        Assert.Equal("1.8 kW", ChartScale.Label(1800));
+    }
+
+    [Fact]
+    public void SquareRootKeepsSmallLoadsVisible()
+    {
+        // 50 W next to a 3000 W charge still takes an eighth of the height, not a sixtieth.
+        Assert.Equal(0.125, ChartScale.WattHeight(50, 3200), 3);
+        Assert.Equal(0.5, ChartScale.WattHeight(800, 3200), 3);
+        Assert.Equal(0, ChartScale.WattHeight(-5, 3200));
+        Assert.Equal(1, ChartScale.WattHeight(9999, 3200));
+    }
+
+    [Fact]
+    public void TimeTicksAreRoundAndAwayFromTheEdges()
+    {
+        // An hour ending 12:07 UTC (shown here in UTC): marks every 15 minutes, none within 8 % of an edge.
+        var to = new DateTimeOffset(2026, 12, 17, 12, 7, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var ticks = ChartScale.TimeTicks(to - 3600, to, 7200);
+        Assert.Equal(["11:15", "11:30", "11:45", "12:00"], ticks.Select(t => DateTimeOffset.FromUnixTimeSeconds((long)t).ToString("HH:mm")));
+    }
+
+    [Fact]
+    public void ChartRangeIsOneTheWindowOffers()
+    {
+        Assert.Equal(3600, new AppSettings().ChartRange);
+        Assert.True(new AppSettings().GatherData);
+        Assert.False(AppSettings.FromJson(new AppSettings { GatherData = false }.ToJson())!.GatherData);
+        Assert.Equal(30, new AppSettings().HistorySaveMinutes);
+        Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 60 }.ToJson())!.HistorySaveMinutes);
+        Assert.Equal(30, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 7 }.ToJson())!.HistorySaveMinutes);
+        Assert.Equal(1440, new AppSettings().HistoryKeepMinutes);
+        Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 60 }.ToJson())!.HistoryKeepMinutes);
+        Assert.Equal(1440, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 9 }.ToJson())!.HistoryKeepMinutes);
+        // The chart never asks for more than is kept.
+        Assert.Equal(900, new AppSettings { ChartRange = 86400, HistoryKeepMinutes = 15 }.ChartRangeKept);
+        Assert.Equal(3600, new AppSettings { ChartRange = 3600 }.ChartRangeKept);
+        Assert.Equal(900, AppSettings.FromJson(new AppSettings { ChartRange = 900 }.ToJson())!.ChartRange);
+        Assert.Equal(3600, AppSettings.FromJson(new AppSettings { ChartRange = 1234 }.ToJson())!.ChartRange);
     }
 }

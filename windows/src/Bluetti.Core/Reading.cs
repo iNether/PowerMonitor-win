@@ -35,25 +35,40 @@ public sealed record Reading
     /// <summary>Usable capacity in Wh.</summary>
     public double? CapacityWhNow =>
         PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
-        : CapacityWh.TryGetValue(Model, out var cap) ? cap : null;
+        : CapacityWh.TryGetValue(Model, out var cap) ? cap : Brands.Drivers.Capacity(Model);
 
+    /// <summary>Bluetti unless another brand's driver made the reading.</summary>
+    public Brands.Brand Brand { get; init; } = Brands.Brand.Bluetti;
     public required string Model { get; init; }
     public DateTimeOffset Updated { get; init; } = DateTimeOffset.Now;
     public double? Soc { get; init; }
     public double? AcIn { get; init; }
     /// <summary>Grid (AC input) voltage; 0 while the grid is off, null if the source does not report it.</summary>
     public double? GridVoltage { get; init; }
+    /// <summary>
+    /// The station is on the grid but reports 0 V for it (an AC500 over Wi-Fi does), so
+    /// the grid voltage isn't shown at all, not even as "--".
+    /// </summary>
+    public bool GridVoltageHidden { get; init; }
     public double? DcIn { get; init; }
     public double? AcOut { get; init; }
     /// <summary>DC and USB output; null over Modbus TCP, which does not report it.</summary>
     public double? DcOut { get; init; }
     /// <summary>Battery packs attached to an AC300/AC500, as the user set it; null means one.</summary>
     public int? Packs { get; init; }
+    /// <summary>
+    /// The inverter's efficiency, 0 to 1, as set in Settings (0.9 by default, BLUETTI's figure
+    /// for the AC500). The battery gives out more than the outlets draw, so the time until empty
+    /// counts only this share of the stored energy, as BLUETTI's own runtime formula does.
+    /// </summary>
+    public double Efficiency { get; init; } = 1;
     public bool? AcOn { get; init; }
     public bool? DcOn { get; init; }
     /// <summary>AC output mode (Bluetooth) or inverter status (Modbus TCP).</summary>
     public string? AcMode { get; init; }
     public IReadOnlySet<Output> CanSwitch { get; init; } = new HashSet<Output>();
+    /// <summary>The station's own time to full or empty, where it reports one (some other brands); it wins over the estimate.</summary>
+    public Eta? ReportedEta { get; init; }
 
     public double TotalIn => (AcIn ?? 0) + (DcIn ?? 0);
     public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);
@@ -66,29 +81,36 @@ public sealed record Reading
         string? Text(string n) => values.GetValueOrDefault(n)?.AsText;
 
         var tcp = profile.Transport == Transport.ModbusTcp;
+        var acIn = tcp ? Num(AppFields.GridPower) is { } g ? Math.Max(0, g) : null : Num(AppFields.AcIn);
+        var acMode = tcp ? Text(AppFields.InverterStatus) : Text(AppFields.AcMode);
+        var gridVoltage = PlausibleVoltage(Num(AppFields.GridVoltage) ?? Num(AppFields.TcpGridVoltage));
+        // Over Wi-Fi an AC500 answers 0 V at 50236 even while it takes power from the
+        // grid: that 0 means "not reported", so the voltage is left out.
+        var hidden = tcp && gridVoltage == 0 && (acIn > 0 || acMode?.StartsWith("GridConnected", StringComparison.Ordinal) == true);
         return new Reading
         {
             Model = profile.Model,
             Updated = updated ?? DateTimeOffset.Now,
             Soc = Num(AppFields.Soc),
             // Over Modbus TCP grid power is signed; the Mac app shows input only.
-            AcIn = tcp ? Num(AppFields.GridPower) is { } g ? Math.Max(0, g) : null : Num(AppFields.AcIn),
+            AcIn = acIn,
             DcIn = tcp ? Num(AppFields.SolarIn) : Num(AppFields.DcIn),
             AcOut = Num(AppFields.AcOut),
             DcOut = tcp ? null : Num(AppFields.DcOut),
             Packs = packs,
             AcOn = Flag(AppFields.AcSwitch),
             DcOn = Flag(AppFields.DcSwitch),
-            AcMode = tcp ? Text(AppFields.InverterStatus) : Text(AppFields.AcMode),
-            GridVoltage = PlausibleVoltage(Num(AppFields.GridVoltage)),
+            AcMode = acMode,
+            GridVoltage = hidden ? null : gridVoltage,
+            GridVoltageHidden = hidden,
             CanSwitch = profile.Switches.Keys.ToHashSet(),
         };
     }
 
     public bool? IsOn(Output output) => output == Output.Ac ? AcOn : DcOn;
 
-    /// <summary>Rough time to full or empty from this reading alone. Ignores inverter losses and charge tapering.</summary>
-    public Eta? Eta => EtaFor(TotalIn - TotalOut);
+    /// <summary>Rough time to full or empty from this reading alone. Ignores charge tapering.</summary>
+    public Eta? Eta => ReportedEta ?? EtaFor(TotalIn - TotalOut);
 
     /// <summary>
     /// Time to full or empty at <paramref name="netWatts"/> (input minus output), from this
@@ -108,7 +130,7 @@ public sealed record Reading
         }
         if (netWatts < -PowerAverage.IdleWatts && soc > 0)
         {
-            var minutes = soc / 100 * cap / -netWatts * 60;
+            var minutes = soc / 100 * cap * Efficiency / -netWatts * 60;
             return minutes > MaxEtaMinutes ? null : new Eta.ToEmpty((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
         }
         return null;

@@ -18,7 +18,7 @@ public sealed record StationInfo(string Model, string? Serial, string? Name = nu
 /// </summary>
 public interface IStationSource : IAsyncDisposable
 {
-    /// <summary>"Bluetooth" or "Wi-Fi 192.168.1.150", for messages.</summary>
+    /// <summary>"Bluetooth" or "Wi-Fi 192.168.1.20", for messages.</summary>
     string Description { get; }
 
     /// <summary>The shortest period this source can be polled at.</summary>
@@ -41,6 +41,12 @@ public interface IStationSource : IAsyncDisposable
     /// <summary>Writes the output switch. The caller reads back to confirm.</summary>
     Task SetOutputAsync(Output output, bool on, CancellationToken ct);
 
+    /// <summary>
+    /// Stays connected between readings whatever the settings say: other brands' handshakes
+    /// are long and most of them send values unasked.
+    /// </summary>
+    bool StaysConnected => false;
+
     /// <summary>Closes the link (a no-op when closed). The station takes one connection, so close promptly.</summary>
     Task CloseAsync();
 }
@@ -55,6 +61,9 @@ public sealed record MonitorOptions
 
     /// <summary>The saved battery pack count for a serial number (AC300/AC500), or null for one pack.</summary>
     public Func<string?, int?> PacksFor { get; init; } = _ => null;
+
+    /// <summary>The inverter's efficiency, 0 to 1, for the time until empty (<see cref="Reading.Efficiency"/>).</summary>
+    public double InverterEfficiency { get; init; } = 1;
 
     /// <summary>How far back the time until empty averages the power.</summary>
     public TimeSpan AverageWindow { get; init; } = PowerAverage.DefaultWindow;
@@ -199,7 +208,7 @@ public sealed class StationMonitor : IAsyncDisposable
     async Task<Reading> ReadAsync(CancellationToken ct)
     {
         var reading = await _source.ReadAsync(ct);
-        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs };
+        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = Options.InverterEfficiency };
         Failures = 0;
         Latest = reading;
         Average.Add(reading);
@@ -226,7 +235,7 @@ public sealed class StationMonitor : IAsyncDisposable
             if (!ct.IsCancellationRequested) Failed?.Invoke(ShortMessage(e));
             return;
         }
-        if (ct.IsCancellationRequested || !Options.KeepConnected) await _source.CloseAsync();
+        if (ct.IsCancellationRequested || !Options.KeepConnected && !_source.StaysConnected) await _source.CloseAsync();
     }
 
     /// <summary>
@@ -247,7 +256,7 @@ public sealed class StationMonitor : IAsyncDisposable
             await _source.SetOutputAsync(output, on, ct);
             await Task.Delay(TimeSpan.FromSeconds(1), _time, ct);
             var reading = await ReadAsync(ct);
-            if (!Options.KeepConnected) await _source.CloseAsync();
+            if (!Options.KeepConnected && !_source.StaysConnected) await _source.CloseAsync();
             return reading.IsOn(output) == on;
         }
         catch
@@ -267,7 +276,7 @@ public sealed class StationMonitor : IAsyncDisposable
         var text = e.Message.Trim();
         var cut = text.IndexOfAny(['\r', '\n']);
         if (cut > 0) text = text[..cut];
-        return text.Length > 120 ? text[..117] + "..." : text;
+        return text.Length > 300 ? text[..297] + "..." : text;
     }
 
     public async ValueTask DisposeAsync()

@@ -81,7 +81,7 @@ static int Usage()
               until empty. Without an IP address it uses Bluetooth: the station saved by the
               last watch, else the first one a scan finds (then saved). With an IP address it
               uses Wi-Fi, every 15 s or slower. --per-reading connects for each reading.
-              Only reads. Saves the station and the history in %LOCALAPPDATA%\BluettiMonitor.
+              Only reads. Saves the station and the history in %LOCALAPPDATA%\PowerMonitor.
 
         Disconnect the BLUETTI phone app first: the station takes one Bluetooth connection at a time.
         """);
@@ -346,7 +346,7 @@ static class Commands
 
     public static async Task<int> ReadTcp(Options o)
     {
-        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.1.150"); return 2; }
+        if (o.Host is null) { Log("Give the station's IP address, e.g. bluetti-probe tcp 192.168.1.20"); return 2; }
         Log($"Connecting to {o.Host}:{o.Port} (Modbus TCP, unit 1)...");
         var conn = new TcpConnection(o.Host, o.Port, Log);
         try

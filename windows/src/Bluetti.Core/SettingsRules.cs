@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Checks for what the Settings window lets the user type.
+
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace Bluetti.Core;
+
+public static partial class SettingsRules
+{
+    /// <summary>Models whose battery is counted in 3072 Wh packs (B300/B300S).</summary>
+    public static bool HasPacks(string model) => model is "AC300" or "AC500";
+
+    /// <summary>null if <paramref name="host"/> is an IP address or host name, otherwise what's wrong.</summary>
+    public static string? CheckHost(string host)
+    {
+        host = host.Trim();
+        if (host.Length == 0) return "Enter the station's IP address, such as 192.168.1.20.";
+        if (IPAddress.TryParse(host, out var ip))
+            return host.Contains('.') && host.Split('.').Length != 4 && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                ? $"\"{host}\" isn't a full IP address; it needs four numbers, such as 192.168.1.20."
+                : null;
+        return HostName().IsMatch(host) && !host.All(c => char.IsDigit(c) || c == '.')
+            ? null
+            : $"\"{host}\" isn't an IP address or host name.";
+    }
+
+    [GeneratedRegex(@"^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$")]
+    private static partial Regex HostName();
+}

@@ -4,6 +4,7 @@
 // scan, open, one request at a time, close. Used by bluetti-probe and BleSource.
 
 using Bluetti.Core;
+using Bluetti.Core.Brands;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -12,9 +13,15 @@ using Windows.Storage.Streams;
 
 namespace Bluetti.Ble;
 
-/// <summary>A station seen while scanning.</summary>
-public sealed record Found(ulong Address, string? Name, short Rssi, string? Model, bool? Encrypted, bool HasService)
+/// <summary>A station seen while scanning: a Bluetti one, or another brand's (<paramref name="Other"/>).</summary>
+public sealed record Found(ulong Address, string? Name, short Rssi, string? Model, bool? Encrypted, bool HasService,
+    DetectedStation? Other = null)
 {
+    public Brand Brand => Other?.Brand ?? Brand.Bluetti;
+
+    /// <summary>The brand and model, e.g. "BLUETTI AC500" or "EcoFlow River 3".</summary>
+    public string Title => Other is { } o ? $"{o.Brand.DisplayName()} {o.Model}" : $"BLUETTI {Model ?? Name ?? "station"}";
+
     public string AddressText => FormatAddress(Address);
 
     public static string FormatAddress(ulong a) =>
@@ -42,13 +49,15 @@ public static class Ble
         return null;
     }
 
-    /// <summary>Scans for Bluetti stations for <paramref name="duration"/>, reporting each one when first seen and again when its name arrives.</summary>
+    /// <summary>Scans for Bluetti and other brands' stations for <paramref name="duration"/>, reporting each one when first seen and again when its name arrives.</summary>
     /// <param name="stopWhen">Ends the scan early once a station it accepts has been seen with its name.</param>
     public static async Task<List<Found>> ScanAsync(TimeSpan duration, Action<Found> onFound, CancellationToken ct = default,
         Func<Found, bool>? stopWhen = null)
     {
         using var early = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var seen = new Dictionary<ulong, Found>();
+        // Each device's packets so far, merged as CoreBluetooth merges them on the Mac.
+        var heard = new Dictionary<ulong, Advertisement>();
         var reported = new HashSet<ulong>();
         var gate = new object();
         BluetoothLEAdvertisementWatcherStoppedEventArgs? stopped = null;
@@ -59,22 +68,32 @@ public static class Ble
         {
             var adv = a.Advertisement;
             bool? encrypted = null;
+            byte[]? manufacturer = null;
             foreach (var m in adv.ManufacturerData)
             {
-                var data = Read(m.Data);
-                encrypted ??= Names.IsEncrypted(Names.WithCompanyId(m.CompanyId, data));
+                var data = Names.WithCompanyId(m.CompanyId, Read(m.Data));
+                manufacturer ??= data;
+                encrypted ??= Names.IsEncrypted(data);
             }
             var hasService = adv.ServiceUuids.Contains(BluettiUuid.Service);
             var name = string.IsNullOrEmpty(adv.LocalName) ? null : adv.LocalName;
+            var services = adv.ServiceUuids.Select(BleUuid.Text).ToList();
+            var serviceData = ServiceData(adv);
             lock (gate)
             {
                 var old = seen.GetValueOrDefault(a.BluetoothAddress);
                 name ??= old?.Name;
-                var found = new Found(a.BluetoothAddress, name, a.RawSignalStrengthInDBm, Names.ModelFromName(name),
-                    encrypted ?? old?.Encrypted, hasService || old?.HasService == true);
+                var model = Names.ModelFromName(name);
+                var ad = new Advertisement(name, manufacturer, services, serviceData).Over(heard.GetValueOrDefault(a.BluetoothAddress));
+                heard[a.BluetoothAddress] = ad;
+                // Another brand: only when the name is not a Bluetti one, as on the Mac.
+                var other = model is null ? Drivers.Detect(ad) ?? old?.Other : null;
+                var found = new Found(a.BluetoothAddress, name, a.RawSignalStrengthInDBm, model,
+                    other is null ? encrypted ?? old?.Encrypted : null, other is null && (hasService || old?.HasService == true), other);
                 seen[a.BluetoothAddress] = found;
                 // The name often comes in a later scan response, so report again once it does.
-                if (IsBluetti(found) && (reported.Add(found.Address) || old?.Name is null && name is not null))
+                if (IsStation(found) && (reported.Add(found.Address) || old?.Name is null && name is not null
+                                         || old?.Other is null && other is not null))
                 {
                     onFound(found);
                     if (stopWhen?.Invoke(found) == true) early.Cancel();
@@ -97,10 +116,41 @@ public static class Ble
         }
         if (stopped is { Error: not BluetoothError.Success } s)
             throw new InvalidOperationException($"Bluetooth scan stopped: {s.Error}");
-        lock (gate) return seen.Values.Where(IsBluetti).OrderByDescending(f => f.Rssi).ToList();
+        lock (gate) return seen.Values.Where(IsStation).OrderByDescending(f => f.Rssi).ToList();
     }
 
-    static bool IsBluetti(Found f) => f.Model is not null || f.Encrypted is not null || f.HasService;
+    static bool IsBluetti(Found f) => f.Other is null && (f.Model is not null || f.Encrypted is not null || f.HasService);
+
+    static bool IsStation(Found f) => f.Other is not null || IsBluetti(f);
+
+    /// <summary>Service data by UUID ("BDEE"), from the 16-, 32- and 128-bit service data sections.</summary>
+    static Dictionary<string, byte[]> ServiceData(BluetoothLEAdvertisement adv)
+    {
+        var result = new Dictionary<string, byte[]>();
+        foreach (var section in adv.DataSections)
+        {
+            var size = section.DataType switch { 0x16 => 2, 0x20 => 4, 0x21 => 16, _ => 0 };
+            if (size == 0) continue;
+            var bytes = Read(section.Data);
+            if (bytes.Length < size) continue;
+            var uuid = size switch
+            {
+                2 => BleUuid.Parse(((bytes[1] << 8) | bytes[0]).ToString("X4")),
+                4 => BleUuid.Parse(BitConverter.ToUInt32(bytes, 0).ToString("X8")),
+                _ => Reverse(bytes.AsSpan(0, 16)),
+            };
+            result[BleUuid.Text(uuid)] = bytes[size..];
+        }
+        return result;
+    }
+
+    /// <summary>A 128-bit UUID sent least significant byte first.</summary>
+    static Guid Reverse(ReadOnlySpan<byte> littleEndian)
+    {
+        var big = littleEndian.ToArray();
+        Array.Reverse(big);
+        return new Guid(big, bigEndian: true);
+    }
 
     public static byte[] Read(IBuffer buffer)
     {
@@ -176,10 +226,21 @@ public sealed class BleLink : IAsyncDisposable
     }
 
     /// <param name="encrypted">The scan's encryption marker; null if unknown (then the station's challenge decides).</param>
-    public static async Task<BleLink> OpenAsync(ulong address, bool? encrypted, Action<string> log, Action<string> trace)
+    /// <param name="waitForDrop">The last connection failed or was closed just now: give Windows time to drop it first.</param>
+    public static async Task<BleLink> OpenAsync(ulong address, bool? encrypted, Action<string> log, Action<string> trace,
+        bool waitForDrop = false)
     {
         var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
             ?? throw new InvalidOperationException($"Station {Found.FormatAddress(address)} not found. Is it in range and switched on?");
+        // Windows drops a link a few seconds after its last handle goes. Reopened before
+        // that, the station sees no new connection and may send no key-exchange challenge.
+        if (waitForDrop && device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+        {
+            log("Windows still holds the last connection; waiting up to 10 s for it to drop...");
+            for (var i = 0; i < 20 && device.ConnectionStatus == BluetoothConnectionStatus.Connected; i++)
+                await Task.Delay(500);
+            log($"  now {device.ConnectionStatus}");
+        }
         GattSession? session = null;
         GattDeviceService? service = null;
         try
@@ -239,7 +300,18 @@ public sealed class BleLink : IAsyncDisposable
             {
                 try
                 {
-                    await link.WaitForHandshakeAsync();
+                    try
+                    {
+                        await link.WaitForHandshakeAsync();
+                    }
+                    catch (ModbusException) when (!link.HeardAnything)
+                    {
+                        // Not a byte from the station: it may not have noticed notifications
+                        // going on, as when Windows kept the last connection. Ask once more.
+                        log("  no challenge from the station; turning notifications off and on to ask again");
+                        await link.RenotifyAsync();
+                        await link.WaitForHandshakeAsync();
+                    }
                 }
                 catch
                 {
@@ -258,10 +330,10 @@ public sealed class BleLink : IAsyncDisposable
         }
     }
 
-    static string Describe(Exception e) => $"{e.Message.Trim()} ({e.GetType().Name}, 0x{e.HResult:X8})";
+    internal static string Describe(Exception e) => $"{e.Message.Trim()} ({e.GetType().Name}, 0x{e.HResult:X8})";
 
     /// <summary>Runs an optional step, logging instead of failing when Windows refuses it.</summary>
-    static async Task<bool> Try(Action<string> log, string step, Func<Task> action)
+    internal static async Task<bool> Try(Action<string> log, string step, Func<Task> action)
     {
         try
         {
@@ -287,6 +359,8 @@ public sealed class BleLink : IAsyncDisposable
                 var r = await device.GetGattServicesForUuidAsync(BluettiUuid.Service, mode);
                 log($"  service FF00 ({mode}): {r.Status}, {r.Services.Count} found{Protocol(r.ProtocolError)}");
                 if (r.Status == GattCommunicationStatus.Success && r.Services.Count > 0) found = r.Services[0];
+                // Every service handle left open keeps the station connected.
+                foreach (var other in r.Services.Skip(1)) other.Dispose();
             });
             if (found is not null) return found;
         }
@@ -296,6 +370,7 @@ public sealed class BleLink : IAsyncDisposable
             var r = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
             log($"  all services: {r.Status}, {string.Join(" ", r.Services.Select(x => x.Uuid.ToString()[4..8].ToUpperInvariant()))}{Protocol(r.ProtocolError)}");
             any = r.Services.FirstOrDefault(x => x.Uuid == BluettiUuid.Service);
+            foreach (var other in r.Services.Where(x => !ReferenceEquals(x, any))) other.Dispose();
         });
         return any;
     }
@@ -319,7 +394,29 @@ public sealed class BleLink : IAsyncDisposable
         throw new InvalidOperationException($"Characteristic {name} not found.");
     }
 
-    async Task WaitForHandshakeAsync()
+    /// <summary>The station has sent at least one notification since the link opened.</summary>
+    public bool HeardAnything { get { lock (_gate) return _heard; } }
+    bool _heard;
+
+    /// <summary>Turns notifications off and on again, which makes the station start the key exchange anew.</summary>
+    public async Task RenotifyAsync()
+    {
+        try
+        {
+            await _notify.WriteClientCharacteristicConfigurationDescriptorAsync(
+                GattClientCharacteristicConfigurationDescriptorValue.None);
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _log($"  notifications off: {Describe(e)}");
+        }
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        var status = await _notify.WriteClientCharacteristicConfigurationDescriptorAsync(
+            GattClientCharacteristicConfigurationDescriptorValue.Notify);
+        _log($"  notifications on again: {status}");
+    }
+
+    internal async Task WaitForHandshakeAsync()
     {
         if (_handshake.Task.IsCompleted) { await _handshake.Task; return; }
         _log("The station encrypts its Bluetooth traffic; doing the key exchange...");
@@ -425,6 +522,7 @@ public sealed class BleLink : IAsyncDisposable
         List<byte[]> sends = [];
         lock (_gate)
         {
+            _heard = true;
             var partialReply = _command is not null && _buffer.Count > 0;
             if (_crypto is null && _encrypted != false && EncryptedSession.IsChallenge(bytes, partialReply))
             {
