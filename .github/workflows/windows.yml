@@ -150,6 +150,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: windows/release-notes
       - uses: actions/download-artifact@v8
         with:
           name: release-zips
@@ -166,6 +169,12 @@ jobs:
             exit 1
           fi
           if [ -n "$CHANNEL" ]; then title="PowerMonitor $VERSION (outages)"; else title="PowerMonitor $VERSION"; fi
-          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "$title" \
-            --notes "Unzip, then run PowerMonitor.exe in the PowerMonitor folder. Windows 11. The app isn't signed, so SmartScreen asks once: More info, then Run anyway."
+          # The notes come from windows/release-notes/<version><channel>.md when there is one.
+          notes="windows/release-notes/$VERSION$CHANNEL.md"
+          if [ -f "$notes" ]; then
+            gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "$title" --notes-file "$notes"
+          else
+            gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "$title" \
+              --notes "Unzip, then run PowerMonitor.exe in the PowerMonitor folder. Windows 11. The app isn't signed, so SmartScreen asks once: More info, then Run anyway."
+          fi
 
