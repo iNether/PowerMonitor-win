@@ -70,8 +70,9 @@ public static class OutageSources
             U("https://yasno.ua/grafiki-vidklyuchen"), new AddressSource.Yasno(25, 902, HasCities: false)),
         new("kyiv-region", Loc.Key("Kyiv region"), Loc.Key("DTEK Kyiv Regional Electric Networks"), Powerguard("kyiv-region.json"),
             U("https://www.dtek-krem.com.ua/ua/shutdowns")),
+        // The schedule comes from YASNO's service; the page people go to is DTEK Dnipro's own.
         new("dnipro", Loc.Key("Dnipro region (DTEK)"), Loc.Key("DTEK Dnipro Electric Networks (YASNO)"), new ScheduleSource.Yasno(3, 301),
-            U("https://yasno.ua/grafiki-vidklyuchen"), new AddressSource.Yasno(3, 301, HasCities: true)),
+            U("https://www.dtek-dnem.com.ua/ua/shutdowns"), new AddressSource.Yasno(3, 301, HasCities: true)),
         new("dnipro-cek", Loc.Key("Dnipro region (CEK)"), Loc.Key("CEK (YASNO)"), new ScheduleSource.Yasno(3, 303), U("https://www.cek.dp.ua"),
             new AddressSource.Yasno(3, 303, HasCities: true)),
         new("odesa", Loc.Key("Odesa region"), Loc.Key("DTEK Odesa Electric Networks"), Powerguard("odesa.json"),
