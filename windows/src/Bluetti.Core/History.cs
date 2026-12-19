@@ -20,11 +20,14 @@ public readonly record struct HistoryPoint(double T, double Input, double Output
 public sealed class History
 {
     public const double RawKeep = 3600;
-    public const double MinutesKeep = 24 * 3600;
+    /// <summary>A day: the chart's longest span.</summary>
+    public const double DayKeep = 24 * 3600;
+    /// <summary>Two weeks: the most history kept (Settings keeps a week by default).</summary>
+    public const double MinutesKeep = 14 * DayKeep;
 
     /// <summary>
-    /// How far back to keep anything, in seconds (Settings: 15 min, 1 h or 24 h). Raw readings
-    /// stay for an hour at most and minutes for a day at most, both cut to this.
+    /// How far back to keep anything, in seconds (Settings: 15 min, 1 h, 24 h, 7 or 14 days). Raw
+    /// readings stay for an hour at most and minutes for two weeks at most, both cut to this.
     /// </summary>
     public double Keep { get; set; } = MinutesKeep;
     double RawWindow => Math.Min(RawKeep, Keep);
