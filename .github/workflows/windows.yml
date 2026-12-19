@@ -11,7 +11,14 @@ on:
     tags: ["win-v*"]
   pull_request:
     paths: ["windows/**", ".github/workflows/windows.yml"]
+  # Run workflow on the Actions tab: with "Make a draft release" ticked it makes the same
+  # draft release as a tag, for the branch picked (main, or ukraine for the outages build).
   workflow_dispatch:
+    inputs:
+      release:
+        description: Make a draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -140,12 +147,14 @@ jobs:
           name: bluetti-probe-win-arm64
           path: out/win-arm64/bluetti-probe.exe
 
-  # Runs only for a win-v* tag. It makes a draft release, which stays hidden until it's published
-  # by hand on GitHub. The tag must match the version in windows/Directory.Build.props and the
-  # build's channel: win-v0.1.0 for main, win-v0.1.0-ua for the outages build.
+  # Runs for a win-v* tag, or from Run workflow with "Make a draft release" ticked. It makes a
+  # draft release, which stays hidden until it's published by hand on GitHub. A tag must match
+  # the version in windows/Directory.Build.props and the build's channel: win-v1.0.0 for main,
+  # win-v1.0.0-ua for the outages build. From Run workflow the tag is named that way, and
+  # GitHub makes it on the built commit when the release is published.
   draft-release:
     needs: windows
-    if: startsWith(github.ref, 'refs/tags/win-v')
+    if: startsWith(github.ref, 'refs/tags/win-v') || (github.event_name == 'workflow_dispatch' && inputs.release)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -160,21 +169,27 @@ jobs:
       - name: Make the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           VERSION: ${{ needs.windows.outputs.version }}
           CHANNEL: ${{ needs.windows.outputs.channel }}
         run: |
+          if [ -z "$TAG" ]; then TAG="win-v$VERSION$CHANNEL"; fi
           if [ "$TAG" != "win-v$VERSION$CHANNEL" ]; then
             echo "::error::Tag $TAG doesn't match this build (win-v$VERSION$CHANNEL). Change the tag or the version in windows/Directory.Build.props."
             exit 1
+          fi
+          # Publishing a release made from Run workflow creates its tag, which runs this again.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG already has a release; nothing to do."
+            exit 0
           fi
           if [ -n "$CHANNEL" ]; then title="PowerMonitor $VERSION (outages)"; else title="PowerMonitor $VERSION"; fi
           # The notes come from windows/release-notes/<version><channel>.md when there is one.
           notes="windows/release-notes/$VERSION$CHANNEL.md"
           if [ -f "$notes" ]; then
-            gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "$title" --notes-file "$notes"
+            gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$title" --notes-file "$notes"
           else
-            gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "$title" \
+            gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$title" \
               --notes "Unzip, then run PowerMonitor.exe in the PowerMonitor folder. Windows 11. The app isn't signed, so SmartScreen asks once: More info, then Run anyway."
           fi
 
