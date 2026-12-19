@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Protocol, register maps and readings. No Windows dependencies, so the tests run on Linux too. -->
+  <!-- Protocol, register maps and readings. No Windows dependencies but the USB link for Voltronic inverters, which is marked Windows-only, so the tests run on Linux too. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Bluetti.Core</RootNamespace>
@@ -9,6 +9,10 @@
     <EmbeddedResource Include="Data\modbus-tcp.json" LogicalName="Bluetti.Core.Data.modbus-tcp.json" />
     <!-- Translations: Strings\<lang>.json, read by Loc. -->
     <EmbeddedResource Include="Strings\*.json" LogicalName="Bluetti.Core.Strings.%(Filename).json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- USB and RS485 adapters for the serial inverters. Microsoft's own package; works on Linux too. -->
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Bluetti.Core.Tests" />
