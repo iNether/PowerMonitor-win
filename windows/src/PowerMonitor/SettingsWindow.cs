@@ -101,6 +101,8 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _remote = new();
     readonly ToggleSwitch _showChart = new();
     readonly ToggleSwitch _debugLog = new();
+    readonly ToggleSwitch _checkUpdates = new();
+    readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
     readonly ComboBox _keep = new() { Header = Loc.T("Keep in memory for the chart"), Width = 260 };
     readonly ComboBox _fit = new() { Header = Loc.T("Fit graph"), Width = 260 };
@@ -300,6 +302,15 @@ sealed class SettingsWindow : Window
         Describe(_debugLog, Loc.T("Debug log"), null,
             Loc.T("For reporting a problem: connection steps and errors go to connection.log, and where the taskbar text sits to taskbar.log, in the settings folder. Serial numbers and Bluetooth addresses are hidden. Off: neither file is written."));
 
+        Describe(_checkUpdates, Loc.T("Check for updates"), Loc.F("This is version {0}.", UpdateCheck.Show(Channel.Current)),
+            Loc.T("Once each time Power Monitor starts, it asks GitHub whether a newer release of this build is out, and tells you. Nothing is downloaded or installed."));
+        if (_host.Update is { } update)
+        {
+            _updateLink.Content = Loc.F("Version {0} is available on GitHub", update.Text);
+            _updateLink.Click += (_, _) => Channel.Open(update.Page);
+        }
+        else _updateLink.Visibility = Visibility.Collapsed;
+
         _gridWifiNote.Text = Loc.T("The AC300 and AC500 don't send it over Wi-Fi.");
         Tip(_limits, Loc.T("Yellow or red outside these limits, on the taskbar and in the window."));
         Tip(_gridDefaults, Loc.T("For 230 V: red outside 176-253 V (AC500 manual), yellow below 207 V (EN 50160)."));
@@ -442,7 +453,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog));
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip }) _stationOnly.Add(e);
@@ -500,6 +511,7 @@ sealed class SettingsWindow : Window
         _gather.IsOn = _draft.GatherData;
         _showChart.IsOn = _draft.ShowChart;
         _debugLog.IsOn = _draft.DebugLog;
+        _checkUpdates.IsOn = _draft.CheckUpdates;
         _api.IsOn = _draft.LocalApi;
         _apiLan.IsOn = _draft.LocalApiLan;
         _apiPort.Value = _draft.LocalApiPort;
@@ -1112,6 +1124,7 @@ sealed class SettingsWindow : Window
             WindowY = now.WindowY,
             ScheduleStyle = now.ScheduleStyle,
             ScheduleCollapsed = now.ScheduleCollapsed,
+            UpdateNotified = now.UpdateNotified,
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             TaskbarBatteryIcon = _batteryOnStrip.IsOn,
             GridRange = range,
@@ -1128,6 +1141,7 @@ sealed class SettingsWindow : Window
             GatherData = _gather.IsOn,
             ShowChart = _showChart.IsOn,
             DebugLog = _debugLog.IsOn,
+            CheckUpdates = _checkUpdates.IsOn,
             LocalApi = _api.IsOn,
             LocalApiLan = _apiLan.IsOn,
             LocalApiPort = double.IsNaN(_apiPort.Value) ? LocalApiServer.DefaultPort
