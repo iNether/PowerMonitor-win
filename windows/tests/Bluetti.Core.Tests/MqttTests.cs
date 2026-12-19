@@ -339,7 +339,8 @@ public class MqttBridgeTests
         {
             await bridge.DisposeAsync();
         }
-        Assert.Contains(broker.Published, m => m.Topic == "powermonitor/ab12/availability" && m.Payload == "offline");
+        // Said before the goodbye; the broker may still be reading it.
+        await broker.WaitForAsync(m => m.Topic == "powermonitor/ab12/availability" && m.Payload == "offline");
     }
 
     [Fact]
