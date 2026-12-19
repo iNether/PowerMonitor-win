@@ -20,9 +20,10 @@ public class HistoryForecastTests
     }
 
     [Fact]
-    public void NeedsAnHourOfHistory()
+    public void NeedsFiveMinutesOfHistory()
     {
-        Assert.Null(HistoryMath.AverageOutput(Minutes(59, _ => 300)));
+        Assert.Null(HistoryMath.AverageOutput(Minutes(4, _ => 300)));
+        Assert.Equal(300, HistoryMath.AverageOutput(Minutes(5, _ => 300))!.Value, 6);
         Assert.Null(HistoryMath.AverageOutput([]));
     }
 
@@ -30,9 +31,9 @@ public class HistoryForecastTests
     public void TheHoverLineSaysItComesFromTheHistory()
     {
         var now = Outages.KyivDay(2026, 12, 5).AddHours(9);
-        Assert.Equal("At the usual load (from the history): until 15:09 (~6 h 9 min)",
-            new GridOffProjection(300, 60, 369).UntilByHistory(now));
-        Assert.Equal("At the usual load (from the history): nothing draws power",
-            new GridOffProjection(0, 60, null).UntilByHistory(now));
+        Assert.Equal("At the usual load of the last 6 h: until 15:09 (~6 h 9 min)",
+            new GridOffProjection(300, 60, 369) { HistoryMinutes = 360 }.UntilByHistory(now));
+        Assert.Equal("At the usual load of the last 25 min: nothing draws power",
+            new GridOffProjection(0, 60, null) { HistoryMinutes = 25 }.UntilByHistory(now));
     }
 }

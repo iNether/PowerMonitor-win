@@ -615,9 +615,10 @@ public class ChartScaleTests
         Assert.Equal(30, new AppSettings().HistorySaveMinutes);
         Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 60 }.ToJson())!.HistorySaveMinutes);
         Assert.Equal(30, AppSettings.FromJson(new AppSettings { HistorySaveMinutes = 7 }.ToJson())!.HistorySaveMinutes);
-        Assert.Equal(1440, new AppSettings().HistoryKeepMinutes);
+        Assert.Equal(7 * 1440, new AppSettings().HistoryKeepMinutes);
+        Assert.Equal(7 * 1440, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 7 * 1440 }.ToJson())!.HistoryKeepMinutes);
         Assert.Equal(60, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 60 }.ToJson())!.HistoryKeepMinutes);
-        Assert.Equal(1440, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 9 }.ToJson())!.HistoryKeepMinutes);
+        Assert.Equal(7 * 1440, AppSettings.FromJson(new AppSettings { HistoryKeepMinutes = 9 }.ToJson())!.HistoryKeepMinutes);
         // The chart never asks for more than is kept.
         Assert.Equal(900, new AppSettings { ChartRange = 86400, HistoryKeepMinutes = 15 }.ChartRangeKept);
         Assert.Equal(3600, new AppSettings { ChartRange = 3600 }.ChartRangeKept);

@@ -1,8 +1,8 @@
 {
   "24-hour ring": "Коло на 24 години",
   "About 10 minutes before each outage on the schedule of your queue.": "Приблизно за 10 хвилин до кожного відключення за графіком вашої черги.",
-  "At the usual load (from the history): nothing draws power": "За звичного споживання (з історії): нічого не споживає енергію",
-  "At the usual load (from the history): until {0} (~{1})": "За звичного споживання (з історії): до {0} (~{1})",
+  "At the usual load of the last {0}: nothing draws power": "За звичного споживання за останні {0}: нічого не споживає енергію",
+  "At the usual load of the last {0}: until {1} (~{2})": "За звичного споживання за останні {0}: до {1} (~{2})",
   "Battery is not running down": "Батарея не розряджається",
   "Battery until ~{0}": "Батареї вистачить до ~{0}",
   "Battery won't last the outage": "Батареї не вистачить на відключення",

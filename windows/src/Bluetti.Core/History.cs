@@ -20,11 +20,14 @@ public readonly record struct HistoryPoint(double T, double Input, double Output
 public sealed class History
 {
     public const double RawKeep = 3600;
-    public const double MinutesKeep = 24 * 3600;
+    /// <summary>A day: the chart's longest span.</summary>
+    public const double DayKeep = 24 * 3600;
+    /// <summary>Two weeks: the most history kept (Settings keeps a week by default).</summary>
+    public const double MinutesKeep = 14 * DayKeep;
 
     /// <summary>
-    /// How far back to keep anything, in seconds (Settings: 15 min, 1 h or 24 h). Raw readings
-    /// stay for an hour at most and minutes for a day at most, both cut to this.
+    /// How far back to keep anything, in seconds (Settings: 15 min, 1 h, 24 h, 7 or 14 days). Raw
+    /// readings stay for an hour at most and minutes for two weeks at most, both cut to this.
     /// </summary>
     public double Keep { get; set; } = MinutesKeep;
     double RawWindow => Math.Min(RawKeep, Keep);
@@ -319,12 +322,15 @@ public sealed class RecentOutput
 
 public static class HistoryMath
 {
-    /// <summary>An hour of minutes: less says too little about the usual load.</summary>
-    public const int MinAverageMinutes = 60;
+    /// <summary>
+    /// Five minutes of gathered history: enough to show the line soon after starting to gather
+    /// (an hour kept it hidden for most of the first hour, and always with "Keep 1 hour").
+    /// </summary>
+    public const int MinAverageMinutes = 5;
 
     /// <summary>
     /// The average output over the gathered minutes (the last 24 hours at most), for the
-    /// history-based battery time on the schedule; null with less than an hour of them.
+    /// history-based battery time on the schedule; null with less than five of them.
     /// </summary>
     public static double? AverageOutput(IReadOnlyList<HistoryPoint> minutes, int minCount = MinAverageMinutes)
     {

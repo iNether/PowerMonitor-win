@@ -68,7 +68,8 @@ Windows Settings; the app needs no pairing.
   top is the station's capacity (the AC300 and AC500 with the packs set in
   Settings), or a top you choose with **Fit graph: Custom**. With
   **Gather Data (Local)** off there is no chart and nothing is recorded;
-  **Show chart** off hides the chart and keeps recording.
+  **Show chart** off hides the chart and keeps recording. The history is kept for
+  7 days by default (15 minutes to 14 days in Settings).
 - **Outputs:** the AC and DC switches send a command only when you flip them,
   and ask first when you turn off an output that is powering something. Other
   apps and Home Assistant can switch them too, only with
@@ -118,7 +119,7 @@ outage-data-ua mirrors for the other regions), and nothing while outages are off
   long the battery would last if the grid went off now, from the last 5 seconds
   of output. A lighter line through the middle of the bar or ring shows the same
   at the usual load, the average of the gathered history (the last 24 hours, once
-  there is an hour of it; Gather Data on). With the schedule collapsed to today's
+  there are 5 minutes of it; Gather Data on). With the schedule collapsed to today's
   bar, the part past midnight goes round again in a thin strip under it. The schedule colours (power on, outage, possible outage) can be
   changed in Settings.
 - **Countdown:** the time to the next outage, or to the planned end of the
