@@ -18,8 +18,8 @@ public sealed class PowerAverage(TimeSpan window)
 
     public static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(5);
 
-    readonly Queue<(DateTimeOffset T, double In, double Out)> _points = new();
-    double _sumIn, _sumOut;
+    readonly Queue<(DateTimeOffset T, double In, double Out, double Net)> _points = new();
+    double _sumIn, _sumOut, _sumNet;
     int _direction; // +1 charging, -1 draining, 0 idle or unknown
 
     public PowerAverage() : this(DefaultWindow) { }
@@ -35,27 +35,29 @@ public sealed class PowerAverage(TimeSpan window)
     public double? Input => _points.Count == 0 ? null : _sumIn / _points.Count;
     public double? Output => _points.Count == 0 ? null : _sumOut / _points.Count;
 
-    /// <summary>Average input minus average output, in W; null before the first reading.</summary>
-    public double? Net => _points.Count == 0 ? null : (_sumIn - _sumOut) / _points.Count;
+    /// <summary>Average power into the battery (<see cref="Reading.Net"/>), in W; null before the first reading.</summary>
+    public double? Net => _points.Count == 0 ? null : _sumNet / _points.Count;
 
     /// <summary>Adds a reading. Readings without input or output power are skipped.</summary>
     public void Add(Reading r)
     {
         if (r.AcIn is null || r.AcOut is null) return;
         if (_points.Count > 0 && r.Updated <= _points.Last().T) return; // out of order or repeated
-        var net = r.TotalIn - r.TotalOut;
+        var net = r.Net;
         var direction = net > IdleWatts ? 1 : net < -IdleWatts ? -1 : 0;
         if (direction != 0 && _direction != 0 && direction != _direction) Clear();
         if (direction != 0) _direction = direction;
 
-        _points.Enqueue((r.Updated, r.TotalIn, r.TotalOut));
+        _points.Enqueue((r.Updated, r.TotalIn, r.TotalOut, net));
         _sumIn += r.TotalIn;
         _sumOut += r.TotalOut;
+        _sumNet += net;
         while (_points.Count > 0 && _points.Peek().T < r.Updated - Window)
         {
             var old = _points.Dequeue();
             _sumIn -= old.In;
             _sumOut -= old.Out;
+            _sumNet -= old.Net;
         }
     }
 
@@ -65,7 +67,7 @@ public sealed class PowerAverage(TimeSpan window)
     public void Clear()
     {
         _points.Clear();
-        _sumIn = _sumOut = 0;
+        _sumIn = _sumOut = _sumNet = 0;
         _direction = 0;
     }
 }
