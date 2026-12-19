@@ -59,8 +59,11 @@ Windows Settings; the app needs no pairing.
 - **Window** (click the tray icon or the text): the battery ring, power in and
   out, time until empty or full from the last 5 minutes, the AC and DC output
   switches, and the station's name or model. The time until empty counts the
-  inverter's losses: 90% efficiency by default, BLUETTI's figure for the AC500,
-  changeable in Settings. The icon in the top-left corner opens this repository.
+  inverter's losses. On Automatic (the default) the efficiency is worked out from
+  the gathered history: what went out against what the battery lost, over
+  stretches where the battery fell 10% or more with nothing charging it, once
+  they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
+  by default, BLUETTI's figure for the AC500. The icon in the top-left corner opens this repository.
   The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in

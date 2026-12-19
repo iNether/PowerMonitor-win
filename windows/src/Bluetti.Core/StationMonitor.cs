@@ -87,9 +87,13 @@ public sealed class StationMonitor : IAsyncDisposable
         Options = options;
         _time = time ?? TimeProvider.System;
         Average = new PowerAverage(options.AverageWindow);
+        InverterEfficiency = options.InverterEfficiency;
     }
 
     public MonitorOptions Options { get; }
+
+    /// <summary>The efficiency put on each reading; starts as the options', and can change while running (a learned one).</summary>
+    public double InverterEfficiency { get; set; }
 
     /// <summary>A new reading. Called on a background thread.</summary>
     public event Action<Reading>? ReadingReceived;
@@ -208,7 +212,7 @@ public sealed class StationMonitor : IAsyncDisposable
     async Task<Reading> ReadAsync(CancellationToken ct)
     {
         var reading = await _source.ReadAsync(ct);
-        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = Options.InverterEfficiency };
+        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = InverterEfficiency };
         Failures = 0;
         Latest = reading;
         Average.Add(reading);
