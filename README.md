@@ -20,7 +20,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 **[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
 [What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Other versions](#other-versions)
 
-🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua`.
+🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua`. <br>
 🇺🇦 **В Україні?** Ця версія додає графік планових відключень електроенергії (світла) від українських операторів мереж, а також прогноз стану акумуляторів. Його файли для завантаження мають закінчення «-ua».
 
 <table width="100%">  <tr> 
