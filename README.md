@@ -17,16 +17,23 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 </table>
 
 
-**[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Planned outages](#planned-outages) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
+**[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
+[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
 
-🇺🇦 This is the `ukraine` branch, the outages build: it adds the
-[planned outage schedules](#planned-outages) (графік погодинних відключень) of
-Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua`.
+🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
+
+🇺🇦 **В Україні?** Ця версія додає графік планових відключень електроенергії (світла) від українських операторів мереж, а також прогноз стану акумуляторів. Його файли для завантаження мають закінчення `-ua`
+
+<table width="100%">  <tr> 
+  <td width=50% height=100% align="center">
+    <img alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
+  </td>
+   <td width=50% height=100% align="center">
+    <img alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
+  </tr>
+</table>
 
 
-<img height=700 alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
-<img height=700 alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
 
 
 ## Download
@@ -80,17 +87,14 @@ Windows Settings; the app needs no pairing.
   language.
 - **Languages:** English, Українська, Deutsch, Français, Español, Italiano,
   Polski, Português (Brasil), 日本語 and 简体中文. It follows the Windows display
-  language, or the one picked in Settings (the app restarts to switch). The
-  planned outage texts are in Ukrainian and English.
+  language, or the one picked in Settings (the app restarts to switch).
 - Light and dark mode follow Windows.
 - **Notifications,** each with its switch in Settings: low battery (30% by
   default, changeable), battery charged (off by default; 100% or a level you
   pick), grid voltage in the red, the grid going off or coming back, no
   connection to the station for 5 minutes, and an output switched by another app
   or Home Assistant. Each comes once when its line is crossed, and again only
-  once things are clearly back. The outages build adds two: about 10 minutes
-  before a planned outage (off by default), and when the forecast says the
-  battery won't last one.
+  once things are clearly back.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its
   own build (main or outages) is out. If so, it shows a notification once and
   **Update available** in the tray menu and Settings, linking the release page.
@@ -98,42 +102,6 @@ Windows Settings; the app needs no pairing.
 
 Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. To report a
 problem with a log, see [Reporting a problem](#reporting-a-problem).
-
-## Planned outages
-
-This branch, `ukraine`, is the outages build (downloads ending in `-ua`). Like the
-Mac app's Ukrainian release, it adds the hourly outage schedules (ГПВ) of
-Ukraine's grid operators. In Settings, under Planned outages, turn on the
-schedule, pick the region (Dnipro, DTEK, to start with) and queue, or use **Find by address**. With
-**Keep my address to update the queue** on, the app checks the address's queue
-again every few hours (off by default; turning it off forgets the address). The
-app downloads today and tomorrow every 15 minutes from the same sources as the
-Mac app (YASNO, Poltavaoblenergo, Mykolaivoblenergo, and the OE_OUTAGE_DATA and
-outage-data-ua mirrors for the other regions), and nothing while outages are off.
-
-- **Window:** today's and tomorrow's schedule as bars (the default) or a 24-hour ring, with a
-  list of the whole day underneath, and whether the battery lasts through the
-  current or next outage. Hover over today's schedule to see, as a blue band, how
-  long the battery would last if the grid went off now, from the last 5 seconds
-  of output. A lighter line through the middle of the bar or ring shows the same
-  at the usual load, the average of the gathered history (the last 24 hours, once
-  there are 5 minutes of it; Gather Data on). With the schedule collapsed to today's
-  bar, the part past midnight goes round again in a thin strip under it. The schedule colours (power on, outage, possible outage) can be
-  changed in Settings.
-- **Countdown:** the time to the next outage, or to the planned end of the
-  current one, in the window, the tray tooltip and the taskbar text, with a bolt
-  icon before it (crossed out while counting to an outage). During an outage it
-  turns orange when the grid comes back before the end, and red once the end has
-  passed and the grid is still off, with no sign either way.
-- **Outage-only mode:** turn off **Power station** in Settings to use the app
-  without a station: the taskbar shows just the bolt and the countdown, and the
-  window just the schedule.
-
-The planned end is where the operator's table ends the outage; the half hour
-after it, while the grid is switched back, already counts as past it. Over
-Bluetooth the grid voltage says whether the grid is off. Over Wi-Fi the AC300 and
-AC500 don't send it, so no power coming in from the grid during the scheduled
-outage, and after it until power comes in again, counts as the grid being off.
 
 ## Stations
 
@@ -231,7 +199,7 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | `/api/v1/status` | What the station reads now (below). |
 | `/api/v1/history?minutes=60` | The kept readings of the last 1 to 1440 minutes, oldest first: `time`, `inputWatts`, `outputWatts`, `percent`. Empty while **Gather Data (Local)** is off, which `gathering` says. |
 | `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): the status now and again on each new reading, as `event: status`. |
-| `/api/v1/outages` | The outages build only, while planned outages are on in Settings: the region, the queue, the operator's notice, the outages that haven't ended (`start`, `end`, `latestEnd` for the end of a possible extension, `now`, and `maybe` for one that is only possible) and each published day's 48 half hours as `on`, `off` or `maybe` (null where the day isn't published for the queue yet). |
+| `/api/v1/outages` | The outages build only: the queue's planned outages. |
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |
 | `/api/v1` | The list of addresses. |
 
@@ -358,8 +326,7 @@ in C# on .NET 10 with WinUI 3. This repository holds only the Windows app. For
 other systems:
 
 - **macOS:** [Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac),
-  in the menu bar; its Ukrainian build with the outage schedules comes from its
-  [`ukraine`](https://github.com/boglab33/bluetti-mac/tree/ukraine) branch.
+  in the menu bar.
 - **Linux (GNOME):** [the GNOME Shell extension](https://github.com/boglab33/bluetti-gnome).
 
 Building, the layout of `windows/`, the `bluetti-probe` console tool and the
