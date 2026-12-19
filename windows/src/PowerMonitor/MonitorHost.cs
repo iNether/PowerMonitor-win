@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Runs the station monitor for the app: picks the source from settings, keeps
 // the history file, remembers a scanned station, and reports every change on
-// the UI thread. Read-only for now: the flyout shows the outputs but doesn't
-// switch them yet.
+// the UI thread. Runs the local API and Home Assistant over MQTT, and switches the
+// outputs for the window and, with Allow remote control on, for both of them.
 
 using Bluetti.Ble;
 using Bluetti.Core;
 using Bluetti.Core.Brands;
 using Bluetti.Core.Inverters;
 using Bluetti.Core.LocalApi;
+using Bluetti.Core.Mqtt;
 using Microsoft.UI.Dispatching;
 
 namespace PowerMonitor;
@@ -22,6 +23,8 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     StationMonitor? _monitor;
     LocalApiServer? _api;
     ApiOptions? _apiOptions;
+    MqttBridge? _mqtt;
+    MqttSettings? _mqttSettings;
     DateTimeOffset _savedAt = DateTimeOffset.Now;
     // Readings came in since the last save; nothing is written while the station is away.
     bool _unsaved;
@@ -36,7 +39,11 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         // With Gather Data (Local) off nothing is read from or written to history.csv.
         _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(_settings)) : new History();
         Outages = new OutageService(ui);
-        Outages.Changed += () => Changed?.Invoke();
+        Outages.Changed += () =>
+        {
+            Changed?.Invoke();
+            _mqtt?.Publish();
+        };
         // The saved address is in another queue now: follow it, and say so under the schedule.
         Outages.QueueFound += queue =>
         {
@@ -79,12 +86,20 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     /// <summary>Why the local API isn't running though it's on (the port is taken), or null.</summary>
     public string? ApiProblem { get; private set; }
 
+    /// <summary>Home Assistant over MQTT: connected to the broker now.</summary>
+    public bool MqttConnected => _mqtt?.Connected == true;
+
+    /// <summary>Why MQTT isn't connected though it's on, or null.</summary>
+    public string? MqttProblem => _mqtt is null ? _mqttSetupProblem : _mqtt.Problem;
+    string? _mqttSetupProblem;
+
     /// <summary>The Settings window saved new settings and the monitor started over with them.</summary>
     public event Action? SettingsApplied;
 
     public void Start()
     {
         StartApi();
+        StartMqtt();
         // Outage-only mode: no Bluetooth, no Wi-Fi; the schedule alone.
         if (_settings.OutageOnly)
         {
@@ -160,7 +175,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             Connected = true;
             lock (_history) _unsaved |= _history.SetDevice($"{station.Model}/{station.Serial}");
             Post();
-            _api?.Publish();
+            PublishOut();
         };
         _monitor.ReadingReceived += r =>
         {
@@ -180,7 +195,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                     if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(_settings.HistorySaveMinutes)) SaveHistory();
                 }
             Post();
-            _api?.Publish();
+            PublishOut();
         };
         _monitor.Failed += message =>
         {
@@ -188,7 +203,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             Connected = false;
             Problem = message;
             Post();
-            _api?.Publish();
+            PublishOut();
         };
         _monitor.Start();
         Post();
@@ -268,19 +283,29 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     /// Switches the AC or DC output, when the user flips its switch in the window.
     /// True once the station reports the new state. Ask before turning one off.
     /// </summary>
-    public async Task<bool> SetOutputAsync(Output output, bool on)
+    /// <summary>Switches an output and writes it to control.log. Call on the UI thread.</summary>
+    /// <param name="source">Who asked, for the log: the window unless another app or Home Assistant did.</param>
+    public async Task<bool> SetOutputAsync(Output output, bool on, string source = "Power Monitor window")
     {
         var monitor = _monitor ?? throw new InvalidOperationException(Loc.T("Not connected to the station."));
         Switching = true;
         Changed?.Invoke();
         try
         {
-            return await monitor.SetOutputAsync(output, on);
+            var confirmed = await monitor.SetOutputAsync(output, on);
+            ControlLog.Write(source, output, on, new SwitchResult("ok", Latest?.IsOn(output), confirmed, ""));
+            return confirmed;
+        }
+        catch (Exception e)
+        {
+            ControlLog.Write(source, output, on, SwitchResult.Refused("failed", StationMonitor.ShortMessage(e)));
+            throw;
         }
         finally
         {
             Switching = false;
             Changed?.Invoke();
+            PublishOut();
         }
     }
 
@@ -333,6 +358,44 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         return OutageText.IfGridOffNow(input, load);
     }
 
+    bool IApiData.RemoteControl => _settings.RemoteControl;
+
+    /// <summary>A switch asked for by another app or Home Assistant, from their threads; runs on the UI thread like the window's.</summary>
+    async Task<SwitchResult> IApiData.SwitchAsync(Output output, bool on, string source, CancellationToken ct)
+    {
+        SwitchResult result;
+        if (!_settings.RemoteControl)
+            result = SwitchResult.Refused("remote_control_off", "Remote control is off in Power Monitor's Settings.");
+        else if (!Connected || Latest is not { } reading || _monitor is null)
+            result = SwitchResult.Refused("not_connected", "Power Monitor isn't connected to the station.");
+        else if (!reading.CanSwitch.Contains(output))
+            result = SwitchResult.Refused("not_switchable", "This station can't switch that output from Power Monitor.");
+        else if (Switching)
+            result = SwitchResult.Refused("busy", "An output is being switched; try again in a few seconds.");
+        else
+        {
+            var done = new TaskCompletionSource<SwitchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!_ui.TryEnqueue(async () =>
+                {
+                    try
+                    {
+                        // Logged inside, like the window's switches.
+                        var confirmed = await SetOutputAsync(output, on, source);
+                        done.TrySetResult(new SwitchResult("ok", Latest?.IsOn(output), confirmed,
+                            confirmed ? "Switched." : "Sent, but the station didn't confirm it."));
+                    }
+                    catch (Exception e)
+                    {
+                        done.TrySetResult(SwitchResult.Refused("failed", StationMonitor.ShortMessage(e)));
+                    }
+                }))
+                return SwitchResult.Refused("failed", "Power Monitor is closing.");
+            return await done.Task.WaitAsync(ct);
+        }
+        ControlLog.Write(source, output, on, result);
+        return result;
+    }
+
     /// <summary>
     /// Starts, restarts or stops the local API to match the settings. A server that is already
     /// running with the same options keeps running, so its event streams stay open.
@@ -364,11 +427,60 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         api.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
-    ApiState IApiData.State() => new(Latest, Station, StationName, Connected, Problem, Estimate, DateTimeOffset.Now);
+    /// <summary>A new reading or state for the local API and Home Assistant.</summary>
+    void PublishOut()
+    {
+        _api?.Publish();
+        _mqtt?.Publish();
+    }
+
+    /// <summary>Starts, restarts or stops Home Assistant over MQTT to match the settings.</summary>
+    void StartMqtt()
+    {
+        MqttSettings? wanted = null;
+        _mqttSetupProblem = null;
+        if (_settings.MqttReady)
+        {
+            string? password = null;
+            if (!string.IsNullOrEmpty(_settings.MqttUser) && _settings.MqttPasswordProtected is { } stored)
+            {
+                password = ProtectedText.Unprotect(stored);
+                if (password is null) _mqttSetupProblem = Loc.T("The saved MQTT password can't be read on this PC; enter it again in Settings.");
+            }
+            wanted = new MqttSettings(_settings.MqttHost.Trim(), _settings.MqttPort, _settings.MqttTls,
+                string.IsNullOrEmpty(_settings.MqttUser) ? null : _settings.MqttUser, password, _settings.MqttId!, _settings.RemoteControl);
+        }
+        if (wanted == _mqttSettings && (_mqtt is not null || wanted is null)) return;
+        if (_mqtt is { } old)
+        {
+            _mqtt = null;
+            old.StatusChanged -= Post;
+            // Says offline to the broker in the background; nothing waits on it.
+            _ = old.DisposeAsync().AsTask();
+        }
+        _mqttSettings = wanted;
+        if (wanted is null) return;
+        _mqtt = MqttBridge.Start(this, wanted, ConnectionLog.Write);
+        _mqtt.StatusChanged += Post;
+    }
+
+    ApiState IApiData.State() => new(Latest, Station, StationName, Connected, Problem, Estimate, DateTimeOffset.Now, _settings.RemoteControl);
 
     IReadOnlyList<HistoryPoint> IApiData.History(double seconds) => _settings.GatherData ? HistoryPoints(seconds) : [];
 
     bool IApiData.Gathering => _settings.GatherData;
+
+    /// <summary>The outage now and next for Home Assistant, while the schedule is on in Settings.</summary>
+    OutageNow? IApiData.Outage()
+    {
+        var o = Outages;
+        if (!o.On) return null;
+        var now = DateTimeOffset.Now;
+        var periods = o.Periods;
+        var current = periods.FirstOrDefault(p => p.Start <= now && now < p.PlannedEnd);
+        var next = periods.Where(p => p.Start > now).OrderBy(p => p.Start).FirstOrDefault();
+        return new OutageNow(o.Queue, current is not null, next?.Start, (current ?? next)?.PlannedEnd);
+    }
 
     /// <summary>The schedule while it's on in Settings. Read from the server's threads, so it takes a snapshot.</summary>
     string? IApiData.OutagesJson()
@@ -415,6 +527,11 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     public async ValueTask DisposeAsync()
     {
         StopApi();
+        if (_mqtt is { } mqtt)
+        {
+            _mqtt = null;
+            await mqtt.DisposeAsync();
+        }
         await StopMonitorAsync();
         Outages.Dispose();
         SaveNow();
