@@ -322,7 +322,8 @@ public sealed class LocalApiServer : IAsyncDisposable
         if (_stop.IsCancellationRequested) return;
         _stop.Cancel();
         foreach (var l in _listeners) l.Stop();
-        try { await Task.WhenAll(_loops); }
+        // Not back on the caller's thread: the app stops the server from its UI thread and waits.
+        try { await Task.WhenAll(_loops).ConfigureAwait(false); }
         catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException) { }
         _stop.Dispose();
         _log?.Invoke("Local API stopped.");
