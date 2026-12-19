@@ -53,7 +53,9 @@ Windows Settings; the app needs no pairing.
   **Gather Data (Local)** off there is no chart and nothing is recorded;
   **Show chart** off hides the chart and keeps recording.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
-  and ask first when you turn off an output that is powering something.
+  and ask first when you turn off an output that is powering something. Other
+  apps and Home Assistant can switch them too, only with
+  [remote control](#remote-control) turned on.
 - **Settings:** the station and how to connect, update interval, battery packs
   (AC300 and AC500), a name for the station, inverter efficiency, taskbar
   options, grid voltage limits, chart and history options, Start with Windows,
