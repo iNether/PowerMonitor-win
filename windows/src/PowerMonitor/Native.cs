@@ -10,9 +10,10 @@ static partial class Native
 {
     public const int WM_NULL = 0x0000, WM_DESTROY = 0x0002, WM_CONTEXTMENU = 0x007B, WM_COMMAND = 0x0111,
         WM_LBUTTONUP = 0x0202, WM_USER = 0x0400, WM_APP = 0x8000, WM_DPICHANGED = 0x02E0, WM_SETTINGCHANGE = 0x001A;
-    public const int NIN_SELECT = WM_USER, NIN_KEYSELECT = WM_USER + 1;
+    public const int NIN_SELECT = WM_USER, NIN_KEYSELECT = WM_USER + 1, NIN_BALLOONUSERCLICK = WM_USER + 5;
     public const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
-    public const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_SHOWTIP = 0x80;
+    public const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
+    public const uint NIIF_INFO = 1, NIIF_RESPECT_QUIET_TIME = 0x80;
     public const uint NOTIFYICON_VERSION_4 = 4;
     public const uint MF_STRING = 0, MF_SEPARATOR = 0x800, MF_GRAYED = 1, MF_CHECKED = 8;
     public const uint TPM_RIGHTBUTTON = 2, TPM_RETURNCMD = 0x100, TPM_BOTTOMALIGN = 0x20, TPM_RIGHTALIGN = 8;
