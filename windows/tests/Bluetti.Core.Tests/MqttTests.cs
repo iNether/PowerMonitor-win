@@ -318,7 +318,8 @@ public class MqttBridgeTests
             Assert.True(state.Retain);
             Assert.Equal(70, JsonDocument.Parse(state.Payload).RootElement.GetProperty("battery").GetProperty("percent").GetDouble());
             Assert.Contains(broker.Published, m => m.Topic == "powermonitor/ab12/availability" && m.Payload == "online" && m.Retain);
-            Assert.Contains(broker.Published, m => m.Topic == HomeAssistant.ConnectedTopic(Id) && m.Payload == "online");
+            // Sent right after the state, so it may still be on its way.
+            await broker.WaitForAsync(m => m.Topic == HomeAssistant.ConnectedTopic(Id) && m.Payload == "online");
             Assert.Contains(broker.Published, m => m.Topic == $"homeassistant/sensor/{Id}/battery/config" && m.Retain);
             Assert.Contains(broker.Published, m => m.Topic == $"homeassistant/sensor/{Id}/dc_input/config");
             // The AC180 sends no grid voltage here, so there's no sensor for it.
