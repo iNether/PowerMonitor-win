@@ -77,7 +77,8 @@ Windows Settings; the app needs no pairing.
   top is the station's capacity (the AC300 and AC500 with the packs set in
   Settings), or a top you choose with **Fit graph: Custom**. With
   **Gather Data (Local)** off there is no chart and nothing is recorded;
-  **Show chart** off hides the chart and keeps recording.
+  **Show chart** off hides the chart and keeps recording. The history is kept for
+  7 days by default (15 minutes to 14 days in Settings).
 - **Outputs:** the AC and DC switches send a command only when you flip them,
   and ask first when you turn off an output that is powering something. Other
   apps and Home Assistant can switch them too, only with
