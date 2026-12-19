@@ -917,6 +917,7 @@ sealed class SettingsWindow : Window
         _scanCts = new CancellationTokenSource();
         var ct = _scanCts.Token;
         var found = new List<Found>();
+        var unknown = new List<string>();
         _scan.IsEnabled = false;
         _found.ItemsSource = new List<string>();
         _scanStatus.Text = _host.Connected && _host.Settings.Connection == Connection.Bluetooth
@@ -934,8 +935,17 @@ sealed class SettingsWindow : Window
                 found.RemoveAll(x => x.Address == f.Address);
                 found.Add(f);
                 ShowFound(found);
-            }), ct);
-            _scanStatus.Text = found.Count == 0 ? Loc.T("No supported power station found nearby. Close its phone app and scan again.") : Loc.T("Pick a station, then Save.");
+            }), ct, unrecognised: what =>
+            {
+                // With Debug log on, for reporting a model to add.
+                ConnectionLog.Write($"Scan: {what} isn't a supported model.");
+                lock (unknown) unknown.Add(what);
+            }, log: ConnectionLog.Write);
+            string[] seen;
+            lock (unknown) seen = unknown.Distinct().ToArray();
+            _scanStatus.Text = found.Count > 0 ? Loc.T("Pick a station, then Save.")
+                : seen.Length > 0 ? Loc.F("Found {0}, a model Power Monitor doesn't support yet (the letters are the start of its serial number).", string.Join(", ", seen))
+                : Loc.T("No supported power station found nearby. Close its phone app and scan again.");
         }
         catch (OperationCanceledException) { }
         catch (Exception e)

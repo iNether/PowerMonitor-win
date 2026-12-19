@@ -43,6 +43,19 @@ public sealed class EcoFlowDriver : IStationDriver
             SecretKind.EcoFlowUserId);
     }
 
+    /// <summary>
+    /// For an EcoFlow advertisement that <see cref="Detect"/> turns down: the start of its serial
+    /// number, which tells the model ("R331" is a Delta 2), or "?" when there's none to read.
+    /// Null for anything that isn't EcoFlow's or that Detect takes.
+    /// </summary>
+    public static string? Unrecognised(Advertisement ad)
+    {
+        if (ad.ManufacturerData is not { Length: >= 3 } m || (m[0] | m[1] << 8) != CompanyId || Detect(ad) is not null) return null;
+        var body = m[2..];
+        var start = body.Length < 2 ? [] : body[1..Math.Min(5, body.Length)].TakeWhile(b => b is >= 0x21 and <= 0x7E).ToArray();
+        return start.Length == 0 ? "?" : Encoding.ASCII.GetString(start);
+    }
+
     public static readonly IReadOnlyDictionary<string, double> Capacities =
         EcoFlowModel.All.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First().Capacity);
 
