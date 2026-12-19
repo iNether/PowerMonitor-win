@@ -17,7 +17,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 </table>
 
 
-**[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
+**[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
 [What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules
