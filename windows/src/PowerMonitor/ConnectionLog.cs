@@ -2,7 +2,7 @@
 // connection.log in the data folder: each connection attempt, step by step, and each
 // error, for when the station can't be reached. Serial numbers and Bluetooth
 // addresses are masked, so the file can be shared as it is. Kept under 256 KB:
-// the older half moves to connection.old.log.
+// the older half moves to connection.old.log. Written only while Settings' Debug log is on.
 
 using System.Text.RegularExpressions;
 using Bluetti.Core;
@@ -16,8 +16,12 @@ static partial class ConnectionLog
 
     public static string Path => System.IO.Path.Combine(Files.Folder, "connection.log");
 
+    /// <summary>Settings' Debug log. Off: nothing is written here or to taskbar.log.</summary>
+    public static volatile bool Enabled;
+
     public static void Write(string line)
     {
+        if (!Enabled) return;
         try
         {
             line = Mask(line);

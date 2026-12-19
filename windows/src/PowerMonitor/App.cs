@@ -30,6 +30,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     MenuWindow? _menu;
     TaskbarStrip? _strip;
     DispatcherQueue? _ui;
+    MemoryTrim? _trim;
     DateTimeOffset _flyoutHiddenAt;
     bool _quitting;
 
@@ -89,8 +90,11 @@ sealed partial class App : Application, IXamlMetadataProvider
                 ui.TryEnqueue(() => _host.Reconnect());
         };
 
+        _trim = new MemoryTrim(ui, () => _flyout is { IsOpen: true } || _settingsWindow is not null || _menu?.AppWindow.IsVisible == true);
         UpdateTray();
         _host.Start();
+        // Once the first readings are in, give back what starting up took.
+        ui.TryEnqueue(DispatcherQueuePriority.Low, () => _trim.Soon());
     }
 
     /// <summary>
@@ -104,7 +108,11 @@ sealed partial class App : Application, IXamlMetadataProvider
         flyout.SettingsRequested += ShowSettings;
         // A click on the icon while it slides away mustn't open it again straight away.
         flyout.HideStarted += () => _flyoutHiddenAt = DateTimeOffset.Now;
-        flyout.Hidden += () => _flyoutHiddenAt = DateTimeOffset.Now;
+        flyout.Hidden += () =>
+        {
+            _flyoutHiddenAt = DateTimeOffset.Now;
+            _trim?.Soon();
+        };
         return _flyout = flyout;
     }
 
@@ -145,7 +153,9 @@ sealed partial class App : Application, IXamlMetadataProvider
         _flyout?.Hide();
         var host = _host;
         var settings = host.Settings;
-        var wifiHost = AppSettings.Load().WifiHost ?? settings.WifiHost;
+        var saved = AppSettings.Load();
+        var wifiHost = saved.WifiHost ?? settings.WifiHost;
+        var inverter = saved.Inverter ?? settings.Inverter;
         _menu ??= new MenuWindow();
         _menu.Show(at,
         [
@@ -159,6 +169,12 @@ sealed partial class App : Application, IXamlMetadataProvider
             new(wifiHost is null ? Loc.T("Connect over Wi-Fi (no address saved yet)") : Loc.F("Connect over Wi-Fi ({0})", wifiHost),
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
+            // Only once one is set up in Settings: most people have none.
+            .. inverter is null ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.F("Read the inverter ({0})", inverter.Host), () => _ = host.UseAsync(Connection.Inverter),
+                    Checked: settings.Connection == Connection.Inverter, Group: "connection"),
+            ],
             MenuEntry.Separator,
             new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
         ]);
@@ -171,7 +187,11 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(_host);
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Closed += (_, _) =>
+            {
+                _settingsWindow = null;
+                _trim?.Soon();
+            };
             _settingsWindow.RestartRequested += () => _ = RestartAsync();
             _settingsWindow.ShowCentered();
         }

@@ -40,12 +40,13 @@ Between releases, every push builds the app on GitHub Actions (workflow
 | `src/Bluetti.Core` | Modbus framing and CRC, register maps, field parsing, readings, history, settings, the station monitor and the Wi-Fi (Modbus TCP) source. No Windows API dependencies; translated from the Mac app's `Sources/BluettiCore` and the Bluetti part of its `StationMonitor.swift`. |
 | `src/Bluetti.Ble` | Bluetooth LE through `Windows.Devices.Bluetooth`: scan, the GATT link with the encryption handshake, the link for other brands' drivers, and the Bluetooth source for the monitor. |
 | `src/Bluetti.Core/Brands` | Other brands' drivers, translated from the Mac app's `Sources/BluettiCore` (EcoFlow, Anker, FOSSiBOT, ALLPOWERS, DJI, Jackery): each a protocol state machine without I/O, with the upstream notices in each file. |
+| `src/Bluetti.Core/Inverters` | Inverters on the network, read only: Modbus RTU framing, the Solarman V5 logger client (TCP 8899) and the Deye hybrid register maps (single-phase and three-phase), behind the same source interface as a station. |
 | `src/Bluetti.Core/Strings` | The translations, one JSON file per language: the English text is the key, as in the Mac app's `Localizable.strings`, and `Loc.T("...")` / `Loc.F("... {0}", x)` look it up. A text without an entry shows in English. The tests check that every language has every text the app shows, with the same placeholders. To add a text: write it in English through `Loc.T` or `Loc.F`, then add it to each file. |
 | `src/Bluetti.Core/Data` | Register maps from [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) 0.0.83 (MIT), embedded. No Python, no generator. |
 | `src/Bluetti.Probe` | `bluetti-probe.exe`, the console tool. |
 | `src/PowerMonitor` | `PowerMonitor.exe`, the tray app (WinUI 3): tray icon, taskbar text, window, chart, settings and the output switches. |
 | `src/Launcher` | The `PowerMonitor.exe` at the top of the download: a small native launcher that starts `Resource\PowerMonitor.exe`, so the download holds just that `.exe` and the `Resource` folder. |
-| `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against the Mac app's `Devices.swift` (a copy in `Spec/`), and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock. |
+| `tests/Bluetti.Core.Tests` | The Swift `ProtocolTests` vectors, Modbus TCP against a fake station, a check of the JSON maps against the Mac app's `Devices.swift` (a copy in `Spec/`), and the monitor (polling, backoff, reconnects, switching) against a fake source and a fake clock, and the inverter code against a fake register bus and a fake Solarman logger. |
 
 ## Getting bluetti-probe
 
@@ -129,8 +130,12 @@ and leaves the old folder in place:
 - `settings.json`: the Bluetooth station that `watch` found, so the next start
   connects without a scan, and the pack count that `packs` found, by serial
   number, so `watch` over Wi-Fi (which cannot count packs) uses it too.
-- `history.json`: the last hour of readings and 24 hours of one-minute
-  averages, for the tray app's chart.
+- `history.csv`: one-minute averages for the tray app's chart, one line each
+  (time, power in, power out, battery). Each save adds the new minutes to the
+  end; the file is rewritten only for another station or once it holds a day
+  of minutes the app no longer keeps. Earlier builds' `history.json` is read
+  once and replaced by it.
+- `connection.log` and `taskbar.log`: only while **Debug log** is on in Settings.
 
 Delete the folder to start over.
 

@@ -3,10 +3,12 @@
 // Shared by bluetti-probe and, later, the tray app.
 
 using System.Text.Json;
+using Bluetti.Core.Inverters;
 
 namespace Bluetti.Core;
 
-public enum Connection { Bluetooth, Wifi }
+/// <summary>Bluetooth or Wi-Fi to a Bluetti station, or another brand's inverter on the network.</summary>
+public enum Connection { Bluetooth, Wifi, Inverter }
 
 /// <summary>Where the battery text goes on the taskbar, besides the tray icon.</summary>
 public enum TaskbarText { Off, Left, Right }
@@ -45,6 +47,20 @@ public sealed record AppSettings
     public string? WifiHost { get; set; }
     public int WifiPort { get; set; } = ModbusTcpClient.DefaultPort;
 
+    /// <summary>Another brand's inverter on the network (experimental, read only).</summary>
+    public Inverters.InverterKind InverterKind { get; set; } = Inverters.InverterKind.DeyeAuto;
+    /// <summary>The inverter's or its logger's IP address or host name.</summary>
+    public string? InverterHost { get; set; }
+    public int InverterPort { get; set; } = Inverters.SolarmanFrame.DefaultPort;
+    /// <summary>The Solarman logger's serial number, printed on the stick; requests must carry it.</summary>
+    public uint? LoggerSerial { get; set; }
+
+    /// <summary>Where the inverter is, or null if Settings lacks what connecting needs.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Inverters.InverterAddress? Inverter =>
+        string.IsNullOrWhiteSpace(InverterHost) || (InverterKind.NeedsLoggerSerial() && LoggerSerial is not > 0) ? null
+        : new(InverterKind, InverterHost, InverterPort, LoggerSerial ?? 0);
+
     /// <summary>Seconds between readings. Bluetooth default 3, as in the Mac app; Wi-Fi never faster than 15.</summary>
     public double Interval { get; set; } = 3;
     public bool KeepConnected { get; set; } = true;
@@ -66,6 +82,8 @@ public sealed record AppSettings
     /// <summary>"Gather Data (Local)": keeps power and battery readings on this PC and shows the
     /// history chart. Off: nothing is recorded or written, and the window has no chart.</summary>
     public bool GatherData { get; set; } = true;
+    /// <summary>"Debug log": connection.log and taskbar.log in the data folder, for reporting a problem. Off: neither is written.</summary>
+    public bool DebugLog { get; set; }
     /// <summary>"Show chart", under Gather Data: off hides the chart in the window, and readings are still kept.</summary>
     public bool ShowChart { get; set; } = true;
     /// <summary>The window has the history chart: data is gathered and the chart isn't hidden.</summary>

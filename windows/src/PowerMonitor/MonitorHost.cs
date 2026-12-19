@@ -6,6 +6,8 @@
 
 using Bluetti.Ble;
 using Bluetti.Core;
+using Bluetti.Core.Brands;
+using Bluetti.Core.Inverters;
 using Microsoft.UI.Dispatching;
 
 namespace PowerMonitor;
@@ -24,7 +26,8 @@ sealed class MonitorHost : IAsyncDisposable
     {
         _ui = ui;
         _settings = AppSettings.Load();
-        // With Gather Data (Local) off nothing is read from or written to history.json.
+        ConnectionLog.Enabled = _settings.DebugLog;
+        // With Gather Data (Local) off nothing is read from or written to history.csv.
         _history = _settings.GatherData ? History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(_settings)) : new History();
     }
 
@@ -71,6 +74,17 @@ sealed class MonitorHost : IAsyncDisposable
             source = new ModbusTcpSource(_settings.WifiHost, _settings.WifiPort);
             SourceText = $"Wi-Fi, {_settings.WifiHost}";
         }
+        else if (_settings.Connection == Connection.Inverter)
+        {
+            if (_settings.Inverter is not { } inverter)
+            {
+                Problem = Loc.T("No inverter address or logger serial number set");
+                Post();
+                return;
+            }
+            source = new InverterSource(inverter, ConnectionLog.Write);
+            SourceText = $"{inverter.Kind.Brand().DisplayName()}, {inverter.Host}";
+        }
         else
         {
             // Each step of connecting goes to connection.log, for when it fails.
@@ -90,9 +104,12 @@ sealed class MonitorHost : IAsyncDisposable
 
         _monitor = new StationMonitor(source, new MonitorOptions
         {
-            Interval = _settings.Connection == Connection.Wifi
-                ? Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds)
-                : _settings.Interval,
+            Interval = _settings.Connection switch
+            {
+                Connection.Wifi => Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds),
+                Connection.Inverter => Math.Max(_settings.Interval, InverterSource.PollFloor.TotalSeconds),
+                _ => _settings.Interval,
+            },
             KeepConnected = _settings.KeepConnected,
             PacksFor = _settings.PacksFor,
             InverterEfficiency = _settings.InverterEfficiency / 100.0,
@@ -132,7 +149,7 @@ sealed class MonitorHost : IAsyncDisposable
         Post();
     }
 
-    /// <summary>Switches between Bluetooth and Wi-Fi, saves the choice and starts over.</summary>
+    /// <summary>Switches between Bluetooth, Wi-Fi and the inverter, saves the choice and starts over.</summary>
     public async Task UseAsync(Connection connection)
     {
         if (connection == _settings.Connection) return;
@@ -159,13 +176,14 @@ sealed class MonitorHost : IAsyncDisposable
     public async Task ApplyAsync(AppSettings settings)
     {
         await StopMonitorAsync();
+        ConnectionLog.Enabled = settings.DebugLog;
         if (settings.GatherData != _settings.GatherData)
             lock (_history)
             {
                 // Off: save what was gathered, then keep nothing in memory. On: pick up the saved history.
                 if (!settings.GatherData)
                 {
-                    SaveHistory();
+                    SaveHistory(final: true);
                     _history.Clear();
                 }
                 else _history.Replace(History.Load(Files.HistoryPath, DateTimeOffset.Now, KeepSeconds(settings)));
@@ -233,19 +251,22 @@ sealed class MonitorHost : IAsyncDisposable
 
     void Post() => _ui.TryEnqueue(() => Changed?.Invoke());
 
-    /// <summary>Writes history.json if anything was gathered since the last write. Call with the history locked.</summary>
-    void SaveHistory()
+    /// <summary>
+    /// Adds what was gathered since the last write to history.csv. <paramref name="final"/>
+    /// (on quit): the minute under way too. Call with the history locked.
+    /// </summary>
+    void SaveHistory(bool final = false)
     {
         _savedAt = DateTimeOffset.Now;
-        if (!_unsaved || !_settings.GatherData) return;
+        if (!_settings.GatherData || !(_unsaved || final && _history.HasUnsaved)) return;
         _unsaved = false;
-        TrySave(() => _history.Save(Files.HistoryPath));
+        TrySave(() => _history.Save(Files.HistoryPath, final));
     }
 
     /// <summary>Windows is signing out or shutting down: write the history now, as on quit.</summary>
     public void SaveNow()
     {
-        lock (_history) SaveHistory();
+        lock (_history) SaveHistory(final: true);
     }
 
     static void TrySave(Action save)

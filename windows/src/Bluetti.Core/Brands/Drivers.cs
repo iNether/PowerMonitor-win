@@ -10,7 +10,7 @@
 
 namespace Bluetti.Core.Brands;
 
-public enum Brand { Bluetti, EcoFlow, Anker, Fossibot, Allpowers, Dji, Jackery }
+public enum Brand { Bluetti, EcoFlow, Anker, Fossibot, Allpowers, Dji, Jackery, Deye }
 
 public static class BrandNames
 {
@@ -23,6 +23,7 @@ public static class BrandNames
         Brand.Allpowers => "ALLPOWERS",
         Brand.Dji => "DJI Power",
         Brand.Jackery => "Jackery",
+        Brand.Deye => "Deye",
         _ => brand.ToString(),
     };
 
