@@ -31,6 +31,10 @@ sealed partial class App : Application, IXamlMetadataProvider
     TaskbarStrip? _strip;
     DispatcherQueue? _ui;
     MemoryTrim? _trim;
+    Notifier? _notifier;
+    DispatcherQueueTimer? _noticeTimer;
+    // What the last notification was about: a click on the update's opens its page, any other the window.
+    bool _lastWasUpdate;
     DateTimeOffset _flyoutHiddenAt;
     bool _quitting;
 
@@ -74,7 +78,20 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.MenuRequested += ShowMenu;
         _tray.NotificationClicked += () =>
         {
-            if (_host?.Update is { } update) Channel.Open(update.Page);
+            if (_lastWasUpdate && _host?.Update is { } update) Channel.Open(update.Page);
+            else if (_host is not null && Native.GetCursorPos(out var at)) Flyout().Show(at);
+        };
+        // Low battery, the grid, the connection: checked with each reading, and every
+        // 30 seconds for when readings stop coming.
+        _notifier = new Notifier(() => _host.Settings);
+        _host.Changed += CheckNotices;
+        _noticeTimer = ui.CreateTimer();
+        _noticeTimer.Interval = TimeSpan.FromSeconds(30);
+        _noticeTimer.Tick += (_, _) => CheckNotices();
+        _noticeTimer.Start();
+        _host.RemoteSwitched += (output, on, source) =>
+        {
+            if (_notifier.RemoteSwitch(source, output, on, _host.StationName) is { } notice) Notify(notice);
         };
         _strip = new TaskbarStrip(ui);
         _strip.Clicked += ToggleFlyout;
@@ -115,6 +132,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_host.Settings.UpdateNotified == found.Text) return;
         _tray?.Notify(Loc.F("Power Monitor {0} is available", found.Text),
             Loc.T("Click to open its page on GitHub, where you can download it."));
+        _lastWasUpdate = true;
         _host.Remember(s => s with { UpdateNotified = found.Text });
     }
 
@@ -150,6 +168,19 @@ sealed partial class App : Application, IXamlMetadataProvider
         // window), then arrives here: don't reopen straight away.
         if (DateTimeOffset.Now - _flyoutHiddenAt < TimeSpan.FromMilliseconds(300)) return;
         Flyout().Show(at);
+    }
+
+    void CheckNotices()
+    {
+        if (_host is not { } host || _notifier is null || _quitting) return;
+        var input = new NoticeInput(DateTimeOffset.Now, host.Connected ? host.Latest : null, host.Connected, host.ConnectingSince, host.StationName);
+        foreach (var notice in _notifier.Check(input)) Notify(notice);
+    }
+
+    void Notify(Notice notice)
+    {
+        _lastWasUpdate = false;
+        _tray?.Notify(notice.Title, notice.Text);
     }
 
     void UpdateTray()
@@ -239,6 +270,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     {
         if (_quitting) return;
         _quitting = true;
+        _noticeTimer?.Stop();
         _tray?.Dispose();
         _tray = null;
         _strip?.Dispose();
