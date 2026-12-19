@@ -86,6 +86,27 @@ public sealed record AppSettings
     public bool GatherData { get; set; } = true;
     /// <summary>"Debug log": connection.log and taskbar.log in the data folder, for reporting a problem. Off: neither is written.</summary>
     public bool DebugLog { get; set; }
+    /// <summary>Notifications, each with its switch in Settings (<see cref="Notifier"/>).</summary>
+    public bool NotifyLowBattery { get; set; } = true;
+    /// <summary>The low-battery line, in percent.</summary>
+    public int LowBatteryPercent { get; set; } = DefaultLowBattery;
+    public bool NotifyCharged { get; set; }
+    /// <summary>The charged line, in percent: 100 by default, lower for a battery kept at 80% or so.</summary>
+    public int ChargedPercent { get; set; } = 100;
+    /// <summary>Grid voltage in the red range of <see cref="GridRange"/>.</summary>
+    public bool NotifyGridRange { get; set; } = true;
+    /// <summary>The grid going off or coming back.</summary>
+    public bool NotifyGrid { get; set; } = true;
+    /// <summary>No reading for 5 minutes.</summary>
+    public bool NotifyDisconnected { get; set; } = true;
+    /// <summary>Another app or Home Assistant switched the AC or DC output.</summary>
+    public bool NotifyRemoteSwitch { get; set; } = true;
+    public const int DefaultLowBattery = 30, MinNoticePercent = 5, MaxNoticePercent = 100;
+    /// <summary>About 10 minutes before a planned outage (outages build). Off by default.</summary>
+    public bool NotifyOutageSoon { get; set; }
+    /// <summary>The forecast says the battery runs out before the grid is back (outages build).</summary>
+    public bool NotifyWontLast { get; set; } = true;
+
     /// <summary>"Check for updates": once at launch, ask GitHub whether a newer release of this build is out. On by default.</summary>
     public bool CheckUpdates { get; set; } = true;
     /// <summary>The newest version the user was already told about, so the notification shows once per release.</summary>
@@ -284,6 +305,8 @@ public sealed record AppSettings
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };
             if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
+            if (s is not null && s.LowBatteryPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { LowBatteryPercent = DefaultLowBattery };
+            if (s is not null && s.ChargedPercent is not (> MinNoticePercent and <= MaxNoticePercent)) s = s with { ChargedPercent = 100 };
             if (s is not null && s.MqttPort is not (>= 1 and <= 65535)) s = s with { MqttPort = Bluetti.Core.Mqtt.MqttBridge.DefaultPort };
             if (s is not null && s.LocalApiPort is not (>= Bluetti.Core.LocalApi.LocalApiServer.MinPort and <= 65535)) s = s with { LocalApiPort = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort };
             return s;
