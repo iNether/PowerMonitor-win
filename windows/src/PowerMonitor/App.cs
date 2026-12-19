@@ -72,6 +72,10 @@ sealed partial class App : Application, IXamlMetadataProvider
         _tray.AppearanceChanged += UpdateTray;
         _tray.Clicked += ToggleFlyout;
         _tray.MenuRequested += ShowMenu;
+        _tray.NotificationClicked += () =>
+        {
+            if (_host?.Update is { } update) Channel.Open(update.Page);
+        };
         _strip = new TaskbarStrip(ui);
         _strip.Clicked += ToggleFlyout;
         _strip.MenuRequested += ShowMenu;
@@ -95,6 +99,23 @@ sealed partial class App : Application, IXamlMetadataProvider
         _host.Start();
         // Once the first readings are in, give back what starting up took.
         ui.TryEnqueue(DispatcherQueuePriority.Low, () => _trim.Soon());
+        // Once per launch, never again until the next one.
+        if (_host.Settings.CheckUpdates) _ = CheckForUpdateAsync();
+    }
+
+    /// <summary>Asks GitHub whether a newer release of this build is out, and says so once per release.</summary>
+    async Task CheckForUpdateAsync()
+    {
+        // A little after launch, so connecting to the station comes first.
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        if (_quitting) return;
+        var found = await UpdateCheck.CheckAsync(Channel.Suffix, Channel.Current, log: ConnectionLog.Write);
+        if (found is null || _quitting || _host is null) return;
+        _host.Update = found;
+        if (_host.Settings.UpdateNotified == found.Text) return;
+        _tray?.Notify(Loc.F("Power Monitor {0} is available", found.Text),
+            Loc.T("Click to open its page on GitHub, where you can download it."));
+        _host.Remember(s => s with { UpdateNotified = found.Text });
     }
 
     /// <summary>
@@ -157,8 +178,15 @@ sealed partial class App : Application, IXamlMetadataProvider
         var wifiHost = saved.WifiHost ?? settings.WifiHost;
         var inverter = saved.Inverter ?? settings.Inverter;
         _menu ??= new MenuWindow();
+        var update = host.Update;
         _menu.Show(at,
         [
+            // A newer release, found at launch: its page on GitHub.
+            .. update is null ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.F("Update available: {0}", update.Text), () => Channel.Open(update.Page), "\uE896"),
+                MenuEntry.Separator,
+            ],
             new(Loc.T("Open"), () => Flyout().Show(at), "\uE8A7"),
             new(Loc.T("Settings..."), ShowSettings, "\uE713"),
             new(Loc.T("Refresh now"), host.Refresh, "\uE72C"),

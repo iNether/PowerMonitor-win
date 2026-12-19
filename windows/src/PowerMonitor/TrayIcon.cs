@@ -37,6 +37,8 @@ sealed class TrayIcon : IDisposable
     public event Action? DisplayChanged;
     /// <summary>Windows is signing out or shutting down.</summary>
     public event Action? SessionEnding;
+    /// <summary>The user clicked the notification shown by <see cref="Notify"/>.</summary>
+    public event Action? NotificationClicked;
 
     public TrayIcon()
     {
@@ -91,6 +93,17 @@ sealed class TrayIcon : IDisposable
         }
     }
 
+    /// <summary>Shows a Windows notification from the icon; it waits while focus or quiet hours are on.</summary>
+    public void Notify(string title, string text)
+    {
+        if (!_added) return;
+        var data = Data(NIF_INFO);
+        data.szInfoTitle = title.Length > 63 ? title[..63] : title;
+        data.szInfo = text.Length > 255 ? text[..255] : text;
+        data.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+        Shell_NotifyIconW(NIM_MODIFY, ref data);
+    }
+
     NOTIFYICONDATA Data(uint flags) => new()
     {
         cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(),
@@ -125,6 +138,9 @@ sealed class TrayIcon : IDisposable
                     break;
                 case WM_CONTEXTMENU:
                     MenuRequested?.Invoke(at);
+                    break;
+                case NIN_BALLOONUSERCLICK:
+                    NotificationClicked?.Invoke();
                     break;
             }
             return IntPtr.Zero;
