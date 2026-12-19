@@ -26,8 +26,16 @@ forecast. It comes from the [`ukraine`](https://github.com/iNether/PowerMonitor-
 branch; its downloads end in `-ua`.
 
 
-<img height=700 alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
-<img height=700 alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
+<table width="100%">  <tr> 
+  <td width=50% height=100% align="center">
+    <img alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
+  </td>
+   <td width=50% height=100% align="center">
+    <img alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
+  </tr>
+</table>
+
+
 
 
 ## Download
@@ -82,6 +90,10 @@ Windows Settings; the app needs no pairing.
   Polski, Português (Brasil), 日本語 and 简体中文. It follows the Windows display
   language, or the one picked in Settings (the app restarts to switch).
 - Light and dark mode follow Windows.
+- **Updates:** once at launch the app asks GitHub whether a newer release of its
+  own build (main or outages) is out. If so, it shows a notification once and
+  **Update available** in the tray menu and Settings, linking the release page.
+  Downloading is up to you; turn the check off in Settings.
 
 Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. For reporting a
 problem, turn on **Debug log** in Settings: it writes `connection.log` and

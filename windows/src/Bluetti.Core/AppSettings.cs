@@ -86,6 +86,10 @@ public sealed record AppSettings
     public bool GatherData { get; set; } = true;
     /// <summary>"Debug log": connection.log and taskbar.log in the data folder, for reporting a problem. Off: neither is written.</summary>
     public bool DebugLog { get; set; }
+    /// <summary>"Check for updates": once at launch, ask GitHub whether a newer release of this build is out. On by default.</summary>
+    public bool CheckUpdates { get; set; } = true;
+    /// <summary>The newest version the user was already told about, so the notification shows once per release.</summary>
+    public string? UpdateNotified { get; set; }
     /// <summary>"Show chart", under Gather Data: off hides the chart in the window, and readings are still kept.</summary>
     public bool ShowChart { get; set; } = true;
     /// <summary>The window has the history chart: data is gathered and the chart isn't hidden.</summary>
