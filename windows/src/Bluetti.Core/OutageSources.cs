@@ -47,9 +47,9 @@ public sealed record OutageRegion(string Id, string Name, string OperatorName, S
     public (string Text, Uri Url)? Attribution => Schedule switch
     {
         ScheduleSource.DtekMirror m when m.Url.AbsolutePath.Contains("OE_OUTAGE_DATA") =>
-            ("Schedule data: OE_OUTAGE_DATA · report a wrong schedule in t.me/OUTAGE_CHAT", new Uri("https://t.me/OUTAGE_CHAT")),
+            (Loc.Key("Schedule data: OE_OUTAGE_DATA · report a wrong schedule in t.me/OUTAGE_CHAT"), new Uri("https://t.me/OUTAGE_CHAT")),
         ScheduleSource.DtekMirror =>
-            ("Schedule data: outage-data-ua (scraped from the DTEK site)", new Uri("https://github.com/uapowerguardkit/outage-data-ua")),
+            (Loc.Key("Schedule data: outage-data-ua (scraped from the DTEK site)"), new Uri("https://github.com/uapowerguardkit/outage-data-ua")),
         _ => null,
     };
 }
@@ -66,39 +66,39 @@ public static class OutageSources
 
     public static readonly IReadOnlyList<OutageRegion> Regions =
     [
-        new("kyiv", "Kyiv", "DTEK Kyiv Electric Networks (YASNO)", new ScheduleSource.Yasno(25, 902),
+        new("kyiv", Loc.Key("Kyiv"), Loc.Key("DTEK Kyiv Electric Networks (YASNO)"), new ScheduleSource.Yasno(25, 902),
             U("https://yasno.ua/grafiki-vidklyuchen"), new AddressSource.Yasno(25, 902, HasCities: false)),
-        new("kyiv-region", "Kyiv region", "DTEK Kyiv Regional Electric Networks", Powerguard("kyiv-region.json"),
+        new("kyiv-region", Loc.Key("Kyiv region"), Loc.Key("DTEK Kyiv Regional Electric Networks"), Powerguard("kyiv-region.json"),
             U("https://www.dtek-krem.com.ua/ua/shutdowns")),
-        new("dnipro", "Dnipro region (DTEK)", "DTEK Dnipro Electric Networks (YASNO)", new ScheduleSource.Yasno(3, 301),
+        new("dnipro", Loc.Key("Dnipro region (DTEK)"), Loc.Key("DTEK Dnipro Electric Networks (YASNO)"), new ScheduleSource.Yasno(3, 301),
             U("https://yasno.ua/grafiki-vidklyuchen"), new AddressSource.Yasno(3, 301, HasCities: true)),
-        new("dnipro-cek", "Dnipro region (CEK)", "CEK (YASNO)", new ScheduleSource.Yasno(3, 303), U("https://www.cek.dp.ua"),
+        new("dnipro-cek", Loc.Key("Dnipro region (CEK)"), Loc.Key("CEK (YASNO)"), new ScheduleSource.Yasno(3, 303), U("https://www.cek.dp.ua"),
             new AddressSource.Yasno(3, 303, HasCities: true)),
-        new("odesa", "Odesa region", "DTEK Odesa Electric Networks", Powerguard("odesa.json"),
+        new("odesa", Loc.Key("Odesa region"), Loc.Key("DTEK Odesa Electric Networks"), Powerguard("odesa.json"),
             U("https://www.dtek-oem.com.ua/ua/shutdowns")),
-        new("lviv", "Lviv region", "Lvivoblenergo", Yaroslav("Lvivoblenerho.json"), U("https://poweron.loe.lviv.ua"),
+        new("lviv", Loc.Key("Lviv region"), Loc.Key("Lvivoblenergo"), Yaroslav("Lvivoblenerho.json"), U("https://poweron.loe.lviv.ua"),
             new AddressSource.Poweron(U("https://power-api.loe.lviv.ua"), ByAccounts: true)),
-        new("poltava", "Poltava region", "Poltavaoblenergo", new ScheduleSource.Poltava(),
+        new("poltava", Loc.Key("Poltava region"), Loc.Key("Poltavaoblenergo"), new ScheduleSource.Poltava(),
             U("https://www.poe.pl.ua/disconnection/power-outages/"), new AddressSource.Poltava()),
-        new("mykolaiv", "Mykolaiv region", "Mykolaivoblenergo", new ScheduleSource.Mykolaiv(), U("https://off.energy.mk.ua"),
+        new("mykolaiv", Loc.Key("Mykolaiv region"), Loc.Key("Mykolaivoblenergo"), new ScheduleSource.Mykolaiv(), U("https://off.energy.mk.ua"),
             new AddressSource.Mykolaiv()),
-        new("ternopil", "Ternopil region", "Ternopiloblenergo", Yaroslav("Ternopiloblenerho.json"), U("https://poweron.toe.com.ua"),
+        new("ternopil", Loc.Key("Ternopil region"), Loc.Key("Ternopiloblenergo"), Yaroslav("Ternopiloblenerho.json"), U("https://poweron.toe.com.ua"),
             new AddressSource.Poweron(U("https://api-poweron.toe.com.ua"), ByAccounts: false)),
-        new("zakarpattia", "Zakarpattia region", "Zakarpattiaoblenergo", Yaroslav("Zakarpattiaoblenerho.json"),
+        new("zakarpattia", Loc.Key("Zakarpattia region"), Loc.Key("Zakarpattiaoblenergo"), Yaroslav("Zakarpattiaoblenerho.json"),
             U("https://zakarpat.energy"),
             new AddressSource.Poweron(U("https://api-outage-zakarpat-energy.inneti.net"), ByAccounts: false)),
-        new("ivano-frankivsk", "Ivano-Frankivsk region", "Prykarpattiaoblenergo", Yaroslav("Prykarpattiaoblenerho.json"),
+        new("ivano-frankivsk", Loc.Key("Ivano-Frankivsk region"), Loc.Key("Prykarpattiaoblenergo"), Yaroslav("Prykarpattiaoblenerho.json"),
             U("https://be-svitlo.oe.if.ua")),
-        new("zhytomyr", "Zhytomyr region", "Zhytomyroblenergo", Yaroslav("Zhytomyroblenergo.json"),
+        new("zhytomyr", Loc.Key("Zhytomyr region"), Loc.Key("Zhytomyroblenergo"), Yaroslav("Zhytomyroblenergo.json"),
             U("https://www.ztoe.com.ua/unhooking-search.php")),
-        new("khmelnytskyi", "Khmelnytskyi region", "Khmelnytskoblenergo", Yaroslav("Khmelnytskoblenerho.json"),
+        new("khmelnytskyi", Loc.Key("Khmelnytskyi region"), Loc.Key("Khmelnytskoblenergo"), Yaroslav("Khmelnytskoblenerho.json"),
             U("https://hoe.com.ua/page/pogodinni-vidkljuchennja")),
-        new("rivne", "Rivne region", "Rivneoblenergo", Yaroslav("Rivneoblenergo.json"), U("https://www.roe.vsei.ua/disconnections")),
-        new("zaporizhzhia", "Zaporizhzhia region", "Zaporizhzhiaoblenergo", Yaroslav("Zaporizhzhiaoblenergo.json"),
+        new("rivne", Loc.Key("Rivne region"), Loc.Key("Rivneoblenergo"), Yaroslav("Rivneoblenergo.json"), U("https://www.roe.vsei.ua/disconnections")),
+        new("zaporizhzhia", Loc.Key("Zaporizhzhia region"), Loc.Key("Zaporizhzhiaoblenergo"), Yaroslav("Zaporizhzhiaoblenergo.json"),
             U("https://www.zoe.com.ua/outage/")),
-        new("kharkiv", "Kharkiv region", "Kharkivoblenergo", Yaroslav("Kharkivoblenerho.json"), U("https://www.oblenergo.kharkov.ua")),
-        new("chernihiv", "Chernihiv region", "Chernihivoblenergo", Yaroslav("Chernihivoblenergo.json"), U("https://www.energy.cn.ua")),
-        new("cherkasy", "Cherkasy region", "Cherkasyoblenergo", Yaroslav("Cherkasyoblenergo.json"), U("https://www.cherkasyoblenergo.com")),
+        new("kharkiv", Loc.Key("Kharkiv region"), Loc.Key("Kharkivoblenergo"), Yaroslav("Kharkivoblenerho.json"), U("https://www.oblenergo.kharkov.ua")),
+        new("chernihiv", Loc.Key("Chernihiv region"), Loc.Key("Chernihivoblenergo"), Yaroslav("Chernihivoblenergo.json"), U("https://www.energy.cn.ua")),
+        new("cherkasy", Loc.Key("Cherkasy region"), Loc.Key("Cherkasyoblenergo"), Yaroslav("Cherkasyoblenergo.json"), U("https://www.cherkasyoblenergo.com")),
     ];
 
     public const string DefaultRegion = "dnipro";
@@ -249,7 +249,7 @@ public static class OutageSources
             }
         }
         var days = byDay.Select(kv => new DaySchedule(kv.Key, kv.Value)).ToList();
-        return new ScheduleFetch(days, emergency ? "The operator has switched to emergency outages; the schedule does not apply." : null);
+        return new ScheduleFetch(days, emergency ? Loc.Key("The operator has switched to emergency outages; the schedule does not apply.") : null);
     }
 
     // MARK: Mykolaivoblenergo

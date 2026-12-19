@@ -50,7 +50,7 @@ sealed class OutageService : IDisposable
     public event Action<string>? QueueFound;
 
     public void NoteMove(string from, string to) =>
-        Moved = ($"The operator moved your address from queue {from} to {to}.", DateTimeOffset.Now);
+        Moved = (Loc.F("The operator moved your address from queue {0} to {1}.", from, to), DateTimeOffset.Now);
 
     /// <summary>Follows the settings: starts, stops, or switches region or queue.</summary>
     public void Apply(AppSettings s)
@@ -110,9 +110,9 @@ sealed class OutageService : IDisposable
                 ok = false;
                 var message = e switch
                 {
-                    TaskCanceledException => "no answer in 25 seconds",
-                    HttpRequestException { StatusCode: { } code } => $"the server answered {(int)code}",
-                    HttpRequestException => "no connection to the server",
+                    TaskCanceledException => Loc.T("no answer in 25 seconds"),
+                    HttpRequestException { StatusCode: { } code } => Loc.F("the server answered {0}", (int)code),
+                    HttpRequestException => Loc.T("no connection to the server"),
                     _ => e.Message,
                 };
                 _ui.TryEnqueue(() => Failed(region, message));

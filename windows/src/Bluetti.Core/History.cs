@@ -328,8 +328,8 @@ public static class ChartScale
 
     /// <summary>An axis label: "450 W", or in kW from 1000 W up, "2.25 kW".</summary>
     public static string Label(double watts) =>
-        watts >= 1000 ? (watts / 1000).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " kW"
-        : Math.Round(watts).ToString(System.Globalization.CultureInfo.InvariantCulture) + " W";
+        watts >= 1000 ? (watts / 1000).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + Loc.T("kW")
+        : Math.Round(watts).ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + Loc.T("W");
 
     /// <summary>
     /// Time marks on round local times, every 5 minutes, 15 minutes or 6 hours, kept away

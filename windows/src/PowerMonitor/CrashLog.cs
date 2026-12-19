@@ -37,7 +37,7 @@ static partial class CrashLog
         try
         {
             MessageBoxW(IntPtr.Zero,
-                $"Power Monitor stopped: {error.GetType().Name}: {error.Message}\n\nThe details are in {path}",
+                Bluetti.Core.Loc.F("Power Monitor stopped: {0}\n\nThe details are in {1}", $"{error.GetType().Name}: {error.Message}", path),
                 "Power Monitor", MB_OK | MB_ICONERROR);
         }
         catch { }
