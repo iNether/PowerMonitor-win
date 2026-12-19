@@ -18,7 +18,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 **[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Planned outages](#planned-outages) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Other versions](#other-versions)
+[What it does](#what-it-does) · [Planned outages](#planned-outages) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
 
 🇺🇦 This is the `ukraine` branch, the outages build: it adds the
 [planned outage schedules](#planned-outages) (графік погодинних відключень) of
@@ -96,10 +96,8 @@ Windows Settings; the app needs no pairing.
   **Update available** in the tray menu and Settings, linking the release page.
   Downloading is up to you; turn the check off in Settings.
 
-Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. For reporting a
-problem, turn on **Debug log** in Settings: it writes `connection.log` and
-`taskbar.log` there (serial numbers and Bluetooth addresses hidden). It's off by
-default.
+Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. To report a
+problem with a log, see [Reporting a problem](#reporting-a-problem).
 
 ## Planned outages
 
@@ -324,6 +322,33 @@ reach it.
 curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
      -d '{"on": false}' http://localhost:8765/api/v1/outputs/dc
 ```
+
+## Reporting a problem
+
+Report problems, and stations that work or don't, in
+[Issues](https://github.com/iNether/PowerMonitor-win/issues).
+
+**Bluetooth trouble first:** if the station isn't found or the connection keeps
+dropping, update the driver of your Bluetooth adapter, from the PC's or the
+adapter's maker (Windows Update often offers an older one), then restart the PC.
+An old driver is the most common cause. Also close the station's phone app, and
+don't pair the station in Windows Settings.
+
+**Sending a log:**
+
+1. Right-click the tray icon, open **Settings...**, turn on **Debug log** under
+   **Windows** and press **Save**.
+2. Make the problem happen again: connect, or press **Scan** in Settings.
+3. Press **Open settings folder** at the bottom of Settings
+   (`%LOCALAPPDATA%\PowerMonitor`) and attach `connection.log` to the issue, with
+   `connection.old.log` if there is one. Add `taskbar.log` if the taskbar text sits
+   in the wrong place, and `crash.log` if the app closed by itself.
+4. Say which station or inverter it is, how it connects (Bluetooth, Wi-Fi or a
+   cable), and which build you run (main or outages) with its version.
+
+Serial numbers and Bluetooth addresses are hidden in `connection.log`, so it can
+be shared as it is. Turn **Debug log** off again when you're done; while it's off,
+neither log is written.
 
 ## Other versions
 
