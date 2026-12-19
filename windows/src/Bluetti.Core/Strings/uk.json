@@ -102,6 +102,7 @@
  "For the inverter, at least {0} seconds.": "Для інвертора — щонайменше {0} с.",
  "For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500.": "Для розрахунку часу до розряду: батарея віддає більше, ніж споживають розетки. BLUETTI вказує 90% для AC500.",
  "Forget": "Забути",
+ "Found {0}, a model Power Monitor doesn't support yet (the letters are the start of its serial number).": "Знайдено {0}: Power Monitor ще не підтримує цю модель (літери — початок її серійного номера).",
  "From other devices, with the token: {0}": "З інших пристроїв, із токеном: {0}",
  "From the grid voltage, or from AC input where the station doesn't report one (the AC300 and AC500 over Wi-Fi). With only AC input, it waits 2 minutes, and a full battery with nothing plugged in can't tell.": "За напругою мережі, а якщо станція її не передає (AC300 і AC500 через Wi-Fi), за вхідною потужністю AC. Лише за вхідною потужністю сповіщення чекає 2 хвилини, а повна батарея без навантаження цього не покаже.",
  "Gather Data (Local)": "Збирати дані (локально)",

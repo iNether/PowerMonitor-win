@@ -102,6 +102,7 @@
  "For the inverter, at least {0} seconds.": "逆变器至少 {0} 秒。",
  "For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500.": "用于计算电量耗尽所需时间：电池输出的电量多于插座消耗的电量。BLUETTI 给出的 AC500 效率为 90%。",
  "Forget": "移除",
+ "Found {0}, a model Power Monitor doesn't support yet (the letters are the start of its serial number).": "找到 {0}，Power Monitor 暂不支持此型号（字母为其序列号开头）。",
  "From other devices, with the token: {0}": "在其他设备上（需要令牌）：{0}",
  "From the grid voltage, or from AC input where the station doesn't report one (the AC300 and AC500 over Wi-Fi). With only AC input, it waits 2 minutes, and a full battery with nothing plugged in can't tell.": "根据电网电压判断；站点不报告电压时（通过 Wi-Fi 连接的 AC300 和 AC500）根据交流输入判断。仅凭交流输入时会等待 2 分钟，电池充满且未接负载时无法判断。",
  "Gather Data (Local)": "收集数据（本地）",

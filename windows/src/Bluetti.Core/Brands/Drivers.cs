@@ -176,6 +176,14 @@ public static class Drivers
         return null;
     }
 
+    /// <summary>
+    /// A station of a brand the app knows whose model it doesn't, as "EcoFlow R331" (the start of
+    /// its serial), so a scan can say what it saw; null otherwise. EcoFlow only for now, the one
+    /// brand whose advertisement names the model without a name.
+    /// </summary>
+    public static string? Unrecognised(Advertisement ad) =>
+        EcoFlowDriver.Unrecognised(ad) is { } start ? $"{Brand.EcoFlow.DisplayName()} {start}" : null;
+
     /// <summary>Capacity of another brand's model in Wh.</summary>
     public static double? Capacity(string model)
     {
