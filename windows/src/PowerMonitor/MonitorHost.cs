@@ -56,6 +56,8 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     public StationInfo? Station { get; private set; }
     public string? Problem { get; private set; }
     public bool Connected { get; private set; }
+    /// <summary>A newer release of this build, found by the check at launch; null when there's none.</summary>
+    public UpdateInfo? Update { get; set; }
     public string SourceText { get; private set; } = "";
     public DateTimeOffset? LastReading { get; private set; }
     /// <summary>When the current connection attempt started; null once a reading has arrived.</summary>
