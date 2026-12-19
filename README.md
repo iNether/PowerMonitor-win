@@ -5,6 +5,18 @@ power comes in and goes out, and how long until it is full or empty. Power Monit
 talks to the station directly, over Bluetooth or, for Bluetti stations that offer
 it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
+<table width="100%">  <tr> 
+  <td width=50% height=100% align="center">
+    <img alt="main_02" src="https://github.com/user-attachments/assets/347a8d12-f53f-40a7-92a5-293b98462fbd" /> <br>
+    <img  alt="taskbar_widget_011" src="https://github.com/user-attachments/assets/6ea23424-da30-4c07-84e3-c6952133e869" />
+  </td>
+   <td width=50% height=100% align="center">
+    <img alt="main_01" src="https://github.com/user-attachments/assets/c2a0bb53-3e58-4132-ad7d-4475ea1e4c92" /> <br>
+    <img alt="taskbar_widget_01" src="https://github.com/user-attachments/assets/d6d02043-1a94-44d8-8ed2-484ee113aedf" />
+  </tr>
+</table>
+
+
 **[Download the latest release](https://github.com/iNether/PowerMonitor-win/releases)** ·
 [What it does](#what-it-does) · [Planned outages](#planned-outages) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Other versions](#other-versions)
 
@@ -12,7 +24,10 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 [planned outage schedules](#planned-outages) (графік погодинних відключень) of
 Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua`.
 
-Unofficial, not affiliated with BLUETTI or the other makers.
+
+<img height=700 alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
+<img height=700 alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
+
 
 ## Download
 
@@ -43,8 +58,11 @@ Windows Settings; the app needs no pairing.
 - **Window** (click the tray icon or the text): the battery ring, power in and
   out, time until empty or full from the last 5 minutes, the AC and DC output
   switches, and the station's name or model. The time until empty counts the
-  inverter's losses: 90% efficiency by default, BLUETTI's figure for the AC500,
-  changeable in Settings. The icon in the top-left corner opens this repository.
+  inverter's losses. On Automatic (the default) the efficiency is worked out from
+  the gathered history: what went out against what the battery lost, over
+  stretches where the battery fell 10% or more with nothing charging it, once
+  they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
+  by default, BLUETTI's figure for the AC500. The icon in the top-left corner opens this repository.
   The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in

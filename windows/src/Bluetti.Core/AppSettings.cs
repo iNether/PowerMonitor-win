@@ -115,6 +115,21 @@ public sealed record AppSettings
     public const int DefaultEfficiency = 90, MinEfficiency = 50, MaxEfficiency = 100;
 
     /// <summary>
+    /// Settings' Automatic or Custom for the efficiency; null for a settings file from before the
+    /// choice, which counts as Automatic unless the figure was changed from the default.
+    /// </summary>
+    public bool? AutoEfficiency { get; set; }
+    /// <summary>The efficiency learned from the history (<see cref="EfficiencyEstimate"/>); kept when the history moves on.</summary>
+    public int? LearnedEfficiency { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool EfficiencyIsAuto => AutoEfficiency ?? InverterEfficiency == DefaultEfficiency;
+
+    /// <summary>The efficiency the time until empty uses: the learned one on Automatic once there is one, else the figure.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int EffectiveEfficiency => EfficiencyIsAuto && LearnedEfficiency is { } learned ? learned : InverterEfficiency;
+
+    /// <summary>
     /// The local API: an HTTP server in the app that other apps and scripts read
     /// (<see cref="LocalApi.LocalApiServer"/>). Off by default.
     /// </summary>
@@ -264,6 +279,7 @@ public sealed record AppSettings
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };
+            if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
             if (s is not null && s.MqttPort is not (>= 1 and <= 65535)) s = s with { MqttPort = Bluetti.Core.Mqtt.MqttBridge.DefaultPort };
             if (s is not null && s.LocalApiPort is not (>= Bluetti.Core.LocalApi.LocalApiServer.MinPort and <= 65535)) s = s with { LocalApiPort = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort };
             return s;

@@ -161,7 +161,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             },
             KeepConnected = _settings.KeepConnected,
             PacksFor = _settings.PacksFor,
-            InverterEfficiency = _settings.InverterEfficiency / 100.0,
+            InverterEfficiency = _settings.EffectiveEfficiency / 100.0,
         });
         _monitor.Connected += station =>
         {
@@ -194,6 +194,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                     // A checkpoint every so often (Settings, half an hour by default), and on quit.
                     if (DateTimeOffset.Now - _savedAt > TimeSpan.FromMinutes(_settings.HistorySaveMinutes)) SaveHistory();
                 }
+            LearnEfficiency(r);
             Post();
             PublishOut();
         };
@@ -499,6 +500,27 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     }
 
     void Post() => _ui.TryEnqueue(() => Changed?.Invoke());
+
+    DateTimeOffset _learnedAt;
+
+    /// <summary>
+    /// Every 10 minutes, works the inverter's efficiency out from the history again; a new figure
+    /// is saved and, on Automatic, used from the next reading on. Called on the reading's thread.
+    /// </summary>
+    void LearnEfficiency(Reading r)
+    {
+        if (!_settings.GatherData || r.CapacityWhNow is not { } capacity || r.Updated - _learnedAt < TimeSpan.FromMinutes(10)) return;
+        _learnedAt = r.Updated;
+        EfficiencyResult? found;
+        lock (_history) found = EfficiencyEstimate.From(_history.Points(History.MinutesKeep, r.Updated.ToUnixTimeMilliseconds() / 1000.0), capacity);
+        if (found is null || found.Percent == _settings.LearnedEfficiency) return;
+        ConnectionLog.Write($"Inverter efficiency from the history: {found.Percent}% ({found.OutWh:0} Wh out for {found.Drop:0}% of the battery).");
+        _ui.TryEnqueue(() =>
+        {
+            Remember(s => s with { LearnedEfficiency = found.Percent });
+            if (_monitor is { } monitor) monitor.InverterEfficiency = _settings.EffectiveEfficiency / 100.0;
+        });
+    }
 
     /// <summary>
     /// Adds what was gathered since the last write to history.csv. <paramref name="final"/>

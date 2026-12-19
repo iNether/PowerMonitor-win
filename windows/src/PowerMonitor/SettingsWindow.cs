@@ -107,6 +107,8 @@ sealed class SettingsWindow : Window
     readonly NumberBox _fitTop = new() { Header = Loc.T("Top of the chart (W)"), Minimum = ChartScale.MinTop, Maximum = ChartScale.MaxTop,
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+    readonly ComboBox _efficiencyMode = new() { Header = Loc.T("Inverter efficiency"), Width = 260 };
+    readonly TextBlock _efficiencyNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly NumberBox _efficiency = new() { Header = Loc.T("Inverter efficiency (%)"), Minimum = AppSettings.MinEfficiency,
         Maximum = AppSettings.MaxEfficiency, SmallChange = 1, LargeChange = 5, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
@@ -162,7 +164,7 @@ sealed class SettingsWindow : Window
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _gridWifiNote, _queueStatus, _nameNote, _addressNote, _inverterNote, _inverterHelp, _apiNote, _mqttNote })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _efficiencyNote, _gridWifiNote, _queueStatus, _nameNote, _addressNote, _inverterNote, _inverterHelp, _apiNote, _mqttNote })
             _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
@@ -177,6 +179,11 @@ sealed class SettingsWindow : Window
         foreach (var m in AppSettings.KeepChoices) _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : Loc.F("{0} hours", m / 60));
         Tip(_keep, Loc.T("How far back the chart goes. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB."));
         Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
+        _efficiencyMode.Items.Add(Loc.T("Automatic"));
+        _efficiencyMode.Items.Add(Loc.T("Custom"));
+        Tip(_efficiencyMode, Loc.T("Automatic: worked out from the times the battery ran down with nothing charging it, comparing what went out with what the battery lost. Custom: a figure you choose."));
+        _efficiencyMode.SelectionChanged += (_, _) => ShowEfficiency();
+        _efficiency.ValueChanged += (_, _) => ShowEfficiency();
         _fit.Items.Add(Loc.T("Automatic"));
         _fit.Items.Add(Loc.T("Custom"));
         Tip(_fit, Loc.T("Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. Custom: a top you choose, in watts."));
@@ -188,6 +195,7 @@ sealed class SettingsWindow : Window
             _saveEvery.IsEnabled = _keep.IsEnabled = _fit.IsEnabled = _fitTop.IsEnabled = _gather.IsOn;
             // Showing or hiding the chart is a choice only while there's data for it.
             _showChart.Visibility = _gather.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            ShowEfficiency();
         };
         Describe(_api, Loc.T("Local API"), null,
             Loc.T("Lets other apps and scripts read what Power Monitor reads, as JSON over HTTP. The README lists what it serves."));
@@ -440,7 +448,7 @@ sealed class SettingsWindow : Window
         _stationPanel.Children.Add(_wifiPanel);
         _stationPanel.Children.Add(_inverterPanel);
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
-        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
+        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
         root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
@@ -516,6 +524,8 @@ sealed class SettingsWindow : Window
         _saveEvery.IsEnabled = _gather.IsOn;
         _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
         _efficiency.Value = _draft.InverterEfficiency;
+        _efficiencyMode.SelectedIndex = _draft.EfficiencyIsAuto ? 0 : 1;
+        ShowEfficiency();
         _fit.SelectedIndex = _draft.ChartTopWatts is null ? 0 : 1;
         _fitTop.Value = _draft.ChartTopWatts ?? _host.Latest?.CapacityWhNow ?? 3000;
         _fitTop.Visibility = _fit.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -1147,6 +1157,8 @@ sealed class SettingsWindow : Window
             HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : 1440,
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)
                 ? Math.Clamp(Math.Round(_fitTop.Value), ChartScale.MinTop, ChartScale.MaxTop) : null,
+            AutoEfficiency = _efficiencyMode.SelectedIndex != 1,
+            LearnedEfficiency = now.LearnedEfficiency,
             InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
                 : (int)Math.Clamp(Math.Round(_efficiency.Value), AppSettings.MinEfficiency, AppSettings.MaxEfficiency),
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
@@ -1263,6 +1275,18 @@ sealed class SettingsWindow : Window
     void Paint()
     {
         foreach (var (swatch, shown) in _swatches) swatch.Background = new SolidColorBrush(shown());
+    }
+
+    /// <summary>Automatic shows what was learned (or what's used until then); Custom shows the figure's box.</summary>
+    void ShowEfficiency()
+    {
+        var auto = _efficiencyMode.SelectedIndex != 1;
+        _efficiency.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
+        _efficiencyNote.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        var fallback = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency : (int)Math.Round(_efficiency.Value);
+        _efficiencyNote.Text = _host.Settings.LearnedEfficiency is { } learned ? Loc.F("Learned from the history: {0}%.", learned)
+            : !_gather.IsOn ? Loc.F("Automatic needs Gather Data. {0}% until then.", fallback)
+            : Loc.F("Not learned yet: it needs the battery to drop by 20% or more while nothing charges it. {0}% until then.", fallback);
     }
 
     /// <summary>A section: its name, then its settings on a card.</summary>
