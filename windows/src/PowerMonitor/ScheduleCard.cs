@@ -261,7 +261,7 @@ sealed class ScheduleCard
             _tomorrow = false;
             _drawn = Signature();
             if (style == ScheduleStyle.Ring) _stack.Children.Add(MiniClock(info, now));
-            else _stack.Children.Add(StripRow(Loc.T("Today"), info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6));
+            else _stack.Children.Add(StripRow(Loc.T("Today"), info.Today, now, info.Emergency is not null, true, () => { }, axisStep: 6, overflow: true));
             return;
         }
 
@@ -753,8 +753,12 @@ sealed class ScheduleCard
         return axis;
     }
 
+    /// <param name="overflow">
+    /// Collapsed card, today's bar alone: the part of the band and the history's line past
+    /// midnight goes round again in a thin strip under the bar, from its left edge.
+    /// </param>
     FrameworkElement StripRow(string label, Slot[]? slots, double? now, bool emergency, bool selected, Action select, int axisStep = 0,
-        double dayStart = 0)
+        double dayStart = 0, bool overflow = false)
     {
         var row = new StackPanel { Spacing = 3, Background = new SolidColorBrush(Colors.Transparent) };
         var head = new Grid();
@@ -774,6 +778,8 @@ sealed class ScheduleCard
         // The bar, inset 5 px top and bottom so the "now" hand sticks out.
         var bar = new Grid { Height = StripHeight - 10 };
         Grid? band = null;
+        Grid? nextDay = null;
+        Border? nextRoom = null;
         var clip = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 5, 0, 5), Child = bar };
         // Not published yet: the day's empty bar, darker, with its hour lines and the band.
         if (slots is null) clip.Background = new SolidColorBrush(Ink()) { Opacity = 0.07 };
@@ -829,18 +835,39 @@ sealed class ScheduleCard
             band.Children.Add(historyRow);
             Grid.SetColumnSpan(band, Math.Max(1, bar.ColumnDefinitions.Count));
             bar.Children.Add(band);
-            void Place(GridOffProjection? p, ColumnDefinitionCollection columns, Rectangle shape, Color colour, double strength)
+            // The next day's part, for the collapsed card: the same band and line, thinner.
+            Rectangle? nextFill = null, nextLine = null;
+            Grid? nextLineRow = null;
+            if (overflow)
+            {
+                nextDay = new Grid { Height = 8, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+                for (var i = 0; i < 3; i++) nextDay.ColumnDefinitions.Add(new ColumnDefinition());
+                nextFill = new Rectangle { RadiusX = 3, RadiusY = 3 };
+                Grid.SetColumn(nextFill, 1);
+                nextDay.Children.Add(nextFill);
+                nextLineRow = new Grid();
+                for (var i = 0; i < 3; i++) nextLineRow.ColumnDefinitions.Add(new ColumnDefinition());
+                nextLine = new Rectangle { Height = 2, RadiusX = 1, RadiusY = 1, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(nextLine, 1);
+                nextLineRow.Children.Add(nextLine);
+                Grid.SetColumnSpan(nextLineRow, 3);
+                nextDay.Children.Add(nextLineRow);
+                _bandHosts.Add(nextDay);
+                // Room under the bar only while the band or the line runs past midnight.
+                nextRoom = new Border { Height = nextDay.Height, Child = nextDay, Margin = new Thickness(0, -2, 0, 0), Visibility = Visibility.Collapsed };
+            }
+            void Place(GridOffProjection? p, ColumnDefinitionCollection columns, Rectangle shape, Color colour, double strength, double day)
             {
                 var span = p is null ? default : BandSpan(p, bandNow);
-                double a = Math.Max(span.From, dayStart), b = Math.Min(span.To, dayStart + 48);
+                double a = Math.Max(span.From, day), b = Math.Min(span.To, day + 48);
                 if (p is null || b <= a)
                 {
                     shape.Fill = null;
                     return;
                 }
-                columns[0].Width = new GridLength(Math.Max(a - dayStart, 0.001), GridUnitType.Star);
+                columns[0].Width = new GridLength(Math.Max(a - day, 0.001), GridUnitType.Star);
                 columns[1].Width = new GridLength(b - a, GridUnitType.Star);
-                columns[2].Width = new GridLength(Math.Max(dayStart + 48 - b, 0.001), GridUnitType.Star);
+                columns[2].Width = new GridLength(Math.Max(day + 48 - b, 0.001), GridUnitType.Star);
                 var brush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
                 foreach (var at in BandStops(span, a, b))
                     brush.GradientStops.Add(new GradientStop { Color = BandColour(span, at, colour, strength), Offset = (at - a) / (b - a) });
@@ -849,8 +876,22 @@ sealed class ScheduleCard
             _bandUpdates.Add(() =>
             {
                 if (IfGridOffNow is not { } p) return;
-                Place(p, band.ColumnDefinitions, fill, Blue, 150);
-                Place(IfGridOffByHistory, historyRow.ColumnDefinitions, historyLine, HistoryBlue, 235);
+                Place(p, band.ColumnDefinitions, fill, Blue, 150, dayStart);
+                Place(IfGridOffByHistory, historyRow.ColumnDefinitions, historyLine, HistoryBlue, 235, dayStart);
+                if (nextDay is not null && nextRoom is not null)
+                {
+                    var past = BandSpan(p, bandNow).To > dayStart + 48
+                        || IfGridOffByHistory is { } h && BandSpan(h, bandNow).To > dayStart + 48;
+                    var shown = past ? Visibility.Visible : Visibility.Collapsed;
+                    if (nextRoom.Visibility != shown)
+                    {
+                        nextRoom.Visibility = shown;
+                        // The window fits itself to the card a moment later.
+                        HeightChanged?.Invoke();
+                    }
+                    Place(p, nextDay.ColumnDefinitions, nextFill!, Blue, 150, dayStart + 48);
+                    Place(IfGridOffByHistory, nextLineRow!.ColumnDefinitions, nextLine!, HistoryBlue, 235, dayStart + 48);
+                }
             });
             _bandUpdates[^1]();
             _bandHosts.Add(band);
@@ -884,6 +925,8 @@ sealed class ScheduleCard
             strip.Children.Add(hand);
         }
         row.Children.Add(strip);
+        // Its room is kept while the band is hidden, so hovering doesn't move the hours below.
+        if (nextRoom is not null) row.Children.Add(nextRoom);
         if (axisStep > 0) row.Children.Add(Axis(axisStep));
 
         row.Tapped += (_, _) => select();
