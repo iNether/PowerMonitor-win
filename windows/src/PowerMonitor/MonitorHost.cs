@@ -287,7 +287,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     /// </summary>
     /// <summary>Switches an output and writes it to control.log. Call on the UI thread.</summary>
     /// <param name="source">Who asked, for the log: the window unless another app or Home Assistant did.</param>
-    public async Task<bool> SetOutputAsync(Output output, bool on, string source = "Power Monitor window")
+    public async Task<bool> SetOutputAsync(Output output, bool on, string source = WindowSource)
     {
         var monitor = _monitor ?? throw new InvalidOperationException(Loc.T("Not connected to the station."));
         Switching = true;
@@ -296,6 +296,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         {
             var confirmed = await monitor.SetOutputAsync(output, on);
             ControlLog.Write(source, output, on, new SwitchResult("ok", Latest?.IsOn(output), confirmed, ""));
+            if (source != WindowSource) RemoteSwitched?.Invoke(output, on, source);
             return confirmed;
         }
         catch (Exception e)
@@ -359,6 +360,11 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         lock (_recent) load = _recent.Last(5, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
         return OutageText.IfGridOffNow(input, load);
     }
+
+    const string WindowSource = "Power Monitor window";
+
+    /// <summary>Another app or Home Assistant switched an output (on the UI thread): who, and to what.</summary>
+    public event Action<Output, bool, string>? RemoteSwitched;
 
     bool IApiData.RemoteControl => _settings.RemoteControl;
 
