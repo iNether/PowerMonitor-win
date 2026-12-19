@@ -152,10 +152,9 @@ public sealed class AllpowersDriver : IStationDriver
 
     public IReadOnlyList<DriverEvent> SetOutput(Output output, bool on, DateTimeOffset now)
     {
-        if (status is not { } s) throw new DriverException("No status from the station yet.");
+        if (status is not { } s) throw new DriverException(Loc.T("No status from the station yet."));
         if (!CanSwitch)
-            throw new DriverException("Switching is only enabled for the ALLPOWERS R600 and VOLIX P1800 "
-                                      + "(hardware 0.3) whose commands have been checked.");
+            throw new DriverException(Loc.T("Switching is only enabled for the ALLPOWERS R600 and VOLIX P1800 (hardware 0.3) whose commands have been checked."));
         var dc = output == Output.Dc ? on : s.DcOn;
         var ac = output == Output.Ac ? on : s.AcOn;
         // One command sets all outputs, so the others are sent as they are now.

@@ -25,7 +25,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Rendered from Assets/PowerMonitor.svg at 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 px. -->
     <ApplicationIcon>Assets\PowerMonitor.ico</ApplicationIcon>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Real cultures, so the app knows Windows' display language and its day names.
+         Program.cs keeps number and date formatting invariant, as it always was. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <!-- Program.cs starts the app itself, so the tray icon exists before any window. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <!-- Memory for a small tray app: one workstation GC heap without the background GC thread,

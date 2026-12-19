@@ -17,6 +17,9 @@ public sealed record AppSettings
     // field missing from the file 0 or false instead of the default below.
     public Connection Connection { get; set; } = Connection.Bluetooth;
 
+    /// <summary>The app's language, one of <see cref="Loc.Languages"/>; empty for Windows' display language.</summary>
+    public string Language { get; set; } = "";
+
     /// <summary>The station's Bluetooth address, saved once found, so later connects need no scan.</summary>
     public ulong? BluetoothAddress { get; set; }
     public string? BluetoothName { get; set; }
@@ -63,6 +66,11 @@ public sealed record AppSettings
     /// <summary>"Gather Data (Local)": keeps power and battery readings on this PC and shows the
     /// history chart. Off: nothing is recorded or written, and the window has no chart.</summary>
     public bool GatherData { get; set; } = true;
+    /// <summary>"Show chart", under Gather Data: off hides the chart in the window, and readings are still kept.</summary>
+    public bool ShowChart { get; set; } = true;
+    /// <summary>The window has the history chart: data is gathered and the chart isn't hidden.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ChartShown => GatherData && ShowChart;
     /// <summary>Minutes between saves of the history file (<see cref="SaveChoices"/>); it's saved on quit too.</summary>
     public int HistorySaveMinutes { get; set; } = 30;
     public static readonly int[] SaveChoices = [5, 15, 30, 60, 120];

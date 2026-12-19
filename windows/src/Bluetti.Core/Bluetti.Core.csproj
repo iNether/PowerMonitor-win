@@ -7,6 +7,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Data\bluetooth.json" LogicalName="Bluetti.Core.Data.bluetooth.json" />
     <EmbeddedResource Include="Data\modbus-tcp.json" LogicalName="Bluetti.Core.Data.modbus-tcp.json" />
+    <!-- Translations: Strings\<lang>.json, read by Loc. -->
+    <EmbeddedResource Include="Strings\*.json" LogicalName="Bluetti.Core.Strings.%(Filename).json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Bluetti.Core.Tests" />
