@@ -37,6 +37,9 @@ sealed class TaskbarParts
     /// <summary>A look has finished: the weather was found, or the taskbar has none.</summary>
     public bool Known => _looked;
 
+    /// <summary>A look was started since the last <see cref="Forget"/>.</summary>
+    public bool Asked => _askedAt != default;
+
     /// <summary>The weather was found on the taskbar.</summary>
     public bool Found => _weather is not null;
 
@@ -94,6 +97,7 @@ sealed class TaskbarParts
     /// <summary>taskbar.log in the data folder, kept short: what the strip found, for when it sits in the wrong place.</summary>
     static void Log(string line)
     {
+        if (!ConnectionLog.Enabled) return;
         try
         {
             var path = Path.Combine(Files.Folder, "taskbar.log");

@@ -3,8 +3,9 @@
     Power Monitor: the tray app (milestone 6). Named so it can take other
     brands later; Bluetti is the only one for now. WinUI 3 with the UI built in code,
     no XAML files, so the C# compiles anywhere; the app itself runs on Windows 11.
-    Unpackaged and self-contained: the Windows App SDK runtime ships with the app,
-    so there's nothing else to install.
+    Unpackaged. The Windows App SDK runtime ships with the app; .NET does not:
+    it uses the .NET 10 Runtime installed on the PC. If it's missing,
+    Windows shows .NET's own message with a button to download it.
     To check the C# on Linux or macOS (the Windows-only build steps skipped):
       dotnet build -p:WindowsAppSDKSelfContained=false -p:AppxGeneratePriEnabled=false
   -->
@@ -20,7 +21,9 @@
     <!-- Builds resources.pri, where WinUI finds its control styles; unpackaged apps get none without it. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <SelfContained>true</SelfContained>
+    <SelfContained>false</SelfContained>
+    <!-- Runs on a later .NET too when .NET 10 isn't installed. -->
+    <RollForward>Major</RollForward>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Rendered from Assets/PowerMonitor.svg at 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 px. -->
@@ -40,7 +43,14 @@
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- Only the parts of the Windows App SDK the app uses: WinUI (with the text and
+         composition parts it needs) and Foundation (power events). The whole SDK would
+         also ship its AI, machine learning, search and widgets runtimes, about 60 MB. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
+    <!-- Only for the check build on Linux or macOS (WindowsAppSDKSelfContained=false). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" Condition="'$(WindowsAppSDKSelfContained)' != 'true'" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
     <!-- UI Automation, to find where the taskbar shows the weather (the same interop FlaUI uses). -->
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />

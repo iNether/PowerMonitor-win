@@ -66,6 +66,8 @@ public sealed record AppSettings
     /// <summary>"Gather Data (Local)": keeps power and battery readings on this PC and shows the
     /// history chart. Off: nothing is recorded or written, and the window has no chart.</summary>
     public bool GatherData { get; set; } = true;
+    /// <summary>"Debug log": connection.log and taskbar.log in the data folder, for reporting a problem. Off: neither is written.</summary>
+    public bool DebugLog { get; set; }
     /// <summary>"Show chart", under Gather Data: off hides the chart in the window, and readings are still kept.</summary>
     public bool ShowChart { get; set; } = true;
     /// <summary>The window has the history chart: data is gathered and the chart isn't hidden.</summary>

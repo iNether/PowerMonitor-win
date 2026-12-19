@@ -56,6 +56,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _keepConnected = new();
     readonly ToggleSwitch _gather = new();
     readonly ToggleSwitch _showChart = new();
+    readonly ToggleSwitch _debugLog = new();
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
     readonly ComboBox _keep = new() { Header = Loc.T("Keep in memory for the chart"), Width = 260 };
     readonly ComboBox _fit = new() { Header = Loc.T("Fit graph"), Width = 260 };
@@ -195,6 +196,8 @@ sealed class SettingsWindow : Window
         _language.Items.Add(Loc.T("Same as Windows"));
         foreach (var l in Loc.Languages) _language.Items.Add(Loc.NativeNames[l]);
         Tip(_language, Loc.T("Power Monitor restarts to switch the language."));
+        Describe(_debugLog, Loc.T("Debug log"), null,
+            Loc.T("For reporting a problem: connection steps and errors go to connection.log, and where the taskbar text sits to taskbar.log, in the settings folder. Serial numbers and Bluetooth addresses are hidden. Off: neither file is written."));
 
         _gridWifiNote.Text = Loc.T("The AC300 and AC500 don't send it over Wi-Fi.");
         Tip(_limits, Loc.T("Yellow or red outside these limits, on the taskbar and in the window."));
@@ -322,7 +325,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language));
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip }) _stationOnly.Add(e);
@@ -373,6 +376,7 @@ sealed class SettingsWindow : Window
         _keepConnected.IsOn = _draft.KeepConnected;
         _gather.IsOn = _draft.GatherData;
         _showChart.IsOn = _draft.ShowChart;
+        _debugLog.IsOn = _draft.DebugLog;
         _showChart.Visibility = _draft.GatherData ? Visibility.Visible : Visibility.Collapsed;
         _saveEvery.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.SaveChoices, _draft.HistorySaveMinutes));
         _saveEvery.IsEnabled = _gather.IsOn;
@@ -844,6 +848,7 @@ sealed class SettingsWindow : Window
             KeepConnected = _keepConnected.IsOn,
             GatherData = _gather.IsOn,
             ShowChart = _showChart.IsOn,
+            DebugLog = _debugLog.IsOn,
             HistorySaveMinutes = _saveEvery.SelectedIndex >= 0 ? AppSettings.SaveChoices[_saveEvery.SelectedIndex] : 30,
             HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : 1440,
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)

@@ -101,14 +101,22 @@ sealed class TaskbarStrip : IDisposable
         _parts.Changed += () => ui.TryEnqueue(() =>
         {
             _drawn = default;
-            Layout();
+            Layout(explorer: true);
         });
+        // Taskbar icons centred or left-aligned: read again only when Windows changes the setting.
+        _alignment = new RegistryWatch(AdvancedKey, () => ui.TryEnqueue(() =>
+        {
+            if (ReadIconsCentred() == _centred) return;
+            _centred = null;
+            Resnap();
+        }));
     }
 
     /// <summary>Chooses the strip's place again, as at launch (after Save in Settings).</summary>
     public void Resnap()
     {
         _snappedFor = default;
+        _centred = null;
         _drawn = default;
         Layout();
     }
@@ -193,7 +201,8 @@ sealed class TaskbarStrip : IDisposable
         Layout();
     }
 
-    void Layout()
+    /// <param name="explorer">Explorer moved the taskbar or its tray area, or the weather changed.</param>
+    void Layout(bool explorer = false)
     {
         if (_place == TaskbarText.Off) return;
         var taskbar = FindWindowW("Shell_TrayWnd", null);
@@ -217,14 +226,16 @@ sealed class TaskbarStrip : IDisposable
             _snapStarted = DateTimeOffset.Now;
             _parts.Forget();
         }
-        // Look for the weather until it's found; if the taskbar shows none, keep
-        // looking for a minute (at sign-in Explorer adds it late), then stop.
-        var looking = !_parts.Known || (!_parts.Found && DateTimeOffset.Now - _snapStarted < KeepLookingFor);
-        if (looking) _parts.Refresh(taskbar, barRect, force: !_parts.Known);
+        // Once placed, nothing is looked up again until Windows reports a change. Right after
+        // placing, look for the weather for up to a minute until it's found (at sign-in
+        // Explorer adds it late), then stop. If no look could see the taskbar in that minute
+        // (an auto-hidden taskbar), look again only when Explorer moves it.
+        var looking = DateTimeOffset.Now - _snapStarted < KeepLookingFor && (!_parts.Known || !_parts.Found);
+        if (looking || (explorer && !_parts.Known)) _parts.Refresh(taskbar, barRect, force: !_parts.Asked);
         if (looking && !_lookAgain.IsRunning) _lookAgain.Start();
         else if (!looking) _lookAgain.Stop();
         var screenX = TaskbarLayout.X(_place, barRect, notify, _parts.Weather(barRect),
-            IconsCentred(), width, scale);
+            _centred ??= ReadIconsCentred(), width, scale);
 
         var p = new POINT { X = screenX, Y = bar.Top };
         ScreenToClient(taskbar, ref p);
@@ -635,7 +646,7 @@ sealed class TaskbarStrip : IDisposable
         {
             strip._movePending = false;
             strip.WatchEdge();
-            strip.Layout();
+            strip.Layout(explorer: true);
         });
     }
 
@@ -649,12 +660,16 @@ sealed class TaskbarStrip : IDisposable
         _taskbar = IntPtr.Zero;
     }
 
+    const string AdvancedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    readonly RegistryWatch _alignment;
+    bool? _centred;
+
     /// <summary>Taskbar icons centred (Windows 11's default) rather than left-aligned.</summary>
-    static bool IconsCentred()
+    static bool ReadIconsCentred()
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+            using var key = Registry.CurrentUser.OpenSubKey(AdvancedKey);
             return key?.GetValue("TaskbarAl") is not int v || v != 0;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
@@ -701,6 +716,7 @@ sealed class TaskbarStrip : IDisposable
     public void Dispose()
     {
         _lookAgain.Stop();
+        _alignment.Dispose();
         DestroyStrip();
         _d2d?.Dispose();
         _dwrite?.Dispose();

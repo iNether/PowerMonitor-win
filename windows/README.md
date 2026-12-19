@@ -135,8 +135,12 @@ and leaves the old folder in place:
 - `settings.json`: the Bluetooth station that `watch` found, so the next start
   connects without a scan, and the pack count that `packs` found, by serial
   number, so `watch` over Wi-Fi (which cannot count packs) uses it too.
-- `history.json`: the last hour of readings and 24 hours of one-minute
-  averages, for the tray app's chart.
+- `history.csv`: one-minute averages for the tray app's chart, one line each
+  (time, power in, power out, battery). Each save adds the new minutes to the
+  end; the file is rewritten only for another station or once it holds a day
+  of minutes the app no longer keeps. Earlier builds' `history.json` is read
+  once and replaced by it.
+- `connection.log` and `taskbar.log`: only while **Debug log** is on in Settings.
 
 Delete the folder to start over.
 
