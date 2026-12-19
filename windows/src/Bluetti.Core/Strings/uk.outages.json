@@ -1,5 +1,7 @@
 {
   "24-hour ring": "Коло на 24 години",
+  "At the usual load (from the history): nothing draws power": "За звичного споживання (з історії): нічого не споживає енергію",
+  "At the usual load (from the history): until {0} (~{1})": "За звичного споживання (з історії): до {0} (~{1})",
   "Battery is not running down": "Батарея не розряджається",
   "Battery until ~{0}": "Батареї вистачить до ~{0}",
   "Bolt icon on the taskbar": "Значок блискавки на панелі завдань",

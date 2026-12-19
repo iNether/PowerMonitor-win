@@ -86,7 +86,9 @@ outage-data-ua mirrors for the other regions), and nothing while outages are off
   list of the whole day underneath, and whether the battery lasts through the
   current or next outage. Hover over today's schedule to see, as a blue band, how
   long the battery would last if the grid went off now, from the last 5 seconds
-  of output. The schedule colours (power on, outage, possible outage) can be
+  of output. A lighter line through the middle of the bar or ring shows the same
+  at the usual load, the average of the gathered history (the last 24 hours, once
+  there is an hour of it; Gather Data on). The schedule colours (power on, outage, possible outage) can be
   changed in Settings.
 - **Countdown:** the time to the next outage, or to the planned end of the
   current one, in the window, the tray tooltip and the taskbar text, with a bolt

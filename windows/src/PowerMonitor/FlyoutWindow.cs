@@ -528,6 +528,7 @@ sealed class FlyoutWindow : Window
         var tint = s.OutageColours ? (crossed ? s.OutageSoonColour : s.OutageBackColour) : null;
         _outage.BoltLook = (s.OutageIcon, tint, s.OutageTimerColour || !s.OutageIcon ? tint : null);
         _outage.IfGridOffNow = _host.IfGridOffNow(input);
+        _outage.IfGridOffByHistory = _outage.IfGridOffNow is null ? null : _host.IfGridOffByHistory(input);
         _outage.Show(OutageText.Info(input), status);
     }
 
