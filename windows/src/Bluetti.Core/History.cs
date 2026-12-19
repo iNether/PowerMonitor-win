@@ -319,12 +319,15 @@ public sealed class RecentOutput
 
 public static class HistoryMath
 {
-    /// <summary>An hour of minutes: less says too little about the usual load.</summary>
-    public const int MinAverageMinutes = 60;
+    /// <summary>
+    /// Ten minutes of gathered history: enough to show the line soon after starting to gather
+    /// (an hour kept it hidden for most of the first hour, and always with "Keep 1 hour").
+    /// </summary>
+    public const int MinAverageMinutes = 10;
 
     /// <summary>
     /// The average output over the gathered minutes (the last 24 hours at most), for the
-    /// history-based battery time on the schedule; null with less than an hour of them.
+    /// history-based battery time on the schedule; null with less than ten of them.
     /// </summary>
     public static double? AverageOutput(IReadOnlyList<HistoryPoint> minutes, int minCount = MinAverageMinutes)
     {

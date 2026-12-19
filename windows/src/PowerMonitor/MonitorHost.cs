@@ -364,14 +364,20 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
 
     /// <summary>
     /// The battery time if the grid went off now, at the average output over the gathered history
-    /// (the last 24 hours at most, an hour at least); null with Gather Data off or too little history.
+    /// (the last 24 hours at most, ten minutes at least); null with Gather Data off or too little history.
     /// </summary>
     public GridOffProjection? IfGridOffByHistory(OutageInput input)
     {
         if (!_settings.GatherData) return null;
         double? load;
-        lock (_history) load = HistoryMath.AverageOutput(_history.Points(History.MinutesKeep, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0));
-        return load is null ? null : OutageText.IfGridOffNow(input, load);
+        int minutes;
+        lock (_history)
+        {
+            var points = _history.Points(History.MinutesKeep, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+            load = HistoryMath.AverageOutput(points);
+            minutes = points.Count;
+        }
+        return load is null ? null : OutageText.IfGridOffNow(input, load) is { } p ? p with { HistoryMinutes = minutes } : null;
     }
 
     const string WindowSource = "Power Monitor window";
