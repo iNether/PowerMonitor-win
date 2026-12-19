@@ -25,6 +25,16 @@ public static partial class SettingsRules
             : Loc.F("\"{0}\" isn't an IP address or host name.", host);
     }
 
+    /// <summary>The COM port, written as Windows writes it, or what's wrong with what was typed.</summary>
+    public static (string? Port, string? Error) CheckSerialPort(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return (null, Loc.T("Enter the COM port the cable is on, such as COM3."));
+        return Inverters.SerialPortStream.IsPortName(text)
+            ? (text.ToUpperInvariant(), null)
+            : (null, Loc.F("\"{0}\" isn't a COM port; it's COM and a number, such as COM3.", text));
+    }
+
     /// <summary>The logger serial number, or what's wrong with what was typed.</summary>
     public static (uint? Serial, string? Error) CheckLoggerSerial(string text)
     {
