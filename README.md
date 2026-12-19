@@ -26,8 +26,8 @@ forecast. It comes from the [`ukraine`](https://github.com/iNether/PowerMonitor-
 branch; its downloads end in `-ua`.
 
 
-<img height=650 alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
-<img height=650 alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
+<img width=49% alt="ua_01" src="https://github.com/user-attachments/assets/33e98cc2-1175-4188-b5d7-47aab9d1363f" />
+<img width=49% alt="ua_02" src="https://github.com/user-attachments/assets/64b66a13-f292-42e2-8755-184bad8e59b3" />
 
 
 ## Download
