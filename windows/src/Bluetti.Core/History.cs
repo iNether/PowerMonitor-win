@@ -319,6 +319,21 @@ public sealed class RecentOutput
 
 public static class HistoryMath
 {
+    /// <summary>An hour of minutes: less says too little about the usual load.</summary>
+    public const int MinAverageMinutes = 60;
+
+    /// <summary>
+    /// The average output over the gathered minutes (the last 24 hours at most), for the
+    /// history-based battery time on the schedule; null with less than an hour of them.
+    /// </summary>
+    public static double? AverageOutput(IReadOnlyList<HistoryPoint> minutes, int minCount = MinAverageMinutes)
+    {
+        if (minutes.Count < minCount) return null;
+        double sum = 0;
+        foreach (var p in minutes) sum += Math.Max(0, p.Output);
+        return sum / minutes.Count;
+    }
+
     /// <summary>Splits points into runs without gaps (the station was off or out of range).</summary>
     public static List<List<HistoryPoint>> Runs(IReadOnlyList<HistoryPoint> pts)
     {

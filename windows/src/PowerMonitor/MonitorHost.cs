@@ -360,6 +360,18 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         return OutageText.IfGridOffNow(input, load);
     }
 
+    /// <summary>
+    /// The battery time if the grid went off now, at the average output over the gathered history
+    /// (the last 24 hours at most, an hour at least); null with Gather Data off or too little history.
+    /// </summary>
+    public GridOffProjection? IfGridOffByHistory(OutageInput input)
+    {
+        if (!_settings.GatherData) return null;
+        double? load;
+        lock (_history) load = HistoryMath.AverageOutput(_history.Points(History.MinutesKeep, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0));
+        return load is null ? null : OutageText.IfGridOffNow(input, load);
+    }
+
     bool IApiData.RemoteControl => _settings.RemoteControl;
 
     /// <summary>A switch asked for by another app or Home Assistant, from their threads; runs on the UI thread like the window's.</summary>

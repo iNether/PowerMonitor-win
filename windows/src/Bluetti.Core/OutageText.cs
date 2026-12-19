@@ -41,6 +41,11 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
         ? Loc.F("If the grid goes off now: until {0} (~{1})", Day(now, now.AddMinutes(m)), Format.Minutes(m))
         : Loc.T("If the grid goes off now: nothing draws power");
 
+    /// <summary>The same for the history's average load: "At the usual load (from the history): until 23:40 (~8 h 40 min)".</summary>
+    public string UntilByHistory(DateTimeOffset now) => Minutes is { } m
+        ? Loc.F("At the usual load (from the history): until {0} (~{1})", Day(now, now.AddMinutes(m)), Format.Minutes(m))
+        : Loc.T("At the usual load (from the history): nothing draws power");
+
     /// <summary>"21:09" today, "tomorrow 03:10" the next day, "Sat 03:10" after that (Kyiv days).</summary>
     static string Day(DateTimeOffset now, DateTimeOffset at)
     {
