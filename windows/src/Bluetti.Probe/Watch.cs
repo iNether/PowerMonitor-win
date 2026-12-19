@@ -58,7 +58,7 @@ static class Watch
             Interval = interval ?? (host is null ? 3 : ModbusTcpSource.PollFloor.TotalSeconds),
             KeepConnected = !perReading,
             PacksFor = serial => packs ?? settings.PacksFor(serial),
-            InverterEfficiency = settings.InverterEfficiency / 100.0,
+            InverterEfficiency = settings.EffectiveEfficiency / 100.0,
         };
         await using var monitor = new StationMonitor(source, options);
 

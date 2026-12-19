@@ -58,8 +58,11 @@ Windows Settings; the app needs no pairing.
 - **Window** (click the tray icon or the text): the battery ring, power in and
   out, time until empty or full from the last 5 minutes, the AC and DC output
   switches, and the station's name or model. The time until empty counts the
-  inverter's losses: 90% efficiency by default, BLUETTI's figure for the AC500,
-  changeable in Settings. The icon in the top-left corner opens this repository.
+  inverter's losses. On Automatic (the default) the efficiency is worked out from
+  the gathered history: what went out against what the battery lost, over
+  stretches where the battery fell 10% or more with nothing charging it, once
+  they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
+  by default, BLUETTI's figure for the AC500. The icon in the top-left corner opens this repository.
   The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in
@@ -79,6 +82,14 @@ Windows Settings; the app needs no pairing.
   language, or the one picked in Settings (the app restarts to switch). The
   planned outage texts are in Ukrainian and English.
 - Light and dark mode follow Windows.
+- **Notifications,** each with its switch in Settings: low battery (30% by
+  default, changeable), battery charged (off by default; 100% or a level you
+  pick), grid voltage in the red, the grid going off or coming back, no
+  connection to the station for 5 minutes, and an output switched by another app
+  or Home Assistant. Each comes once when its line is crossed, and again only
+  once things are clearly back. The outages build adds two: about 10 minutes
+  before a planned outage (off by default), and when the forecast says the
+  battery won't last one.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its
   own build (main or outages) is out. If so, it shows a notification once and
   **Update available** in the tray menu and Settings, linking the release page.
