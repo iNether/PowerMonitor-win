@@ -20,10 +20,10 @@ public class HistoryForecastTests
     }
 
     [Fact]
-    public void NeedsTenMinutesOfHistory()
+    public void NeedsFiveMinutesOfHistory()
     {
-        Assert.Null(HistoryMath.AverageOutput(Minutes(9, _ => 300)));
-        Assert.Equal(300, HistoryMath.AverageOutput(Minutes(10, _ => 300))!.Value, 6);
+        Assert.Null(HistoryMath.AverageOutput(Minutes(4, _ => 300)));
+        Assert.Equal(300, HistoryMath.AverageOutput(Minutes(5, _ => 300))!.Value, 6);
         Assert.Null(HistoryMath.AverageOutput([]));
     }
 

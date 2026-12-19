@@ -364,7 +364,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
 
     /// <summary>
     /// The battery time if the grid went off now, at the average output over the gathered history
-    /// (the last 24 hours at most, ten minutes at least); null with Gather Data off or too little history.
+    /// (the last 24 hours at most, five minutes at least); null with Gather Data off or too little history.
     /// </summary>
     public GridOffProjection? IfGridOffByHistory(OutageInput input)
     {
@@ -373,7 +373,8 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         int minutes;
         lock (_history)
         {
-            var points = _history.Points(History.MinutesKeep, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+            // The last 24 hours at most, however much more is kept.
+            var points = _history.Points(History.DayKeep, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
             load = HistoryMath.AverageOutput(points);
             minutes = points.Count;
         }
