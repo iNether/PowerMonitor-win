@@ -100,6 +100,17 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _showChart = new();
     readonly ToggleSwitch _debugLog = new();
     readonly ToggleSwitch _checkUpdates = new();
+    // Notifications, each on its own.
+    readonly ToggleSwitch _notifyLow = new();
+    readonly NumberBox _lowPercent = new() { Header = Loc.T("At or below (%)"), Minimum = AppSettings.MinNoticePercent, Maximum = AppSettings.MaxNoticePercent - 1,
+        SmallChange = 5, LargeChange = 10, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+    readonly ToggleSwitch _notifyCharged = new();
+    readonly NumberBox _chargedPercent = new() { Header = Loc.T("At or above (%)"), Minimum = AppSettings.MinNoticePercent + 1, Maximum = AppSettings.MaxNoticePercent,
+        SmallChange = 5, LargeChange = 10, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+    readonly ToggleSwitch _notifyRange = new();
+    readonly ToggleSwitch _notifyGrid = new();
+    readonly ToggleSwitch _notifyDisconnected = new();
+    readonly ToggleSwitch _notifyRemote = new();
     readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
     readonly ComboBox _keep = new() { Header = Loc.T("Keep in memory for the chart"), Width = 260 };
@@ -242,6 +253,20 @@ sealed class SettingsWindow : Window
         Describe(_debugLog, Loc.T("Debug log"), null,
             Loc.T("For reporting a problem: connection steps and errors go to connection.log, and where the taskbar text sits to taskbar.log, in the settings folder. Serial numbers and Bluetooth addresses are hidden. Off: neither file is written."));
 
+        Describe(_notifyLow, Loc.T("Low battery"), null,
+            Loc.T("Once when the battery falls to this level while nothing charges it, and again only after it has charged 5% above it."));
+        Describe(_notifyCharged, Loc.T("Battery charged"), null,
+            Loc.T("Once when the battery charges to this level, and again only after it has dropped 5% below it."));
+        Describe(_notifyRange, Loc.T("Grid voltage in the red"), null,
+            Loc.T("Once when the grid voltage goes outside the red limits set under Grid voltage, and again after a minute back inside them."));
+        Describe(_notifyGrid, Loc.T("Grid off or back"), null,
+            Loc.T("From the grid voltage, or from AC input where the station doesn't report one (the AC300 and AC500 over Wi-Fi). With only AC input, it waits 2 minutes, and a full battery with nothing plugged in can't tell."));
+        Describe(_notifyDisconnected, Loc.T("No connection to the station"), null,
+            Loc.T("When no reading has come in over Bluetooth or Wi-Fi for 5 minutes."));
+        Describe(_notifyRemote, Loc.T("Outputs switched by other apps"), null,
+            Loc.T("When an app with the API's token or Home Assistant turns the AC or DC output on or off. Only with Allow remote control on."));
+        _notifyLow.Toggled += (_, _) => _lowPercent.Visibility = _notifyLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        _notifyCharged.Toggled += (_, _) => _chargedPercent.Visibility = _notifyCharged.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_checkUpdates, Loc.T("Check for updates"), Loc.F("This is version {0}.", UpdateCheck.Show(Channel.Current)),
             Loc.T("Once each time Power Monitor starts, it asks GitHub whether a newer release of this build is out, and tells you. Nothing is downloaded or installed."));
         if (_host.Update is { } update)
@@ -360,6 +385,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery));
         root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         root.Children.Add(Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults));
+        root.Children.Add(Group(Loc.T("Notifications"), _notifyLow, _lowPercent, _notifyCharged, _chargedPercent, _notifyRange, _notifyGrid, _notifyDisconnected, _notifyRemote));
         root.Children.Add(Group(Loc.T("Other apps"), _api, _apiPanel, _mqtt, _mqttPanel, _remote));
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
@@ -411,6 +437,16 @@ sealed class SettingsWindow : Window
         _showChart.IsOn = _draft.ShowChart;
         _debugLog.IsOn = _draft.DebugLog;
         _checkUpdates.IsOn = _draft.CheckUpdates;
+        _notifyLow.IsOn = _draft.NotifyLowBattery;
+        _lowPercent.Value = _draft.LowBatteryPercent;
+        _lowPercent.Visibility = _draft.NotifyLowBattery ? Visibility.Visible : Visibility.Collapsed;
+        _notifyCharged.IsOn = _draft.NotifyCharged;
+        _chargedPercent.Value = _draft.ChargedPercent;
+        _chargedPercent.Visibility = _draft.NotifyCharged ? Visibility.Visible : Visibility.Collapsed;
+        _notifyRange.IsOn = _draft.NotifyGridRange;
+        _notifyGrid.IsOn = _draft.NotifyGrid;
+        _notifyDisconnected.IsOn = _draft.NotifyDisconnected;
+        _notifyRemote.IsOn = _draft.NotifyRemoteSwitch;
         _api.IsOn = _draft.LocalApi;
         _apiLan.IsOn = _draft.LocalApiLan;
         _apiPort.Value = _draft.LocalApiPort;
@@ -874,6 +910,16 @@ sealed class SettingsWindow : Window
             ShowChart = _showChart.IsOn,
             DebugLog = _debugLog.IsOn,
             CheckUpdates = _checkUpdates.IsOn,
+            NotifyLowBattery = _notifyLow.IsOn,
+            LowBatteryPercent = double.IsNaN(_lowPercent.Value) ? AppSettings.DefaultLowBattery
+                : (int)Math.Clamp(Math.Round(_lowPercent.Value), AppSettings.MinNoticePercent, AppSettings.MaxNoticePercent - 1),
+            NotifyCharged = _notifyCharged.IsOn,
+            ChargedPercent = double.IsNaN(_chargedPercent.Value) ? AppSettings.MaxNoticePercent
+                : (int)Math.Clamp(Math.Round(_chargedPercent.Value), AppSettings.MinNoticePercent + 1, AppSettings.MaxNoticePercent),
+            NotifyGridRange = _notifyRange.IsOn,
+            NotifyGrid = _notifyGrid.IsOn,
+            NotifyDisconnected = _notifyDisconnected.IsOn,
+            NotifyRemoteSwitch = _notifyRemote.IsOn,
             LocalApi = _api.IsOn,
             LocalApiLan = _apiLan.IsOn,
             LocalApiPort = double.IsNaN(_apiPort.Value) ? LocalApiServer.DefaultPort
