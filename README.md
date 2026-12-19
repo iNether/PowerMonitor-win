@@ -117,6 +117,15 @@ find it; the password is sent to EcoFlow once and not kept), DJI the pair key
 from the DJI Home app, and some Jackery stations a Bluetooth key. Reports from
 owners (works or not, with the model) are welcome.
 
+**Battery BMS boards, experimental and read only:** JBD (the xiaoxiang app's
+boards), Daly (names starting with DL-) and JK (JK-B and JK_PB boards), over
+Bluetooth. The app shows the battery level, whether it is charging or
+discharging and at what power, the pack's voltage and current, and the time to
+full or empty from the pack's capacity. It never changes the BMS's settings and has
+no switches for it. A scan finds them by their Bluetooth name. Not supported yet:
+JBD boards with a password, Daly's newer boards that speak the P81 protocol, and
+JK's older JK-B boards with firmware below 10 (the JK04 protocol).
+
 ## Wi-Fi
 
 Over Wi-Fi the app reads Bluetti stations that have **Modbus TCP**: turn it on in
@@ -187,6 +196,11 @@ documents as [ha-solarman](https://github.com/davidrapan/ha-solarman) gives them
 from Huawei's Modbus interface definitions (checked against
 [huawei-solar-lib](https://github.com/wlcrs/huawei-solar-lib); only addresses, no
 code), and Zendure's from [zenSDK](https://github.com/Zendure/zenSDK).
+The JBD, Daly and JK protocols follow syssi's
+[esphome-jbd-bms](https://github.com/syssi/esphome-jbd-bms),
+[esphome-daly-bms](https://github.com/syssi/esphome-daly-bms) and
+[esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0; only the
+protocol, no code).
 
 Other brands' protocols are ported from the Mac app, which builds on
 reverse-engineering work by others (notices in each file):
