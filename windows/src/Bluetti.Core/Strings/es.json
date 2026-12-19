@@ -102,6 +102,7 @@
  "For the inverter, at least {0} seconds.": "Para el inversor, al menos {0} segundos.",
  "For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500.": "Para el tiempo hasta vaciarse: la batería entrega más de lo que consumen las tomas. BLUETTI indica un 90 % para el AC500.",
  "Forget": "Olvidar",
+ "Found {0}, a model Power Monitor doesn't support yet (the letters are the start of its serial number).": "Se encontró {0}, un modelo que Power Monitor aún no admite (las letras son el inicio de su número de serie).",
  "From other devices, with the token: {0}": "Desde otros dispositivos, con el token: {0}",
  "From the grid voltage, or from AC input where the station doesn't report one (the AC300 and AC500 over Wi-Fi). With only AC input, it waits 2 minutes, and a full battery with nothing plugged in can't tell.": "Según la tensión de red o, si la estación no la envía (AC300 y AC500 por Wi-Fi), según la entrada AC. Solo con la entrada AC espera 2 minutos, y con la batería llena y nada enchufado no se puede saber.",
  "Gather Data (Local)": "Recopilar datos (local)",

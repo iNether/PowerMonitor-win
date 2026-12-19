@@ -55,9 +55,20 @@ public static class Ble
 
     /// <summary>Scans for Bluetti and other brands' stations for <paramref name="duration"/>, reporting each one when first seen and again when its name arrives.</summary>
     /// <param name="stopWhen">Ends the scan early once a station it accepts has been seen with its name.</param>
+    /// <param name="unrecognised">
+    /// Told once per device of a known brand whose model isn't supported ("EcoFlow R331"), so the
+    /// scan can say what it saw instead of nothing.
+    /// </param>
+    /// <param name="log">
+    /// Gets one line at the end: how many devices were heard and their manufacturer IDs, never
+    /// their names or addresses, so a debug log shows whether the station was heard at all.
+    /// </param>
     public static async Task<List<Found>> ScanAsync(TimeSpan duration, Action<Found> onFound, CancellationToken ct = default,
-        Func<Found, bool>? stopWhen = null)
+        Func<Found, bool>? stopWhen = null, Action<string>? unrecognised = null, Action<string>? log = null)
     {
+        var told = new HashSet<ulong>();
+        // Each device's manufacturer ID (null: it sent none), for the line in the log.
+        var companies = new Dictionary<ulong, ushort?>();
         using var early = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var seen = new Dictionary<ulong, Found>();
         // Each device's packets so far, merged as CoreBluetooth merges them on the Mac.
@@ -71,6 +82,9 @@ public static class Ble
         watcher.Received += (_, a) =>
         {
             var adv = a.Advertisement;
+            lock (gate)
+                if (!companies.TryGetValue(a.BluetoothAddress, out var known) || known is null)
+                    companies[a.BluetoothAddress] = adv.ManufacturerData.Count > 0 ? adv.ManufacturerData[0].CompanyId : null;
             bool? encrypted = null;
             byte[]? manufacturer = null;
             foreach (var m in adv.ManufacturerData)
@@ -92,6 +106,8 @@ public static class Ble
                 heard[a.BluetoothAddress] = ad;
                 // Another brand: only when the name is not a Bluetti one, as on the Mac.
                 var other = model is null ? Drivers.Detect(ad) ?? old?.Other : null;
+                if (model is null && other is null && unrecognised is not null && Drivers.Unrecognised(ad) is { } what && told.Add(a.BluetoothAddress))
+                    unrecognised(what);
                 var found = new Found(a.BluetoothAddress, name, a.RawSignalStrengthInDBm, model,
                     other is null ? encrypted ?? old?.Encrypted : null, other is null && (hasService || old?.HasService == true), other);
                 seen[a.BluetoothAddress] = found;
@@ -120,7 +136,25 @@ public static class Ble
         }
         if (stopped is { Error: not BluetoothError.Success } s)
             throw new InvalidOperationException($"Bluetooth scan stopped: {s.Error}");
-        lock (gate) return seen.Values.Where(IsStation).OrderByDescending(f => f.Rssi).ToList();
+        lock (gate)
+        {
+            var stations = seen.Values.Where(IsStation).OrderByDescending(f => f.Rssi).ToList();
+            log?.Invoke(ScanSummary(companies.Values, stations));
+            return stations;
+        }
+    }
+
+    /// <summary>
+    /// "Heard 14 devices (manufacturer IDs: 0x004C x9, 0xB5B5 x1, none x4); stations: EcoFlow Delta 2."
+    /// 0xB5B5 is EcoFlow's; Bluetti stations are found by name or service.
+    /// </summary>
+    public static string ScanSummary(IEnumerable<ushort?> companies, IReadOnlyList<Found> stations)
+    {
+        var all = companies.ToList();
+        var ids = all.GroupBy(c => c).OrderByDescending(g => g.Count()).ThenBy(g => g.Key ?? ushort.MaxValue)
+            .Select(g => $"{(g.Key is { } id ? $"0x{id:X4}" : "none")} x{g.Count()}");
+        var found = stations.Count == 0 ? "none" : string.Join(", ", stations.Select(f => f.Title));
+        return $"Heard {all.Count} devices (manufacturer IDs: {(all.Count == 0 ? "-" : string.Join(", ", ids))}); stations: {found}.";
     }
 
     static bool IsBluetti(Found f) => f.Other is null && (f.Model is not null || f.Encrypted is not null || f.HasService);
