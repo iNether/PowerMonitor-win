@@ -52,15 +52,20 @@ public sealed class BleSource(ulong? address, string? name = null, string? model
 
         if (Address is null)
         {
-            // Picked automatically: the first station whose name starts with the saved
-            // name (if any), or a Bluetti station, or else another brand's that needs no secret.
+            // Picked automatically: the first station whose name starts with the saved name
+            // (if any), or else any supported station of any brand, Bluetti first, then the
+            // closest. One that needs a user ID or key is kept, and connecting asks for it.
             bool Fits(Found f) => Name is null
                 ? f.Model is not null
                 : f.Name?.StartsWith(Name, StringComparison.OrdinalIgnoreCase) == true;
-            static bool Other(Found f) => f.Other is { } o && o.Secret?.IsRequired() != true;
-            Log($"Looking for {(Name is null ? "a Bluetti station" : Name)}...");
-            var found = await Ble.ScanAsync(ScanTime, _ => { }, ct, Fits);
-            var pick = found.FirstOrDefault(Fits) ?? (Name is null ? found.FirstOrDefault(Other) : null)
+            // Ready to connect: no secret needed, or one already in Settings.
+            bool Ready(Found f) => f.Other?.Secret is not { } kind || !kind.IsRequired() || secret?.Invoke(kind) is not null;
+            Log($"Looking for {(Name is null ? "a power station of any supported brand" : Name)}...");
+            var found = await Ble.ScanAsync(ScanTime, _ => { }, ct, Fits,
+                unrecognised: what => Log($"Scan: {what} isn't a supported model."), log: Log);
+            // Found is closest first.
+            var pick = found.FirstOrDefault(Fits)
+                ?? (Name is null ? found.FirstOrDefault(f => f.Other is not null && Ready(f)) ?? found.FirstOrDefault(f => f.Other is not null) : null)
                 ?? throw new InvalidOperationException(Name is null
                     ? "No supported power station found nearby"
                     : "Power station not found nearby");

@@ -102,6 +102,7 @@
  "For the inverter, at least {0} seconds.": "インバーターは {0} 秒以上。",
  "For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500.": "空になるまでの時間の計算に使います。バッテリーからは出力ポートの消費電力より多くの電力が出ます。BLUETTI によると AC500 は 90% です。",
  "Forget": "登録解除",
+ "Found {0}, a model Power Monitor doesn't support yet (the letters are the start of its serial number).": "{0} が見つかりましたが、Power Monitor はまだこのモデルに対応していません（文字はシリアル番号の先頭です）。",
  "From other devices, with the token: {0}": "ほかのデバイスから（トークンが必要）：{0}",
  "From the grid voltage, or from AC input where the station doesn't report one (the AC300 and AC500 over Wi-Fi). With only AC input, it waits 2 minutes, and a full battery with nothing plugged in can't tell.": "系統電圧で判断します。ステーションが電圧を送らない場合（Wi-Fi 接続の AC300 と AC500）は AC 入力で判断します。AC 入力だけの場合は 2 分待ち、満充電で何もつないでいないときは判断できません。",
  "Gather Data (Local)": "データを収集 (ローカル)",
