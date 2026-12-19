@@ -130,6 +130,9 @@ sealed class SettingsWindow : Window
     readonly TextBlock _addressNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     // The address last found with Find by address; saved only while Keep my address is on.
     SavedAddress? _address;
+    // The saved address shows as dots until the eye button beside it is pressed, each time Settings opens.
+    readonly Button _showAddress = new() { Padding = new Thickness(6, 3, 6, 3), VerticalAlignment = VerticalAlignment.Top };
+    bool _addressShown;
     readonly HyperlinkButton _lookup = new() { Content = Loc.T("Operator's site") };
     readonly TextBlock _queueStatus = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
     readonly HyperlinkButton _outageCredit = new() { Padding = new Thickness(0) };
@@ -318,6 +321,11 @@ sealed class SettingsWindow : Window
         Describe(_keepAddress, Loc.T("Keep my address to update the queue"), null,
             Loc.T("Looks your address up again every 1 to 5 hours and switches the queue if the operator moves it. The address stays in the settings file on this PC."));
         _keepAddress.Toggled += (_, _) => ShowAddress();
+        _showAddress.Click += (_, _) =>
+        {
+            _addressShown = !_addressShown;
+            ShowAddress();
+        };
         _updateQueue.Click += (_, _) => _ = UpdateQueueAsync();
         Describe(_outagesOn, Loc.T("Planned outages"), null,
             Loc.T("Shows the schedule in the window. The battery icon turns green if it lasts until the grid is back, yellow if it is close, red if it does not. During an outage, the time to its planned end shows beside the time left. Over Wi-Fi, no power from the grid counts as the grid being off."));
@@ -329,7 +337,13 @@ sealed class SettingsWindow : Window
         lookupRow.Children.Add(_findAddress);
         lookupRow.Children.Add(_lookup);
         _outagePanel.Children.Add(lookupRow);
-        _outagePanel.Children.Add(Pair(_keepAddress, _addressNote));
+        var addressRow = new Grid { ColumnSpacing = 8 };
+        addressRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        addressRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        addressRow.Children.Add(_addressNote);
+        Grid.SetColumn(_showAddress, 1);
+        addressRow.Children.Add(_showAddress);
+        _outagePanel.Children.Add(Pair(_keepAddress, addressRow));
         _outagePanel.Children.Add(_updateQueue);
         _outagePanel.Children.Add(_queueStatus);
         _outagePanel.Children.Add(_outageCredit);
@@ -675,10 +689,18 @@ sealed class SettingsWindow : Window
         // Off needs no line: the switch already says no address is kept.
         _addressNote.Visibility = _keepAddress.Visibility == Visibility.Visible && _keepAddress.IsOn ? Visibility.Visible : Visibility.Collapsed;
         var saved = _keepAddress.IsOn && _address is { } a && a.Region == r?.Id ? _address : null;
-        _addressNote.Text = saved is not null ? Loc.F("Saved: {0}.", saved.Text)
+        _addressNote.Text = saved is not null ? Loc.F("Saved: {0}.", AddressText(saved))
             : Loc.T("Use Find by address to choose the address to keep.");
+        _showAddress.Visibility = saved is not null && _addressNote.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        _showAddress.Content = new FontIcon { Glyph = _addressShown ? "\uED1A" : "\uE890", FontSize = 14 };
+        var tip = _addressShown ? Loc.T("Hide the address") : Loc.T("Show the address");
+        ToolTipService.SetToolTip(_showAddress, tip);
+        AutomationProperties.SetName(_showAddress, tip);
         _updateQueue.Visibility = saved is not null && _keepAddress.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>The saved address as Settings shows it: dots until the eye button is pressed.</summary>
+    string AddressText(SavedAddress a) => _addressShown ? a.Text : "••••••••";
 
     /// <summary>Looks the saved address up now and picks the queue it's in (saved with Save).</summary>
     async Task UpdateQueueAsync()
@@ -693,13 +715,13 @@ sealed class SettingsWindow : Window
             {
                 var before = PickedQueue;
                 FillQueues(_queue.Items.OfType<string>().ToList(), q);
-                _addressNote.Text = q == before ? Loc.F("Saved: {0}. Still queue {1}.", a.Text, q) : Loc.F("Saved: {0}. Now queue {1}, was {2}; Save to keep it.", a.Text, q, before);
+                _addressNote.Text = q == before ? Loc.F("Saved: {0}. Still queue {1}.", AddressText(a), q) : Loc.F("Saved: {0}. Now queue {1}, was {2}; Save to keep it.", AddressText(a), q, before);
             }
-            else _addressNote.Text = Loc.F("Saved: {0}.", a.Text) + " " + (found.Message ?? Loc.T("The operator gave no queue for it."));
+            else _addressNote.Text = Loc.F("Saved: {0}.", AddressText(a)) + " " + (found.Message ?? Loc.T("The operator gave no queue for it."));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or LookupNotFoundException or System.Text.Json.JsonException)
         {
-            _addressNote.Text = Loc.F("Saved: {0}. The operator's service didn't answer; try again later.", a.Text);
+            _addressNote.Text = Loc.F("Saved: {0}. The operator's service didn't answer; try again later.", AddressText(a));
         }
         finally
         {
