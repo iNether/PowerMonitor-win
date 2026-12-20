@@ -36,11 +36,20 @@ public class OutageNotifierTests
     }
 
     [Fact]
-    public void OffByDefault()
+    public void OnByDefaultAtTenMinutesAndTheTimeCanChange()
     {
         var settings = new AppSettings();
-        Assert.False(settings.NotifyOutageSoon);
-        Assert.Empty(new OutageNotifier(() => settings).Check(Input(At(10, 25), stationOff: true), null));
+        Assert.True(settings.NotifyOutageSoon);
+        Assert.Equal(10, settings.OutageSoonMinutes);
+        Assert.Single(new OutageNotifier(() => settings).Check(Input(At(10, 25), stationOff: true), null));
+        // Half an hour ahead: 10:00 is too early for 10 minutes, but not for 30.
+        Assert.Empty(new OutageNotifier(() => settings).Check(Input(At(10, 0), stationOff: true), null));
+        var early = settings with { OutageSoonMinutes = 30 };
+        Assert.Equal("Planned outage in 30 min: 10:30–13:30",
+            Assert.Single(new OutageNotifier(() => early).Check(Input(At(10, 0), stationOff: true), null)).Title);
+        // Off, or a time Settings doesn't offer.
+        Assert.Empty(new OutageNotifier(() => settings with { NotifyOutageSoon = false }).Check(Input(At(10, 25), stationOff: true), null));
+        Assert.Equal(10, AppSettings.FromJson("""{"outageSoonMinutes": 0}""")!.OutageSoonMinutes);
     }
 
     [Fact]

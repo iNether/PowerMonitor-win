@@ -116,6 +116,8 @@ sealed class SettingsWindow : Window
     // The station's notifications, hidden in outage-only mode; the outage ones stay.
     readonly StackPanel _stationNotices = new() { Spacing = 16 };
     readonly ToggleSwitch _notifyOutageSoon = new();
+    readonly NumberBox _outageSoonMinutes = new() { Header = Loc.T("Minutes before"), Minimum = AppSettings.MinOutageSoon, Maximum = AppSettings.MaxOutageSoon,
+        SmallChange = 5, LargeChange = 15, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _notifyWontLast = new();
     readonly ToggleSwitch _usualMedian = new();
     readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
@@ -342,8 +344,9 @@ sealed class SettingsWindow : Window
             Loc.T("When no reading has come in over Bluetooth or Wi-Fi for 5 minutes."));
         Describe(_notifyRemote, Loc.T("Outputs switched by other apps"), null,
             Loc.T("When an app with the API's token or Home Assistant turns the AC or DC output on or off. Only with Allow remote control on."));
-        Describe(_notifyOutageSoon, Loc.T("Planned outage in 10 minutes"), null,
-            Loc.T("About 10 minutes before each outage on the schedule of your queue."));
+        DescribeOutageSoon(AppSettings.DefaultOutageSoon);
+        _outageSoonMinutes.ValueChanged += (_, e) => { if (!double.IsNaN(e.NewValue)) DescribeOutageSoon(OutageSoonMinutes()); };
+        _notifyOutageSoon.Toggled += (_, _) => _outageSoonMinutes.Visibility = _notifyOutageSoon.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_notifyWontLast, Loc.T("Battery won't last the outage"), null,
             Loc.T("Once for each outage, when the forecast says the battery runs out before the grid is back."));
         Describe(_usualMedian, Loc.T("Usual load from the median day"), null,
@@ -523,7 +526,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Planned outages"), _outagesOn, _outagePanel));
         foreach (var e in new UIElement[] { _notifyLow, _lowPercent, _notifyCharged, _chargedPercent, _notifyRange, _notifyGrid, _notifyDisconnected, _notifyRemote })
             _stationNotices.Children.Add(e);
-        root.Children.Add(Group(Loc.T("Notifications"), _stationNotices, _notifyOutageSoon, _notifyWontLast));
+        root.Children.Add(Group(Loc.T("Notifications"), _stationNotices, _notifyOutageSoon, _outageSoonMinutes, _notifyWontLast));
         root.Children.Add(Group(Loc.T("Other apps"), _api, _apiPanel, _mqtt, _mqttPanel, _remote));
         var scroll = new ScrollViewer { Content = root };
         var shadow = new ThemeShadow();
@@ -586,6 +589,9 @@ sealed class SettingsWindow : Window
         _notifyDisconnected.IsOn = _draft.NotifyDisconnected;
         _notifyRemote.IsOn = _draft.NotifyRemoteSwitch;
         _notifyOutageSoon.IsOn = _draft.NotifyOutageSoon;
+        _outageSoonMinutes.Value = _draft.OutageSoonMinutes;
+        _outageSoonMinutes.Visibility = _draft.NotifyOutageSoon ? Visibility.Visible : Visibility.Collapsed;
+        DescribeOutageSoon(_draft.OutageSoonMinutes);
         _notifyWontLast.IsOn = _draft.NotifyWontLast;
         _usualMedian.IsOn = _draft.UsualLoadMedian;
         _api.IsOn = _draft.LocalApi;
@@ -1249,6 +1255,7 @@ sealed class SettingsWindow : Window
             NotifyDisconnected = _notifyDisconnected.IsOn,
             NotifyRemoteSwitch = _notifyRemote.IsOn,
             NotifyOutageSoon = _notifyOutageSoon.IsOn,
+            OutageSoonMinutes = OutageSoonMinutes(),
             NotifyWontLast = _notifyWontLast.IsOn,
             UsualLoadMedian = _usualMedian.IsOn,
             LocalApi = _api.IsOn,
@@ -1440,6 +1447,14 @@ sealed class SettingsWindow : Window
 
     /// <summary>A switch with its name, a caption under it only when one is needed,
     /// and the nice-to-know part in a tooltip.</summary>
+    /// <summary>The minutes box as a whole number in its range; the default while it's empty.</summary>
+    int OutageSoonMinutes() => double.IsNaN(_outageSoonMinutes.Value) ? AppSettings.DefaultOutageSoon
+        : (int)Math.Clamp(Math.Round(_outageSoonMinutes.Value), AppSettings.MinOutageSoon, AppSettings.MaxOutageSoon);
+
+    /// <summary>"Planned outage in 10 minutes", with the number from the box under it.</summary>
+    void DescribeOutageSoon(int minutes) => Describe(_notifyOutageSoon, Loc.F("Planned outage in {0} minutes", minutes), null,
+        Loc.F("{0} minutes before each outage on the schedule of your queue.", minutes));
+
     void Describe(ToggleSwitch toggle, string title, string? caption, string tip)
     {
         if (caption is null)
