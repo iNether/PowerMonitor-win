@@ -1,9 +1,12 @@
-# Power Monitor for Windows
+# Power Monitor для Windows
 
-See your power station from the Windows taskbar: how full the battery is, how much
-power comes in and goes out, and how long until it is full or empty. Power Monitor
-talks to the station directly, over Bluetooth or, for Bluetti stations that offer
-it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
+Ваша зарядна станція на панелі завдань Windows: наскільки заряджена батарея, скільки
+енергії надходить і витрачається, і скільки часу до повного заряду чи розряду. Power
+Monitor звертається до станції напряму, через Bluetooth або, для станцій Bluetti, які
+це підтримують, через Wi-Fi у вашій власній мережі. Без хмари й без облікового запису.
+Лише Windows 11.
+
+🇬🇧 [English README](https://github.com/iNether/PowerMonitor-win/blob/main/README.md)
 
 <table width="100%">  <tr> 
   <td width=50% height=100% align="center">
@@ -18,7 +21,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 **[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
+[Що вміє](#що-вміє) · [Станції](#станції) · [Wi-Fi](#wi-fi) · [Інвертори](#інвертори) · [Локальний API](#локальний-api) · [Home Assistant](#home-assistant) · [Як повідомити про проблему](#як-повідомити-про-проблему) · [Інші версії](#інші-версії)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
 
@@ -36,174 +39,178 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 
-## Download
+## Завантаження
 
-Get the newest zip from [Releases](https://github.com/iNether/PowerMonitor-win/releases):
+Завантажте найновіший zip-архів із [Releases](https://github.com/iNether/PowerMonitor-win/releases):
 
-- `PowerMonitor-<version>-win-x64.zip` for most PCs, `-win-arm64.zip` for ARM PCs.
-- The outages build ends in `-ua` (`PowerMonitor-<version>-ua-win-x64.zip`).
+- `PowerMonitor-<версія>-win-x64.zip` для більшості ПК, `-win-arm64.zip` для ПК на ARM.
+- Версія з відключеннями закінчується на `-ua` (`PowerMonitor-<версія>-ua-win-x64.zip`).
 
-Unzip it anywhere (Documents, for example) and run `PowerMonitor.exe` in the
-`PowerMonitor` folder. Keep the `Resource` folder beside it: it holds the app
-itself. Nothing is installed; delete the folder to remove the app. The app isn't
-signed yet, so SmartScreen asks once: **More info**, then **Run anyway**.
+Розпакуйте архів будь-куди (наприклад, у «Документи») і запустіть `PowerMonitor.exe`
+у папці `PowerMonitor`. Папка `Resource` має лежати поруч: у ній сам застосунок.
+Нічого не встановлюється; щоб прибрати застосунок, видаліть папку. Застосунок поки
+не підписаний, тому SmartScreen один раз спитає: **Докладніше**, потім **Усе одно
+запустити**.
 
-The app needs the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-(x64 or Arm64, like the zip). If it isn't on the PC, Windows says so when the app
-starts and its **Yes** button opens the download page. The Windows App SDK comes
-with the app.
+Застосунку потрібне [середовище .NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+(x64 або Arm64, як і архів). Якщо його немає на ПК, Windows скаже про це під час
+запуску, а кнопка **Так** відкриє сторінку завантаження. Windows App SDK входить
+до застосунку.
 
-Close the station's phone app first (or turn off Bluetooth on the phone): most
-stations accept one Bluetooth connection at a time. Don't pair the station in
-Windows Settings; the app needs no pairing.
+Спершу закрийте застосунок станції на телефоні (або вимкніть Bluetooth на телефоні):
+більшість станцій приймає лише одне Bluetooth-з’єднання. Не створюйте пару зі
+станцією в параметрах Windows: застосунку пара не потрібна.
 
-## What it does
+## Що вміє
 
-- **Taskbar:** battery level, time left and power in or out as a line of text
-  beside the weather or the tray icons, plus a tray icon. The grid voltage shows
-  there while charging, yellow or red outside the limits set in Settings.
-- **Window** (click the tray icon or the text): the battery ring, power in and
-  out, time until empty or full from the last 5 minutes, the AC and DC output
-  switches, and the station's name or model. The time until empty counts the
-  inverter's losses. On Automatic (the default) the efficiency is worked out from
-  the gathered history: what went out against what the battery lost, over
-  stretches where the battery fell 10% or more with nothing charging it, once
-  they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
-  by default, BLUETTI's figure for the AC500. The icon in the top-left corner opens this repository.
-  The window can be detached from the taskbar.
-- **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
-  top is the station's capacity (the AC300 and AC500 with the packs set in
-  Settings), or a top you choose with **Fit graph: Custom**. With
-  **Gather Data (Local)** off there is no chart and nothing is recorded;
-  **Show chart** off hides the chart and keeps recording. The history is kept for
-  7 days by default (15 minutes to 14 days in Settings).
-- **Outputs:** the AC and DC switches send a command only when you flip them,
-  and ask first when you turn off an output that is powering something. Other
-  apps and Home Assistant can switch them too, only with
-  [remote control](#remote-control) turned on.
-- **Settings:** the station and how to connect, update interval, battery packs
-  (AC300 and AC500), a name for the station, inverter efficiency, taskbar
-  options, grid voltage limits, chart and history options, Start with Windows,
-  language.
-- **Languages:** English, Українська, Deutsch, Français, Español, Italiano,
-  Polski, Português (Brasil), 日本語 and 简体中文. It follows the Windows display
-  language, or the one picked in Settings (the app restarts to switch).
-- Light and dark mode follow Windows.
-- **Notifications,** each with its switch in Settings: low battery (30% by
-  default, changeable), battery charged (off by default; 100% or a level you
-  pick), grid voltage in the red, the grid going off or coming back, no
-  connection to the station for 5 minutes, and an output switched by another app
-  or Home Assistant. Each comes once when its line is crossed, and again only
-  once things are clearly back.
-- **Updates:** once at launch the app asks GitHub whether a newer release of its
-  own build (main or outages) is out. If so, it shows a notification once and
-  **Update available** in the tray menu and Settings, linking the release page.
-  Downloading is up to you; turn the check off in Settings.
+- **Панель завдань:** заряд батареї, залишок часу та потужність на вході чи виході
+  рядком тексту поруч із погодою або значками в треї, а також значок у треї. Під час
+  заряджання там видно напругу мережі, жовтим або червоним, якщо вона виходить за
+  межі, задані в параметрах.
+- **Вікно** (клацніть значок у треї або текст): кільце заряду, вхідна й вихідна
+  потужність, час до розряду чи повного заряду за останні 5 хвилин, перемикачі
+  виходів AC і DC, назва або модель станції. Час до розряду враховує втрати
+  інвертора. У режимі «Автоматично» (типово) ККД обчислюється з зібраної історії:
+  скільки віддано на вихід порівняно з тим, скільки втратила батарея, на відрізках,
+  де батарея впала на 10% або більше, поки ніщо її не заряджало, щойно таких
+  набереться на 20%. До того, або в режимі «Вручну», береться значення з
+  параметрів: типово 90%, як у BLUETTI для AC500. Значок у верхньому лівому куті
+  відкриває цей репозиторій. Вікно можна відкріпити від панелі завдань.
+- **Графік:** потужність і заряд за останні 15 хвилин, годину або 24 години. Його
+  верх — ємність станції (для AC300 і AC500 з кількістю батарей, заданою в
+  параметрах), або верх, який ви задаєте через **Масштаб графіка: Вручну**. Коли
+  **Збирати дані (локально)** вимкнено, графіка немає і нічого не записується;
+  **Показувати графік** вимкнено — графік приховано, але запис триває. Історія
+  типово зберігається 7 днів (від 15 хвилин до 14 днів у параметрах).
+- **Виходи:** перемикачі AC і DC надсилають команду, лише коли ви їх перемикаєте,
+  і спершу питають, якщо ви вимикаєте вихід, який щось живить. Інші застосунки та
+  Home Assistant теж можуть ними керувати, лише коли увімкнено
+  [віддалене керування](#віддалене-керування).
+- **Параметри:** станція і спосіб підключення, інтервал оновлення, кількість батарей
+  (AC300 і AC500), назва станції, ККД інвертора, параметри панелі завдань, межі
+  напруги мережі, параметри графіка та історії, запуск разом із Windows, мова.
+- **Мови:** English, Українська, Deutsch, Français, Español, Italiano, Polski,
+  Português (Brasil), 日本語 і 简体中文. Застосунок бере мову інтерфейсу Windows або
+  ту, що вибрана в параметрах (для зміни він перезапускається).
+- Світла й темна теми — як у Windows.
+- **Сповіщення,** кожне зі своїм перемикачем у параметрах: низький заряд батареї
+  (типово 30%, можна змінити), батарею заряджено (типово вимкнено; 100% або ваш
+  рівень), напруга мережі в червоній зоні, зникнення чи повернення мережі, немає
+  зв’язку зі станцією 5 хвилин, а також вихід, перемкнений іншим застосунком або
+  Home Assistant. Кожне приходить один раз, коли межу перетнуто, і знову лише тоді,
+  коли все явно повернулося.
+- **Оновлення:** під час запуску застосунок один раз питає GitHub, чи вийшла новіша
+  версія його збірки (основної або з відключеннями). Якщо так, він один раз показує
+  сповіщення та пункт **Доступне оновлення** в меню трею і в параметрах із
+  посиланням на сторінку випуску. Завантажувати чи ні — вирішуєте ви; перевірку
+  можна вимкнути в параметрах.
 
-Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. To report a
-problem with a log, see [Reporting a problem](#reporting-a-problem).
+Параметри та історія зберігаються в `%LOCALAPPDATA%\PowerMonitor`. Як надіслати
+журнал разом зі звітом про проблему, див. [Як повідомити про проблему](#як-повідомити-про-проблему).
 
-## Stations
+## Станції
 
-**Bluetti** stations are the main goal, read over Bluetooth with the register maps
-of [bluetti-registers](https://github.com/bluetti-community/bluetti-registers),
-including the stations that encrypt their Bluetooth link (the AC500 and newer).
-It has been used on an AC500 with a B300 pack. The AC300 and AC500 don't report
-their packs: set the number in Settings.
+Головна мета — станції **Bluetti**: вони читаються через Bluetooth за картами
+регістрів [bluetti-registers](https://github.com/bluetti-community/bluetti-registers),
+зокрема станції, що шифрують Bluetooth-з’єднання (AC500 і новіші). Застосунок
+перевірено на AC500 з батареєю B300. AC300 і AC500 не повідомляють кількість
+батарей: задайте її в параметрах.
 
-**Other brands, experimental:** EcoFlow, Anker SOLIX, FOSSiBOT (SYDPOWER,
-AFERIY), ALLPOWERS, DJI Power and Jackery, over Bluetooth. The drivers are ported
-from the Mac app with its tests, but not yet tried on real stations. A scan tries
-Bluetti first. EcoFlow needs the account's user ID (Settings can sign in once to
-find it; the password is sent to EcoFlow once and not kept), DJI the pair key
-from the DJI Home app, and some Jackery stations a Bluetooth key. Reports from
-owners (works or not, with the model) are welcome.
+**Інші бренди, експериментально:** EcoFlow, Anker SOLIX, FOSSiBOT (SYDPOWER,
+AFERIY), ALLPOWERS, DJI Power і Jackery, через Bluetooth. Драйвери перенесено з
+застосунку для Mac разом із тестами, але на справжніх станціях їх ще не
+перевіряли. Пошук спершу шукає Bluetti. EcoFlow потребує ідентифікатор
+користувача облікового запису (параметри можуть один раз увійти, щоб його знайти;
+пароль надсилається в EcoFlow один раз і не зберігається), DJI — ключ пари з
+застосунку DJI Home, а деякі станції Jackery — Bluetooth-ключ. Звіти власників
+(працює чи ні, з моделлю) дуже вітаються.
 
-**Battery BMS boards, experimental and read only:** JBD (the xiaoxiang app's
-boards), Daly (names starting with DL-) and JK (JK-B and JK_PB boards), over
-Bluetooth. The app shows the battery level, whether it is charging or
-discharging and at what power, the pack's voltage and current, and the time to
-full or empty from the pack's capacity. It never changes the BMS's settings and has
-no switches for it. A scan finds them by their Bluetooth name. Not supported yet:
-JBD boards with a password, Daly's newer boards that speak the P81 protocol, and
-JK's older JK-B boards with firmware below 10 (the JK04 protocol).
+**Плати BMS батарей, експериментально й лише читання:** JBD (плати застосунку
+xiaoxiang), Daly (назви починаються з DL-) і JK (плати JK-B і JK_PB), через
+Bluetooth. Застосунок показує заряд, чи батарея заряджається або розряджається і з
+якою потужністю, напругу й струм збірки, а також час до повного заряду чи розряду
+з ємності збірки. Він ніколи не змінює налаштувань BMS і не має для неї
+перемикачів. Пошук знаходить їх за Bluetooth-назвою. Поки не підтримуються: плати
+JBD з паролем, новіші плати Daly з протоколом P81 і старіші плати JK-B з
+прошивкою нижче 10 (протокол JK04).
 
 ## Wi-Fi
 
-Over Wi-Fi the app reads Bluetti stations that have **Modbus TCP**: turn it on in
-the station's web page (Settings, Modbus TCP, Enable, port 502), then in the
-app's Settings choose **Connect over: Wi-Fi** and enter the station's IP address.
-Readings come every 15 seconds at the fastest. The AC300 and AC500 don't send
-the grid voltage or the DC output power over Wi-Fi.
+Через Wi-Fi застосунок читає станції Bluetti, що мають **Modbus TCP**: увімкніть
+його на вебсторінці станції (Settings, Modbus TCP, Enable, порт 502), а потім у
+параметрах застосунку виберіть **Підключення через: Wi-Fi** і введіть IP-адресу
+станції. Показники надходять щонайчастіше раз на 15 секунд. AC300 і AC500 не
+передають через Wi-Fi напругу мережі та потужність виходу DC.
 
-The other brands have no way to read them on the local network: their Wi-Fi goes
-through the maker's cloud and needs your account there. Power Monitor reads them
-over Bluetooth only, so it keeps working without the internet and without an
-account.
+Інші бренди неможливо читати в локальній мережі: їхній Wi-Fi працює через хмару
+виробника й потребує вашого облікового запису там. Power Monitor читає їх лише
+через Bluetooth, тож працює без інтернету й без облікового запису.
 
-## Inverters
+## Інвертори
 
-**Home inverters, experimental and read only.** Power Monitor can read some home
-inverters and battery systems on your own network or on a cable, without their
-cloud. In Settings choose **Connect over: Inverter on the network or a cable**,
-pick the inverter and enter its IP address, or for one on a cable its COM port. The app shows the battery level, solar, grid (buying or
-selling) and home power, the battery's charge or discharge power and, where the
-inverter sends it, the grid voltage. Readings come every 10 seconds at the
-fastest. The app never changes the inverter's settings and has no switches for it.
-None of these has been tried on a real inverter yet: reports from owners are
-welcome.
+**Домашні інвертори, експериментально й лише читання.** Power Monitor може читати
+деякі домашні інвертори та системи батарей у вашій мережі або через кабель, без
+їхньої хмари. У параметрах виберіть **Підключення через: Інвертор у мережі або на
+кабелі**, виберіть інвертор і введіть його IP-адресу, а для інвертора на кабелі —
+COM-порт. Застосунок показує заряд батареї, потужність сонця, мережі (купівля чи
+продаж) і будинку, потужність заряду чи розряду батареї та, якщо інвертор її
+передає, напругу мережі. Показники надходять щонайчастіше раз на 10 секунд.
+Застосунок ніколи не змінює налаштувань інвертора і не має для нього перемикачів.
+Жоден із них ще не перевірявся на справжньому інверторі: звіти власників дуже
+вітаються.
 
-| Inverter | How it connects | What to set up first |
+| Інвертор | Як підключається | Що налаштувати спершу |
 |---|---|---|
-| Deye SUN hybrids with a battery (single-phase SG01LP1, three-phase SG04LP3 and SG01HP3) | Solarman Wi-Fi stick, port 8899 | Enter the logger serial number from the sticker on the stick (it is also on the stick's own web page). The model is found by itself, or pick single-phase or three-phase. |
-| Sofar HYD-EP and HYD-KTL hybrids (G3) | Solarman Wi-Fi stick, port 8899 | The logger serial number, as for Deye. |
-| Solis RHI hybrids | A Solarman-made Wi-Fi stick, port 8899 | The logger serial number. Solis's newer S3 sticks don't answer on the home network. |
-| Victron GX devices (Cerbo GX, Venus GX, Ekrano) | Modbus TCP, port 502 | Turn on Modbus TCP on the GX: Settings, Services, Modbus TCP. |
-| Huawei SUN2000 with a LUNA2000 battery | Modbus TCP through the SDongle, port 502 or 6607 | Turn on the SDongle's Modbus TCP access in the FusionSolar app. Both ports are tried. |
-| Zendure SolarFlow 800, 1600 AC+, 2400 AC | Zendure's local HTTP API, port 80 | Turn on the local API by adding HEMS in the Zendure app. |
-| Voltronic-made off-grid inverters (Axpert, MUST, EASun, MPP Solar) with the PI30 protocol | The RS232 cable or a USB-to-serial adapter (a COM port, 2400 baud), or the inverter's own USB port | For a COM port, enter it (Settings lists the ports Windows sees). On USB nothing is entered: the app finds the inverter by itself, with no driver. Models with the PI16, PI17 or PI18 protocol aren't read yet. |
-| Growatt SPF off-grid inverters | A USB cable or an RS485 adapter on the inverter's port (a COM port, 9600 baud, Modbus RTU) | Enter the COM port. Growatt's ShineWiFi stick talks only to Growatt's cloud, so a cable is the only local way. |
+| Гібриди Deye SUN з батареєю (однофазні SG01LP1, трифазні SG04LP3 і SG01HP3) | Wi-Fi-стик Solarman, порт 8899 | Введіть серійний номер логера з наклейки на стику (він є і на власній вебсторінці стика). Модель визначається сама, або виберіть однофазну чи трифазну. |
+| Гібриди Sofar HYD-EP і HYD-KTL (G3) | Wi-Fi-стик Solarman, порт 8899 | Серійний номер логера, як для Deye. |
+| Гібриди Solis RHI | Wi-Fi-стик виробництва Solarman, порт 8899 | Серійний номер логера. Новіші стики Solis S3 не відповідають у домашній мережі. |
+| Пристрої Victron GX (Cerbo GX, Venus GX, Ekrano) | Modbus TCP, порт 502 | Увімкніть Modbus TCP на GX: Settings, Services, Modbus TCP. |
+| Huawei SUN2000 з батареєю LUNA2000 | Modbus TCP через SDongle, порт 502 або 6607 | Увімкніть доступ Modbus TCP для SDongle в застосунку FusionSolar. Пробуються обидва порти. |
+| Zendure SolarFlow 800, 1600 AC+, 2400 AC | Локальний HTTP API Zendure, порт 80 | Увімкніть локальний API, додавши HEMS у застосунку Zendure. |
+| Автономні інвертори виробництва Voltronic (Axpert, MUST, EASun, MPP Solar) з протоколом PI30 | Кабель RS232 або перехідник USB-to-serial (COM-порт, 2400 бод), або власний USB-порт інвертора | Для COM-порту введіть його (параметри показують порти, які бачить Windows). Через USB нічого вводити не треба: застосунок сам знаходить інвертор, без драйвера. Моделі з протоколами PI16, PI17 або PI18 поки не читаються. |
+| Автономні інвертори Growatt SPF | USB-кабель або RS485-перехідник на порту інвертора (COM-порт, 9600 бод, Modbus RTU) | Введіть COM-порт. Стик ShineWiFi від Growatt спілкується лише з хмарою Growatt, тож кабель — єдиний локальний спосіб. |
 
-The time to full or empty comes from the battery's own power and size where the
-inverter sends its size (Deye, Huawei), and from the device's own estimate where
-it has one (Victron and Zendure, while discharging). Sofar, Solis, Voltronic and
-Growatt don't send the battery's size, so they show no time estimate. Voltronic
-inverters send the grid's voltage but not its power. String inverters and
-microinverters, which have no battery, are not supported.
+Час до повного заряду чи розряду обчислюється з потужності та розміру батареї,
+якщо інвертор передає її розмір (Deye, Huawei), і з власної оцінки пристрою, якщо
+вона є (Victron і Zendure, під час розряду). Sofar, Solis, Voltronic і Growatt не
+передають розмір батареї, тому оцінки часу не показують. Інвертори Voltronic
+передають напругу мережі, але не її потужність. Мережеві інвертори та
+мікроінвертори без батареї не підтримуються.
 
-## Local API
+## Локальний API
 
-**For other apps and scripts.** Power Monitor can answer with what it reads, as
-JSON over HTTP, so a script, a dashboard or another app can use it without
-talking to the station itself. Every brand gives the same shape: a Bluetti
-station, a Deye inverter and a JK battery all read alike. It is off by default
-and only reads, unless you also allow remote control (below).
+**Для інших застосунків і скриптів.** Power Monitor може віддавати прочитане у
+форматі JSON через HTTP, щоб скрипт, панель моніторингу чи інший застосунок
+користувалися ним, не звертаючись до станції самі. Усі бренди мають однаковий
+формат: станція Bluetti, інвертор Deye та батарея JK читаються однаково. Типово
+вимкнено і лише читає, якщо ви не дозволили також віддалене керування (нижче).
 
-Turn it on in Settings, under **Other apps**. It answers on port 8765 (you can
-change it) and only to apps on the same PC. With **Answer on the home network**
-on, other devices can reach it too, but then every request needs the token
-that Settings shows, and Windows may ask whether to let Power Monitor through
-the firewall. **New token** makes a new one; apps with the old one stop working.
+Увімкніть його в параметрах, у розділі **Інші застосунки**. Він відповідає на
+порту 8765 (можна змінити) і лише застосункам на цьому ж ПК. Коли увімкнено
+**Відповідати в домашній мережі**, до нього можуть звертатися й інші пристрої, але
+тоді кожен запит потребує токена, показаного в параметрах, і Windows може
+спитати, чи пропустити Power Monitor через брандмауер. **Новий токен** створює
+новий; застосунки зі старим перестануть працювати.
 
-Send the token as a header, `Authorization: Bearer <token>`, or for a browser's
-event stream as `?token=<token>` at the end of the address. On the same PC no
-token is needed, but the address has to use `localhost` or `127.0.0.1`.
+Надсилайте токен у заголовку `Authorization: Bearer <token>`, або для потоку подій
+у браузері як `?token=<token>` у кінці адреси. На тому самому ПК токен не
+потрібен, але адреса має містити `localhost` або `127.0.0.1`.
 
 ```
 curl http://localhost:8765/api/v1/status
 curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 ```
 
-| Address | What it gives |
+| Адреса | Що повертає |
 |---|---|
-| `/api/v1/status` | What the station reads now (below). |
-| `/api/v1/history?minutes=60` | The kept readings of the last 1 to 1440 minutes, oldest first: `time`, `inputWatts`, `outputWatts`, `percent`. Empty while **Gather Data (Local)** is off, which `gathering` says. |
-| `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): the status now and again on each new reading, as `event: status`. |
-| `/api/v1/outages` | The outages build only: the queue's planned outages. |
-| `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |
-| `/api/v1` | The list of addresses. |
+| `/api/v1/status` | Що станція показує зараз (нижче). |
+| `/api/v1/history?minutes=60` | Збережені показники за останні 1–1440 хвилин, від найстаріших: `time`, `inputWatts`, `outputWatts`, `percent`. Порожньо, поки вимкнено **Збирати дані (локально)**, про що каже `gathering`. |
+| `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): поточний стан і знову з кожним новим показником, як `event: status`. |
+| `/api/v1/outages` | Лише у версії з відключеннями: планові відключення для черги. |
+| `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` з `{"on": true}` або `{"on": false}` перемикає вихід, коли увімкнено **Дозволити віддалене керування**. Див. [Віддалене керування](#віддалене-керування). |
+| `/api/v1` | Перелік адрес. |
 
-`/api/v1/status` looks like this:
+`/api/v1/status` виглядає так:
 
 ```json
 {
@@ -222,148 +229,149 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 }
 ```
 
-- A value the device doesn't send is `null`, never 0. Watts are positive in
-  and out; `battery.watts` is positive while charging and `grid.watts` positive
-  while buying from the grid.
-- `connected` is false while the app can't reach the device, with the reason in
-  `problem`; the other values are then the last ones read, from `updated`.
-- `device.kind` is `station`, `inverter` or `battery`. `name` is the one set in
-  Settings. The serial number is not given out.
-- `estimate` is `toFull`, `toEmpty`, `charged` or null, with `estimateMinutes`,
-  the same time the window shows.
-- `remoteControl` says whether **Allow remote control** is on.
-- `schema` changes only if a field changes meaning or goes away; new fields may
-  be added without a change.
+- Значення, яке пристрій не передає, — `null`, ніколи не 0. Вати додатні і на
+  вході, і на виході; `battery.watts` додатне під час заряджання, а `grid.watts`
+  додатне під час купівлі з мережі.
+- `connected` дорівнює false, поки застосунок не може зв’язатися з пристроєм, а
+  причина в `problem`; інші значення тоді — останні прочитані, з часу `updated`.
+- `device.kind` — це `station`, `inverter` або `battery`. `name` — назва, задана в
+  параметрах. Серійний номер не віддається.
+- `estimate` — це `toFull`, `toEmpty`, `charged` або null, разом з
+  `estimateMinutes`, тим самим часом, що показує вікно.
+- `remoteControl` каже, чи увімкнено **Дозволити віддалене керування**.
+- `schema` змінюється, лише якщо поле змінює значення або зникає; нові поля можуть
+  додаватися без зміни.
 
 ## Home Assistant
 
-**Over MQTT.** Power Monitor can send what it reads to an MQTT broker,
-such as Home Assistant's Mosquitto add-on, and Home Assistant then finds the
-station by itself through MQTT discovery: one device per station, with a sensor
-for each value the station sends. It is off by default and only reads, unless
-you also allow remote control (below).
+**Через MQTT.** Power Monitor може надсилати прочитане на брокер MQTT, наприклад
+доповнення Mosquitto в Home Assistant, і тоді Home Assistant сам знаходить станцію
+через MQTT discovery: один пристрій на станцію, з датчиком для кожного значення,
+яке станція передає. Типово вимкнено і лише читає, якщо ви не дозволили також
+віддалене керування (нижче).
 
-Turn it on in Settings, under **Other apps**: enter the broker's address and
-port (1883, or 8883 with **Encrypt with TLS**) and, if the broker asks for one,
-a user name and password. The password is kept encrypted for your Windows user
-and is never written to a log. With TLS the broker needs a certificate that
-Windows trusts.
+Увімкніть це в параметрах, у розділі **Інші застосунки**: введіть адресу та порт
+брокера (1883, або 8883 з **Шифрувати через TLS**) і, якщо брокер просить, ім’я
+користувача й пароль. Пароль зберігається зашифрованим для вашого користувача
+Windows і ніколи не потрапляє до журналу. З TLS брокер потребує сертифіката, якому
+довіряє Windows.
 
-- **Sensors:** battery level, battery power, voltage and current, capacity, time
-  to full and time to empty, AC, DC and total input and output, and grid power
-  and voltage, each only once the station sends it. AC and DC outputs show as on
-  or off, or as switches with **Allow remote control** on.
-- **Availability:** the sensors show as unavailable while Power Monitor is closed
-  or can't reach the station.
-- **Topics:** the state is the local API's status JSON on
-  `powermonitor/<device>/state`, retained, and discovery uses the
-  `homeassistant/` prefix. `powermonitor/<id>/availability` says `online` or
-  `offline`.
-- **Outages build:** a second device, **Planned outages**, with whether the grid
-  is planned off now, when the next outage starts and when the current one ends,
-  and the queue.
+- **Датчики:** заряд батареї, потужність, напруга та струм батареї, ємність, час до
+  повного заряду та до розряду, вхід і вихід AC, DC і загальний, а також
+  потужність і напруга мережі, кожен лише відтоді, як станція його передає. Виходи
+  AC і DC показуються як увімкнені чи вимкнені, або як перемикачі, коли увімкнено
+  **Дозволити віддалене керування**.
+- **Доступність:** датчики показуються недоступними, поки Power Monitor закрито або
+  він не може зв’язатися зі станцією.
+- **Топіки:** стан — це JSON статусу з локального API в
+  `powermonitor/<device>/state`, зі збереженням (retained), а discovery
+  використовує префікс `homeassistant/`. `powermonitor/<id>/availability` каже
+  `online` або `offline`.
+- **Версія з відключеннями:** другий пристрій, **Planned outages**, який показує,
+  чи мережу зараз планово вимкнено, коли почнеться наступне відключення і коли
+  закінчиться поточне, а також чергу.
 
-Names are in English, as Home Assistant's own are; you can rename them there.
+Назви англійською, як і власні назви Home Assistant; їх можна перейменувати там.
 
-## Remote control
+## Віддалене керування
 
-**Switching AC and DC from other apps and Home Assistant.** With **Allow remote
-control** on in Settings (off by default), the local API and Home Assistant can
-switch the AC and DC outputs on and off, on stations where Power Monitor's own
-switches work. Turning an output off cuts power to whatever is plugged in, and
-nothing asks first, so only turn this on if you trust everything that can
-reach it.
+**Перемикання AC і DC з інших застосунків і Home Assistant.** Коли в параметрах
+увімкнено **Дозволити віддалене керування** (типово вимкнено), локальний API і
+Home Assistant можуть вмикати й вимикати виходи AC і DC на станціях, де працюють
+власні перемикачі Power Monitor. Вимкнення виходу знеструмлює все, що до нього
+під’єднано, і ніхто не питає дозволу, тож вмикайте це, лише якщо довіряєте всьому,
+що має до нього доступ.
 
-- **Local API:** `POST /api/v1/outputs/ac` or `/api/v1/outputs/dc` with
-  `Content-Type: application/json` and `{"on": false}`. It always needs the
-  token in the `Authorization: Bearer` header, also on the same PC. The answer
-  says whether the station confirmed it and what it reports now.
-- **Home Assistant:** the AC and DC outputs become switches. Their state is what
-  the station reports, not what was asked. Home Assistant sends `ON` or `OFF` to
-  `powermonitor/<device>/ac/set` and `.../dc/set`; anyone who can publish there
-  on your broker can switch the station, so give the broker a password. A
-  command the broker kept from before (retained) is ignored.
-- **Log:** every switch, from the window, an app or Home Assistant, is written to
-  `control.log` in the settings folder with who asked and when.
+- **Локальний API:** `POST /api/v1/outputs/ac` або `/api/v1/outputs/dc` з
+  `Content-Type: application/json` і `{"on": false}`. Завжди потрібен токен у
+  заголовку `Authorization: Bearer`, навіть на тому самому ПК. Відповідь каже, чи
+  станція підтвердила команду і що вона показує зараз.
+- **Home Assistant:** виходи AC і DC стають перемикачами. Їхній стан — те, що
+  повідомляє станція, а не те, що просили. Home Assistant надсилає `ON` або `OFF`
+  на `powermonitor/<device>/ac/set` і `.../dc/set`; будь-хто, хто може публікувати
+  туди на вашому брокері, може перемикати станцію, тож захистіть брокер паролем.
+  Команда, яку брокер зберіг раніше (retained), ігнорується.
+- **Журнал:** кожне перемикання, з вікна, застосунку чи Home Assistant, записується
+  в `control.log` у папці параметрів разом із тим, хто попросив і коли.
 
 ```
 curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
      -d '{"on": false}' http://localhost:8765/api/v1/outputs/dc
 ```
 
-## Reporting a problem
+## Як повідомити про проблему
 
-Report problems, and stations that work or don't, in
+Повідомляйте про проблеми, а також про станції, які працюють чи ні, в
 [Issues](https://github.com/iNether/PowerMonitor-win/issues).
 
-**Bluetooth trouble first:** if the station isn't found or the connection keeps
-dropping, update the driver of your Bluetooth adapter, from the PC's or the
-adapter's maker (Windows Update often offers an older one), then restart the PC.
-An old driver is the most common cause. Also close the station's phone app, and
-don't pair the station in Windows Settings.
+**Спершу про Bluetooth:** якщо станцію не знайдено або з’єднання постійно
+обривається, оновіть драйвер Bluetooth-адаптера з сайту виробника ПК чи адаптера
+(Windows Update часто пропонує старіший), а потім перезавантажте ПК. Старий
+драйвер — найчастіша причина. Також закрийте застосунок станції на телефоні й не
+створюйте пару зі станцією в параметрах Windows.
 
-**Sending a log:**
+**Як надіслати журнал:**
 
-1. Right-click the tray icon, open **Settings...**, turn on **Debug log** under
-   **Windows** and press **Save**.
-2. Make the problem happen again: connect, or press **Scan** in Settings.
-3. Press **Open settings folder** at the bottom of Settings
-   (`%LOCALAPPDATA%\PowerMonitor`) and attach `connection.log` to the issue, with
-   `connection.old.log` if there is one. Add `taskbar.log` if the taskbar text sits
-   in the wrong place, and `crash.log` if the app closed by itself.
-4. Say which station or inverter it is, how it connects (Bluetooth, Wi-Fi or a
-   cable), and which build you run (main or outages) with its version.
+1. Клацніть правою кнопкою значок у треї, відкрийте **Параметри...**, увімкніть
+   **Журнал налагодження** в розділі **Windows** і натисніть **Зберегти**.
+2. Відтворіть проблему: підключіться або натисніть **Шукати** в параметрах.
+3. Натисніть **Відкрити папку параметрів** унизу параметрів
+   (`%LOCALAPPDATA%\PowerMonitor`) і додайте до issue файл `connection.log`, а також
+   `connection.old.log`, якщо він є. Додайте `taskbar.log`, якщо текст на панелі
+   завдань стоїть не там, і `crash.log`, якщо застосунок закрився сам.
+4. Напишіть, яка у вас станція чи інвертор, як вона підключена (Bluetooth, Wi-Fi чи
+   кабель) і яку збірку ви використовуєте (основну чи з відключеннями) та її версію.
 
-Serial numbers and Bluetooth addresses are hidden in `connection.log`, so it can
-be shared as it is. Turn **Debug log** off again when you're done; while it's off,
-neither log is written.
+Серійні номери та Bluetooth-адреси в `connection.log` приховано, тож його можна
+надсилати як є. Коли закінчите, знову вимкніть **Журнал налагодження**; поки його
+вимкнено, жоден журнал не пишеться.
 
-## Other versions
+## Інші версії
 
-Power Monitor is the Windows port of
-[Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac) by boglab33,
-in C# on .NET 10 with WinUI 3. This repository holds only the Windows app. For
-other systems:
+Power Monitor — це порт для Windows застосунку
+[Bluetti Monitor для macOS](https://github.com/boglab33/bluetti-mac) від boglab33,
+написаний на C# з .NET 10 і WinUI 3. У цьому репозиторії лише застосунок для
+Windows. Для інших систем:
 
-- **macOS:** [Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac),
-  in the menu bar.
-- **Linux (GNOME):** [the GNOME Shell extension](https://github.com/boglab33/bluetti-gnome).
+- **macOS:** [Bluetti Monitor для macOS](https://github.com/boglab33/bluetti-mac),
+  у рядку меню.
+- **Linux (GNOME):** [розширення GNOME Shell](https://github.com/boglab33/bluetti-gnome).
 
-Building, the layout of `windows/`, the `bluetti-probe` console tool and the
-register maps are described in [windows/README.md](windows/README.md), and the
-station protocol in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Збирання, будову папки `windows/`, консольний інструмент `bluetti-probe` і карти
+регістрів описано в [windows/README.md](windows/README.md), а протокол станції — в
+[docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-## License
+## Ліцензія
 
-GPL-2.0-or-later, like the Mac app. The register maps come from
+GPL-2.0-or-later, як і застосунок для Mac. Карти регістрів узято з
 [bluetti-registers](https://github.com/bluetti-community/bluetti-registers) (MIT).
-The BLE encryption is ported, through the Mac app, from bluetti-bt-lib and
-bluetti_mqtt (both MIT).
+Шифрування BLE перенесено, через застосунок для Mac, з bluetti-bt-lib і
+bluetti_mqtt (обидва MIT).
 
-The Solarman frame follows [pysolarmanv5](https://github.com/jmccrohan/pysolarmanv5)
-(MIT). The Deye, Sofar and Solis register addresses follow the makers' Modbus
-documents as [ha-solarman](https://github.com/davidrapan/ha-solarman) gives them
-(Apache-2.0). Victron's come from Victron's own Modbus TCP register list, Huawei's
-from Huawei's Modbus interface definitions (checked against
-[huawei-solar-lib](https://github.com/wlcrs/huawei-solar-lib); only addresses, no
-code), and Zendure's from [zenSDK](https://github.com/Zendure/zenSDK).
-The JBD, Daly and JK protocols follow syssi's
+Кадр Solarman відповідає [pysolarmanv5](https://github.com/jmccrohan/pysolarmanv5)
+(MIT). Адреси регістрів Deye, Sofar і Solis відповідають документам Modbus
+виробників у тому вигляді, як їх подає [ha-solarman](https://github.com/davidrapan/ha-solarman)
+(Apache-2.0). Адреси Victron узято з власного переліку регістрів Modbus TCP від
+Victron, адреси Huawei — з визначень інтерфейсу Modbus від Huawei (звірено з
+[huawei-solar-lib](https://github.com/wlcrs/huawei-solar-lib); лише адреси, без
+коду), а адреси Zendure — з [zenSDK](https://github.com/Zendure/zenSDK).
+Протоколи JBD, Daly і JK відповідають
 [esphome-jbd-bms](https://github.com/syssi/esphome-jbd-bms),
-[esphome-daly-bms](https://github.com/syssi/esphome-daly-bms) and
-[esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) (Apache-2.0; only the
-protocol, no code). The Voltronic PI30 commands follow
-[mpp-solar](https://github.com/jblance/mpp-solar) (MIT; only the protocol, no
-code), and the Growatt SPF registers Growatt's own SPF5000 Modbus RTU document.
+[esphome-daly-bms](https://github.com/syssi/esphome-daly-bms) і
+[esphome-jk-bms](https://github.com/syssi/esphome-jk-bms) від syssi (Apache-2.0;
+лише протокол, без коду). Команди Voltronic PI30 відповідають
+[mpp-solar](https://github.com/jblance/mpp-solar) (MIT; лише протокол, без коду), а
+регістри Growatt SPF — власному документу Growatt про Modbus RTU для SPF5000.
 
-Other brands' protocols are ported from the Mac app, which builds on
-reverse-engineering work by others (notices in each file):
-EcoFlow from [ha-ef-ble](https://github.com/rabits/ha-ef-ble) (Apache-2.0) and
-[ecoflow-bluetooth](https://github.com/arselzer/ecoflow-bluetooth) (MIT); Anker from
-[SolixBLE](https://github.com/flip-dots/SolixBLE) and [anker-solix-ble](https://github.com/northmendo/anker-solix-ble) (MIT);
-FOSSiBOT from [brightems_ble](https://github.com/aogden24-byte/brightems_ble) (MIT), checked against
-[ESP-FBot](https://github.com/Ylianst/ESP-FBot); ALLPOWERS from
-[home-assistant-allpowers-ble](https://github.com/dedalodaelus/home-assistant-allpowers-ble) and
-[allpowers-ble](https://github.com/madninjaskillz/allpowers-ble) (MIT); DJI from
-[ha-dji-power-ble](https://github.com/zuyan9/ha-dji-power-ble) (0BSD); Jackery from
-[jackerymon](https://github.com/charlieh0tel/jackerymon) (MIT or Apache-2.0) and
+Протоколи інших брендів перенесено з застосунку для Mac, який спирається на
+роботу інших людей зі зворотної розробки (примітки в кожному файлі):
+EcoFlow з [ha-ef-ble](https://github.com/rabits/ha-ef-ble) (Apache-2.0) і
+[ecoflow-bluetooth](https://github.com/arselzer/ecoflow-bluetooth) (MIT); Anker з
+[SolixBLE](https://github.com/flip-dots/SolixBLE) і [anker-solix-ble](https://github.com/northmendo/anker-solix-ble) (MIT);
+FOSSiBOT з [brightems_ble](https://github.com/aogden24-byte/brightems_ble) (MIT), звірено з
+[ESP-FBot](https://github.com/Ylianst/ESP-FBot); ALLPOWERS з
+[home-assistant-allpowers-ble](https://github.com/dedalodaelus/home-assistant-allpowers-ble) і
+[allpowers-ble](https://github.com/madninjaskillz/allpowers-ble) (MIT); DJI з
+[ha-dji-power-ble](https://github.com/zuyan9/ha-dji-power-ble) (0BSD); Jackery з
+[jackerymon](https://github.com/charlieh0tel/jackerymon) (MIT або Apache-2.0) і
 [private_jack](https://github.com/porcupin26/private_jack) (MIT).
