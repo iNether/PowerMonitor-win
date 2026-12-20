@@ -32,7 +32,18 @@ public class FormatTests
     [InlineData("no answer from 192.168.1.10:502", "No answer over Wi-Fi")]
     [InlineData("timed out after 4 bytes: 01030C", "No answer from the station")]
     [InlineData("No Wi-Fi address set", "No Wi-Fi address set")]
-    [InlineData("something odd happened while reading the registers of the station. More here.", "Something odd happened while reading…")]
+    [InlineData("The station's Bluetooth service is missing", "Station busy or out of reach")]
+    [InlineData("The station's Bluetooth characteristics are missing", "Unknown Bluetooth layout")]
+    [InlineData("something odd happened while reading the registers of the station. More here.",
+        "Something odd happened while reading the registers of the station")]
+    [InlineData("something odd happened while reading the registers of the station and then something else went wrong too",
+        "Something odd happened while reading the registers of the station and then…")]
     public void ProblemIsShort(string message, string text) =>
         Assert.Equal(text, Format.Problem(message));
+
+    [Theory]
+    [InlineData("Station AA:BB not found. Is it in range and switched on?", "Station AA:BB not found.\nIs it in range and switched on?")]
+    [InlineData("no answer from 192.168.1.20:502", "No answer from 192.168.1.20:502")]
+    public void ProblemLinesPutsEachSentenceOnItsOwnLine(string message, string text) =>
+        Assert.Equal(text, Format.ProblemLines(message));
 }
