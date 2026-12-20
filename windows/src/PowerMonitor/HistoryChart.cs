@@ -21,7 +21,8 @@ using Windows.UI;
 namespace PowerMonitor;
 
 /// <summary>A stretch of time marked on the chart, such as a planned outage: a strip along the bottom, and shading while the mouse is over it.</summary>
-readonly record struct ChartBand(double From, double To, Color Colour, string Label);
+/// <param name="ShadeAlpha">How strong the shading is, 0 to 255.</param>
+readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30);
 
 sealed class HistoryChart
 {
@@ -395,7 +396,7 @@ sealed class HistoryChart
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
             _bandShade.Width = Math.Max(1, x2 - x1);
             _bandShade.Height = PlotHeight;
-            _bandShade.Fill = new SolidColorBrush(Color.FromArgb(0x30, b.Colour.R, b.Colour.G, b.Colour.B));
+            _bandShade.Fill = new SolidColorBrush(Color.FromArgb(b.ShadeAlpha, b.Colour.R, b.Colour.G, b.Colour.B));
             Canvas.SetLeft(_bandShade, x1);
             Canvas.SetTop(_bandShade, 0);
             _bandShade.Visibility = Visibility.Visible;
