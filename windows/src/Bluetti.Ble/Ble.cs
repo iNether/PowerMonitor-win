@@ -81,6 +81,7 @@ public static class Ble
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         watcher.Received += (_, a) =>
         {
+            AddressTypes[a.BluetoothAddress] = a.BluetoothAddressType;
             var adv = a.Advertisement;
             lock (gate)
                 if (!companies.TryGetValue(a.BluetoothAddress, out var known) || known is null)
@@ -143,6 +144,17 @@ public static class Ble
             return stations;
         }
     }
+
+    /// <summary>
+    /// Whether each address heard in a scan this session is public or random. Windows opens
+    /// an address as public unless told, and a station with a random address then shows up
+    /// as "Bluetooth" plus its address and can't be reached.
+    /// </summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, BluetoothAddressType> AddressTypes = new();
+
+    /// <summary>The address type a scan heard for this address, if any.</summary>
+    public static BluetoothAddressType? AddressTypeOf(ulong address) =>
+        AddressTypes.TryGetValue(address, out var t) ? t : null;
 
     /// <summary>
     /// "Heard 14 devices (manufacturer IDs: 0x004C x9, 0xB5B5 x1, none x4); stations: EcoFlow Delta 2."
