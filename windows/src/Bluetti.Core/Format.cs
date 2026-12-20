@@ -7,7 +7,7 @@ using System.Globalization;
 
 namespace Bluetti.Core;
 
-public static class Format
+public static partial class Format
 {
     static readonly CultureInfo C = CultureInfo.InvariantCulture;
 
@@ -89,6 +89,8 @@ public static class Format
     [
         ("encryption key exchange", Loc.Key("Bluetooth handshake timed out")),
         ("Service FF00 not found", Loc.Key("Station busy or out of reach")),
+        ("Bluetooth service is missing", Loc.Key("Station busy or out of reach")),
+        ("Bluetooth characteristics are missing", Loc.Key("Unknown Bluetooth layout")),
         ("No Bluetooth adapter", Loc.Key("No Bluetooth adapter")),
         ("Bluetooth is turned off", Loc.Key("Bluetooth is off")),
         ("does not support Bluetooth LE", Loc.Key("Adapter has no Bluetooth LE")),
@@ -102,7 +104,8 @@ public static class Format
 
     /// <summary>
     /// An error short enough for the line beside Refresh: "Bluetooth handshake timed out"
-    /// for the known ones, else its first sentence cut to about 40 characters.
+    /// for the known ones, else its first sentence, which wraps to a second line when long
+    /// and is cut only past 80 characters.
     /// </summary>
     public static string Problem(string message)
     {
@@ -112,11 +115,22 @@ public static class Format
         var stop = first.IndexOf(". ", StringComparison.Ordinal);
         if (stop > 0) first = first[..stop];
         first = first.TrimEnd('.');
-        if (first.Length > 40)
+        if (first.Length > 80)
         {
-            var space = first.LastIndexOf(' ', 39);
-            first = first[..(space > 20 ? space : 39)] + "…";
+            var space = first.LastIndexOf(' ', 79);
+            first = first[..(space > 40 ? space : 79)] + "…";
         }
         return first.Length > 0 ? char.ToUpper(first[0], Loc.Culture) + first[1..] : first;
     }
+
+    /// <summary>The whole error for the tooltip, one sentence a line.</summary>
+    public static string ProblemLines(string message)
+    {
+        var text = Loc.T(message.Trim());
+        text = SentenceBreak().Replace(text, "\n");
+        return text.Length > 0 ? char.ToUpper(text[0], Loc.Culture) + text[1..] : text;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=[.!?;])\s+(?=\S)")]
+    private static partial System.Text.RegularExpressions.Regex SentenceBreak();
 }

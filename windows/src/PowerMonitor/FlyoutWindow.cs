@@ -50,6 +50,8 @@ sealed class FlyoutWindow : Window
     {
         Style = Style("CaptionTextBlockStyle"),
         TextWrapping = TextWrapping.Wrap,
+        // A long error wraps to a second line rather than being cut.
+        MaxLines = 2,
         TextAlignment = TextAlignment.Right,
         HorizontalAlignment = HorizontalAlignment.Right,
         VerticalAlignment = VerticalAlignment.Center,
@@ -496,15 +498,21 @@ sealed class FlyoutWindow : Window
             _ => null,
         };
 
+    string? _statusTip;
+
     void UpdateStatus()
     {
         var now = DateTimeOffset.Now;
-        // A few words beside Refresh; the whole error is in the tooltip.
+        // A few words beside Refresh; the whole error is in the tooltip, a sentence a line.
         _status.Text = _host.Problem is { } p ? Format.Problem(p)
             : _host.LastReading is { } t ? Format.Ago(now - t) ?? ""
             : Format.Connecting(now - (_host.ConnectingSince ?? now));
-        ToolTipService.SetToolTip(_status, _host.Problem is { } full ? Loc.T(full)
-            : _host.LastReading is { } at ? Loc.F("Last reading at {0}", at.ToString("HH:mm:ss")) : null);
+        var tip = _host.Problem is { } full ? Format.ProblemLines(full)
+            : _host.LastReading is { } at ? Loc.F("Last reading at {0}", at.ToString("HH:mm:ss")) : null;
+        if (tip == _statusTip) return;
+        _statusTip = tip;
+        ToolTipService.SetToolTip(_status, tip is null ? null
+            : new ToolTip { Content = new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, MaxWidth = 280 } });
     }
 
     const string NoData = "--";
