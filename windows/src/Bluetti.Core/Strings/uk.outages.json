@@ -110,6 +110,7 @@
   "Poltavaoblenergo": "Полтаваобленерго",
   "Possible outage": "Можливе відключення",
   "Possible outages, in the schedule. Default: orange.": "Можливі відключення в графіку. Типово: помаранчевий.",
+  "Power actually went off on {0} of {1} days": "Насправді світла не було в {0} з {1} днів",
   "Power back": "Світло повернеться",
   "Power off": "Світла немає",
   "Power on": "Світло є",

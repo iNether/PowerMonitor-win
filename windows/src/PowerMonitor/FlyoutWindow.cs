@@ -538,10 +538,23 @@ sealed class FlyoutWindow : Window
         _outage.IfGridOffByHistory = _outage.IfGridOffNow is null ? null : _host.IfGridOffByHistory(input);
         var info = OutageText.Info(input);
         // Tomorrow not published yet: a guess from the kept plans, drawn faded.
-        _outage.Guess = info.Tomorrow is null
-            ? OutageGuess.For(_host.Outages.PlanDays, _host.Outages.Queue, Outages.KyivDay(info.DayStart.AddHours(36))) is { Any: true } g ? g : null
-            : null;
+        _outage.Guess = info.Tomorrow is null ? Guess(info) : null;
         _outage.Show(info, status);
+    }
+
+    // The guess is worked out again at most every 10 minutes, or for new plans or another queue.
+    (DateTimeOffset Tomorrow, int Plans, string Queue, long Ten)? _guessKey;
+    OutageGuess? _guess;
+
+    OutageGuess? Guess(OutageInfo info)
+    {
+        var tomorrow = Outages.KyivDay(info.DayStart.AddHours(36));
+        var key = (tomorrow, _host.Outages.PlanDays.Count, _host.Outages.Queue, DateTimeOffset.Now.ToUnixTimeSeconds() / 600);
+        if (_guessKey == key) return _guess;
+        _guessKey = key;
+        _guess = OutageGuess.For(_host.Outages.PlanDays, _host.Outages.Queue, tomorrow) is { Any: true } g
+            ? g.WithActual(_host.HistoryPoints((OutageGuess.LookBack + 1) * 86400.0), tomorrow) : null;
+        return _guess;
     }
 
     void StationRows(Reading r)

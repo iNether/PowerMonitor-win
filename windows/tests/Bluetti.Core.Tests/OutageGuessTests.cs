@@ -48,4 +48,25 @@ public class OutageGuessTests
         // Older than a week doesn't count.
         Assert.Null(OutageGuess.For([Day(8, 36), Day(9, 36), Day(10, 36)], "4.2", Tomorrow));
     }
+
+    [Fact]
+    public void WhatReallyHappenedComesFromTheInput()
+    {
+        var plans = new[] { Day(1, 36), Day(2, 36), Day(3, 36) };
+        var g = OutageGuess.For(plans, "4.2", Tomorrow)!;
+        // 18:00 to 18:30, Kyiv: no input on 2 of 3 days, 400 W on the third.
+        var points = new List<HistoryPoint>();
+        for (var back = 1; back <= 3; back++)
+        {
+            var start = Tomorrow.AddDays(-back).AddHours(18);
+            for (var m = 0; m < 30; m++)
+                points.Add(new HistoryPoint(start.AddMinutes(m).ToUnixTimeSeconds() + 30, back == 2 ? 400 : 0, 150, 60));
+        }
+        var both = g.WithActual(points, Tomorrow);
+        Assert.Equal(2, both.ActualOff![36]);
+        Assert.Equal(3, both.ActualDays![36]);
+        Assert.Equal(0, both.ActualDays[20]);
+        Assert.Equal("Guess, not published: off on 3 of 3 days\nPower actually went off on 2 of 3 days", both.Text(36));
+        Assert.Equal("Guess, not published: on, off on 0 of 3 days", both.Text(20));
+    }
 }
