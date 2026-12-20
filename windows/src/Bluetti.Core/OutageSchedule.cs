@@ -81,6 +81,9 @@ public static class OutageFetcher
     }
 }
 
+/// <summary>A run of one slot in the plan: from, to, and whether power was planned on, off or maybe off.</summary>
+public readonly record struct PlanSpan(DateTimeOffset From, DateTimeOffset To, Slot Slot);
+
 public static class OutageSchedule
 {
     /// <summary>Check every 15 minutes: tomorrow's schedule usually appears in the evening, and changes come at short notice.</summary>
@@ -89,6 +92,48 @@ public static class OutageSchedule
     public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(3);
 
     public static string PathFor(string regionId) => Path.Combine(Files.Folder, $"schedule-{regionId}.json");
+
+    /// <summary>The plans of past days, kept for the history chart.</summary>
+    public static string HistoryPathFor(string regionId) => Path.Combine(Files.Folder, $"schedule-history-{regionId}.json");
+
+    /// <summary>
+    /// Adds the current days to the plans kept for the history chart: a day seen again
+    /// replaces its copy, so each day keeps the last plan published for it, and days that
+    /// end before <paramref name="keep"/> ago (Settings' "Keep the history for") are dropped.
+    /// </summary>
+    public static List<DaySchedule> Remember(IEnumerable<DaySchedule> kept, IEnumerable<DaySchedule> current, DateTimeOffset now, TimeSpan keep)
+    {
+        var oldest = Outages.KyivDay(now - keep);
+        var fresh = current.ToList();
+        var freshDays = fresh.Select(d => d.Day).ToHashSet();
+        return kept.Where(d => !freshDays.Contains(d.Day)).Concat(fresh)
+            .Where(d => d.Day >= oldest).OrderBy(d => d.Day).ToList();
+    }
+
+    /// <summary>
+    /// The plan of one queue between two times, as runs of the same slot: power on, an outage
+    /// or a possible outage. Days without a plan for the queue are left out.
+    /// </summary>
+    public static List<PlanSpan> Spans(IEnumerable<DaySchedule> days, string queue, DateTimeOffset from, DateTimeOffset to)
+    {
+        var output = new List<PlanSpan>();
+        var list = days.ToList();
+        foreach (var day in list.OrderBy(d => d.Day))
+        {
+            if (day.Day >= to || day.Day.AddHours(26) <= from) continue;
+            if (SlotsFor(list, day.Day, queue) is not { Length: 48 } slots) continue;
+            for (var i = 0; i < 48; i++)
+            {
+                var start = day.Day.AddSeconds(i * 1800);
+                var end = start.AddSeconds(1800);
+                if (end <= from || start >= to) continue;
+                if (output.Count > 0 && output[^1].Slot == slots[i] && output[^1].To == start)
+                    output[^1] = output[^1] with { To = end };
+                else output.Add(new PlanSpan(start, end, slots[i]));
+            }
+        }
+        return output;
+    }
 
     /// <summary>
     /// Adds freshly downloaded days to the saved ones: days from yesterday on are kept

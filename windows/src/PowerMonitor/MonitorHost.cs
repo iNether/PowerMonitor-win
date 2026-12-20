@@ -73,6 +73,12 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     {
         lock (_history) return _history.Points(range, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
     }
+
+    /// <summary>When the oldest kept reading is from, Unix seconds; now with none yet.</summary>
+    public double HistoryEarliest()
+    {
+        lock (_history) return _history.Earliest ?? DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
+    }
     public Eta? Estimate => _monitor?.Estimate;
     public PowerAverage? Average => _monitor?.Average;
     public StationInfo? Station { get; private set; }
@@ -374,11 +380,15 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         lock (_history)
         {
             // Everything kept, as long as Settings' "Keep the history for".
-            var points = _history.Points(_history.Keep, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
-            load = HistoryMath.AverageOutput(points);
+            var now = DateTimeOffset.Now;
+            var points = _history.Points(_history.Keep, now.ToUnixTimeMilliseconds() / 1000.0);
+            load = _settings.UsualLoadMedian
+                ? HistoryMath.MedianDailyOutput(points, TimeZoneInfo.Local.GetUtcOffset(now).TotalSeconds)
+                : HistoryMath.AverageOutput(points);
             minutes = points.Count;
         }
-        return load is null ? null : OutageText.IfGridOffNow(input, load) is { } p ? p with { HistoryMinutes = minutes } : null;
+        return load is null ? null : OutageText.IfGridOffNow(input, load) is { } p
+            ? p with { HistoryMinutes = minutes, Median = _settings.UsualLoadMedian } : null;
     }
 
     const string WindowSource = "Power Monitor window";

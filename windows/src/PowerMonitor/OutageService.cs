@@ -31,6 +31,13 @@ sealed class OutageService : IDisposable
     public string Queue { get; private set; } = "1.1";
     public OutageRegion Region { get; private set; } = OutageSources.Region(OutageSources.DefaultRegion)!;
     public IReadOnlyList<DaySchedule> Days { get; private set; } = [];
+
+    /// <summary>
+    /// The plans of past days as well as today's and tomorrow's, for the history chart: each day's
+    /// last published plan, kept as long as Settings' "Keep the history for".
+    /// </summary>
+    public IReadOnlyList<DaySchedule> PlanDays { get; private set; } = [];
+    TimeSpan _keep = TimeSpan.FromDays(7);
     public IReadOnlyList<OffPeriod> Periods { get; private set; } = [];
     public DateTimeOffset? Updated { get; private set; }
     public string? Error { get; private set; }
@@ -59,16 +66,19 @@ sealed class OutageService : IDisposable
         var restart = s.OutagesOn != On || region.Id != _region;
         On = s.OutagesOn;
         Queue = s.OutageQueue;
+        _keep = TimeSpan.FromMinutes(s.HistoryKeepMinutes);
         if (region.Id != _region)
         {
             _region = region.Id;
             Region = region;
             Days = OutageSchedule.Load(OutageSchedule.PathFor(region.Id));
+            PlanDays = OutageSchedule.Load(OutageSchedule.HistoryPathFor(region.Id));
             Updated = null;
             Error = null;
             Emergency = null;
         }
         Periods = Outages.OffPeriods(Days, Queue);
+        RememberPlans(region);
         WatchAddress(region, s);
         if (restart)
         {
@@ -80,6 +90,16 @@ sealed class OutageService : IDisposable
             }
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>Adds the current days to the kept plans and drops those older than the history; saves when that changes them.</summary>
+    void RememberPlans(OutageRegion region)
+    {
+        var plans = OutageSchedule.Remember(PlanDays, Days, DateTimeOffset.Now, _keep);
+        if (plans.SequenceEqual(PlanDays)) return;
+        PlanDays = plans;
+        try { OutageSchedule.Save(OutageSchedule.HistoryPathFor(region.Id), plans); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Downloads now, as after a change of region (from the flyout's Refresh).</summary>
@@ -133,6 +153,7 @@ sealed class OutageService : IDisposable
             try { OutageSchedule.Save(OutageSchedule.PathFor(region.Id), days); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        RememberPlans(region);
         Emergency = fetched.Emergency;
         Updated = DateTimeOffset.Now;
         Error = null;

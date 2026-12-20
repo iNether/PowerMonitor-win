@@ -45,9 +45,16 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
     public int HistoryMinutes { get; init; }
 
     /// <summary>The same at the history's average load: "At the usual load of the last 6 h: until 23:40 (~8 h 40 min)".</summary>
-    public string UntilByHistory(DateTimeOffset now) => Minutes is { } m
-        ? Loc.F("At the usual load of the last {0}: until {1} (~{2})", Span(HistoryMinutes), Day(now, now.AddMinutes(m)), Format.Minutes(m))
-        : Loc.F("At the usual load of the last {0}: nothing draws power", Span(HistoryMinutes));
+    public string UntilByHistory(DateTimeOffset now) => Median
+        ? Minutes is { } m
+            ? Loc.F("At the median day's load of the last {0}: until {1} (~{2})", Span(HistoryMinutes), Day(now, now.AddMinutes(m)), Format.Minutes(m))
+            : Loc.F("At the median day's load of the last {0}: nothing draws power", Span(HistoryMinutes))
+        : Minutes is { } n
+            ? Loc.F("At the usual load of the last {0}: until {1} (~{2})", Span(HistoryMinutes), Day(now, now.AddMinutes(n)), Format.Minutes(n))
+            : Loc.F("At the usual load of the last {0}: nothing draws power", Span(HistoryMinutes));
+
+    /// <summary>The load is the median of the days' averages (Settings), not one average of all the history.</summary>
+    public bool Median { get; init; }
 
     /// <summary>How much history: "25 min", "6 h", "72 h" up to 4 days, then "7 days".</summary>
     public static string Span(int minutes) =>

@@ -117,6 +117,7 @@ sealed class SettingsWindow : Window
     readonly StackPanel _stationNotices = new() { Spacing = 16 };
     readonly ToggleSwitch _notifyOutageSoon = new();
     readonly ToggleSwitch _notifyWontLast = new();
+    readonly ToggleSwitch _usualMedian = new();
     readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
     readonly ComboBox _keep = new() { Header = Loc.T("Keep the history for"), Width = 260 };
@@ -198,7 +199,7 @@ sealed class SettingsWindow : Window
         Tip(_saveEvery, Loc.T("Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; a crash or power cut loses the readings since the last save."));
         foreach (var m in AppSettings.KeepChoices)
             _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : m < 2880 ? Loc.F("{0} hours", m / 60) : Loc.F("{0} days", m / 1440));
-        Tip(_keep, Loc.T("How far back the history goes; the chart shows up to 24 hours of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
+        Tip(_keep, Loc.T("How far back the history goes; the window's chart shows up to 24 hours of it, and Full history all of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
         Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
         _efficiencyMode.Items.Add(Loc.T("Automatic"));
         _efficiencyMode.Items.Add(Loc.T("Custom"));
@@ -345,6 +346,8 @@ sealed class SettingsWindow : Window
             Loc.T("About 10 minutes before each outage on the schedule of your queue."));
         Describe(_notifyWontLast, Loc.T("Battery won't last the outage"), null,
             Loc.T("Once for each outage, when the forecast says the battery runs out before the grid is back."));
+        Describe(_usualMedian, Loc.T("Usual load from the median day"), null,
+            Loc.T("For the lighter line on the schedule: each day's average load, then the middle one of those, so one unusual day doesn't move the line. Off: one average of all the kept history. Needs Gather Data (Local)."));
         _notifyLow.Toggled += (_, _) => _lowPercent.Visibility = _notifyLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _notifyCharged.Toggled += (_, _) => _chargedPercent.Visibility = _notifyCharged.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_checkUpdates, Loc.T("Check for updates"), Loc.F("This is version {0}.", UpdateCheck.Show(Channel.Current)),
@@ -514,6 +517,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip, _stationNotices }) _stationOnly.Add(e);
         // Above the source credit, which stays last.
+        _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _usualMedian);
         _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _scheduleColours);
         _outagePanel.Children.Add(_onlyPanel);
         root.Children.Add(Group(Loc.T("Planned outages"), _outagesOn, _outagePanel));
@@ -583,6 +587,7 @@ sealed class SettingsWindow : Window
         _notifyRemote.IsOn = _draft.NotifyRemoteSwitch;
         _notifyOutageSoon.IsOn = _draft.NotifyOutageSoon;
         _notifyWontLast.IsOn = _draft.NotifyWontLast;
+        _usualMedian.IsOn = _draft.UsualLoadMedian;
         _api.IsOn = _draft.LocalApi;
         _apiLan.IsOn = _draft.LocalApiLan;
         _apiPort.Value = _draft.LocalApiPort;
@@ -1245,6 +1250,7 @@ sealed class SettingsWindow : Window
             NotifyRemoteSwitch = _notifyRemote.IsOn,
             NotifyOutageSoon = _notifyOutageSoon.IsOn,
             NotifyWontLast = _notifyWontLast.IsOn,
+            UsualLoadMedian = _usualMedian.IsOn,
             LocalApi = _api.IsOn,
             LocalApiLan = _apiLan.IsOn,
             LocalApiPort = double.IsNaN(_apiPort.Value) ? LocalApiServer.DefaultPort

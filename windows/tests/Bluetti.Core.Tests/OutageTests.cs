@@ -251,6 +251,32 @@ public class OutageTests
     }
 
     [Fact]
+    public void PlansAreKeptAsLongAsTheHistory()
+    {
+        DaySchedule Day(int d, string pattern) => new(At(0, day: d), new Dictionary<string, Slot[]> { ["1.1"] = Slots(pattern) });
+        var kept = new[] { Day(1, new string('X', 48)), Day(3, new string('.', 48)), Day(5, new string('.', 48)) };
+        var current = new[] { Day(5, "XX" + new string('.', 46)), Day(6, new string('~', 48)) };
+        var plans = OutageSchedule.Remember(kept, current, At(12), TimeSpan.FromDays(3));
+        // Day 1 is older than three days; day 5 takes its newer plan.
+        Assert.Equal([At(0, day: 3), At(0, day: 5), At(0, day: 6)], plans.Select(d => d.Day));
+        Assert.Equal(Slot.Off, plans[1].Queues["1.1"][0]);
+    }
+
+    [Fact]
+    public void PlanSpansJoinTheSameSlotsAcrossMidnight()
+    {
+        DaySchedule Day(int d, string pattern) => new(At(0, day: d), new Dictionary<string, Slot[]> { ["1.1"] = Slots(pattern) });
+        // Day 4 ends with an outage from 23:00, day 5 starts with one until 01:00, then maybe until 01:30.
+        var days = new[] { Day(4, new string('.', 46) + "XX"), Day(5, "XX~" + new string('.', 45)) };
+        var spans = OutageSchedule.Spans(days, "1.1", At(22, day: 4), At(3, day: 5));
+        Assert.Equal(
+            [new PlanSpan(At(22, day: 4), At(23, day: 4), Slot.On), new PlanSpan(At(23, day: 4), At(1, day: 5), Slot.Off),
+             new PlanSpan(At(1, day: 5), At(1, 30, day: 5), Slot.Maybe), new PlanSpan(At(1, 30, day: 5), At(3, day: 5), Slot.On)],
+            spans);
+        Assert.Empty(OutageSchedule.Spans(days, "2.1", At(22, day: 4), At(3, day: 5)));
+    }
+
+    [Fact]
     public void OutageOnlyFollowsTheScheduleAlone()
     {
         var days = new List<DaySchedule> { new(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Slots(Q62) }) };
