@@ -98,10 +98,10 @@ Windows Settings; the app needs no pairing.
 - Light and dark mode follow Windows.
 - **Notifications,** each with its switch in Settings: low battery (30% by
   default, changeable), battery charged (off by default; 100% or a level you
-  pick), grid voltage in the red, the grid going off or coming back, no
-  connection to the station for 5 minutes, and an output switched by another app
-  or Home Assistant. Each comes once when its line is crossed, and again only
-  once things are clearly back.
+  pick), grid voltage in the red, and, off by default, the grid going off or
+  coming back, no connection to the station for 5 minutes, and an output switched
+  by another app or Home Assistant. Each comes once when its line is crossed, and
+  again only once things are clearly back.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its
   own build (main or outages) is out. If so, it shows a notification once and
   **Update available** in the tray menu and Settings, linking the release page.

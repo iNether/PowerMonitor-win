@@ -95,12 +95,12 @@ public sealed record AppSettings
     public int ChargedPercent { get; set; } = 100;
     /// <summary>Grid voltage in the red range of <see cref="GridRange"/>.</summary>
     public bool NotifyGridRange { get; set; } = true;
-    /// <summary>The grid going off or coming back.</summary>
-    public bool NotifyGrid { get; set; } = true;
-    /// <summary>No reading for 5 minutes.</summary>
-    public bool NotifyDisconnected { get; set; } = true;
-    /// <summary>Another app or Home Assistant switched the AC or DC output.</summary>
-    public bool NotifyRemoteSwitch { get; set; } = true;
+    /// <summary>The grid going off or coming back. Off by default.</summary>
+    public bool NotifyGrid { get; set; }
+    /// <summary>No reading for 5 minutes. Off by default.</summary>
+    public bool NotifyDisconnected { get; set; }
+    /// <summary>Another app or Home Assistant switched the AC or DC output. Off by default.</summary>
+    public bool NotifyRemoteSwitch { get; set; }
     public const int DefaultLowBattery = 30, MinNoticePercent = 5, MaxNoticePercent = 100;
 
     /// <summary>"Check for updates": once at launch, ask GitHub whether a newer release of this build is out. On by default.</summary>
