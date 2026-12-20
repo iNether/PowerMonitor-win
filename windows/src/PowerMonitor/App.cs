@@ -27,6 +27,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     MonitorHost? _host;
     FlyoutWindow? _flyout;
     SettingsWindow? _settingsWindow;
+    HistoryWindow? _historyWindow;
     MenuWindow? _menu;
     TaskbarStrip? _strip;
     DispatcherQueue? _ui;
@@ -111,7 +112,7 @@ sealed partial class App : Application, IXamlMetadataProvider
                 ui.TryEnqueue(() => _host.Reconnect());
         };
 
-        _trim = new MemoryTrim(ui, () => _flyout is { IsOpen: true } || _settingsWindow is not null || _menu?.AppWindow.IsVisible == true);
+        _trim = new MemoryTrim(ui, () => _flyout is { IsOpen: true } || _settingsWindow is not null || _historyWindow is not null || _menu?.AppWindow.IsVisible == true);
         UpdateTray();
         _host.Start();
         // Once the first readings are in, give back what starting up took.
@@ -145,6 +146,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_flyout is { } open) return open;
         var flyout = new FlyoutWindow(_host!);
         flyout.SettingsRequested += ShowSettings;
+        flyout.FullHistoryRequested += ShowHistory;
         // A click on the icon while it slides away mustn't open it again straight away.
         flyout.HideStarted += () => _flyoutHiddenAt = DateTimeOffset.Now;
         flyout.Hidden += () =>
@@ -238,6 +240,26 @@ sealed partial class App : Application, IXamlMetadataProvider
             new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
         ]);
     }
+
+    void ShowHistory()
+    {
+        if (_host is null) return;
+        _flyout?.Hide();
+        if (_historyWindow is null)
+        {
+            _historyWindow = new HistoryWindow(_host, ChartBands());
+            _historyWindow.Closed += (_, _) =>
+            {
+                _historyWindow = null;
+                _trim?.Soon();
+            };
+            _historyWindow.ShowCentered();
+        }
+        else _historyWindow.Activate();
+    }
+
+    /// <summary>Coloured stretches for the history charts; none in this build.</summary>
+    static Func<double, double, IEnumerable<ChartBand>>? ChartBands() => null;
 
     void ShowSettings()
     {

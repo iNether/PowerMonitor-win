@@ -163,7 +163,7 @@ sealed class SettingsWindow : Window
         Tip(_saveEvery, Loc.T("Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; a crash or power cut loses the readings since the last save."));
         foreach (var m in AppSettings.KeepChoices)
             _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : m < 2880 ? Loc.F("{0} hours", m / 60) : Loc.F("{0} days", m / 1440));
-        Tip(_keep, Loc.T("How far back the history goes; the chart shows up to 24 hours of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
+        Tip(_keep, Loc.T("How far back the history goes; the window's chart shows up to 24 hours of it, and Full history all of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
         Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
         _efficiencyMode.Items.Add(Loc.T("Automatic"));
         _efficiencyMode.Items.Add(Loc.T("Custom"));
