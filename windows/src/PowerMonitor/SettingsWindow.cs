@@ -103,6 +103,9 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _debugLog = new();
     readonly ToggleSwitch _checkUpdates = new();
     // Notifications, each on its own.
+    readonly ToggleSwitch _shutdownOnLow = new();
+    readonly NumberBox _shutdownPercent = new() { Header = Loc.T("At or below (%)"), Minimum = AppSettings.MinNoticePercent, Maximum = AppSettings.MaxNoticePercent - 1,
+        SmallChange = 5, LargeChange = 10, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _notifyLow = new();
     readonly NumberBox _lowPercent = new() { Header = Loc.T("At or below (%)"), Minimum = AppSettings.MinNoticePercent, Maximum = AppSettings.MaxNoticePercent - 1,
         SmallChange = 5, LargeChange = 10, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
@@ -341,6 +344,9 @@ sealed class SettingsWindow : Window
         Describe(_debugLog, Loc.T("Debug log"), null,
             Loc.T("For reporting a problem: connection steps and errors go to connection.log, and where the taskbar text sits to taskbar.log, in the settings folder. Serial numbers and Bluetooth addresses are hidden. Off: neither file is written."));
 
+        Describe(_shutdownOnLow, Loc.T("Shut down this PC when the battery is low"), null,
+            Loc.T("When the station's charge is at or below this level and nothing is charging it, a one-minute countdown with Cancel comes up, then Windows shuts down. After a Cancel it asks again only once the charge has risen 5% above the level. Every shutdown is written to control.log."));
+        _shutdownOnLow.Toggled += (_, _) => _shutdownPercent.Visibility = _shutdownOnLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_notifyLow, Loc.T("Low battery"), null,
             Loc.T("Once when the battery falls to this level while nothing charges it, and again only after it has charged 5% above it."));
         Describe(_notifyCharged, Loc.T("Battery charged"), null,
@@ -524,7 +530,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_capacityMode, _capacityNote), _capacity, Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip, _stationNotices }) _stationOnly.Add(e);
@@ -588,6 +594,9 @@ sealed class SettingsWindow : Window
         _debugLog.IsOn = _draft.DebugLog;
         _checkUpdates.IsOn = _draft.CheckUpdates;
         _notifyLow.IsOn = _draft.NotifyLowBattery;
+        _shutdownOnLow.IsOn = _draft.ShutdownOnLow;
+        _shutdownPercent.Value = _draft.ShutdownPercent;
+        _shutdownPercent.Visibility = _draft.ShutdownOnLow ? Visibility.Visible : Visibility.Collapsed;
         _lowPercent.Value = _draft.LowBatteryPercent;
         _lowPercent.Visibility = _draft.NotifyLowBattery ? Visibility.Visible : Visibility.Collapsed;
         _notifyCharged.IsOn = _draft.NotifyCharged;
@@ -1256,6 +1265,9 @@ sealed class SettingsWindow : Window
             ShowChart = _showChart.IsOn,
             DebugLog = _debugLog.IsOn,
             CheckUpdates = _checkUpdates.IsOn,
+            ShutdownOnLow = _shutdownOnLow.IsOn,
+            ShutdownPercent = double.IsNaN(_shutdownPercent.Value) ? AppSettings.DefaultShutdownPercent
+                : (int)Math.Clamp(Math.Round(_shutdownPercent.Value), AppSettings.MinNoticePercent, AppSettings.MaxNoticePercent - 1),
             NotifyLowBattery = _notifyLow.IsOn,
             LowBatteryPercent = double.IsNaN(_lowPercent.Value) ? AppSettings.DefaultLowBattery
                 : (int)Math.Clamp(Math.Round(_lowPercent.Value), AppSettings.MinNoticePercent, AppSettings.MaxNoticePercent - 1),

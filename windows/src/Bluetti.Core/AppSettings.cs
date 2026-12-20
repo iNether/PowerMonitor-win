@@ -109,6 +109,11 @@ public sealed record AppSettings
     public const int DefaultOutageSoon = 10, MinOutageSoon = 1, MaxOutageSoon = 120;
     /// <summary>The forecast says the battery runs out before the grid is back (outages build).</summary>
     public bool NotifyWontLast { get; set; } = true;
+    /// <summary>"Shut down this PC when the battery is low" (<see cref="AutoShutdown"/>). Off by default.</summary>
+    public bool ShutdownOnLow { get; set; }
+    /// <summary>The charge, in percent, at or below which the PC shuts down.</summary>
+    public int ShutdownPercent { get; set; } = DefaultShutdownPercent;
+    public const int DefaultShutdownPercent = 10;
 
     /// <summary>"Check for updates": once at launch, ask GitHub whether a newer release of this build is out. On by default.</summary>
     public bool CheckUpdates { get; set; } = true;
@@ -320,6 +325,7 @@ public sealed record AppSettings
             if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
             if (s is not null && s.LowBatteryPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { LowBatteryPercent = DefaultLowBattery };
             if (s is not null && s.OutageSoonMinutes is not (>= MinOutageSoon and <= MaxOutageSoon)) s = s with { OutageSoonMinutes = DefaultOutageSoon };
+            if (s is not null && s.ShutdownPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { ShutdownPercent = DefaultShutdownPercent };
             if (s is not null && s.ChargedPercent is not (> MinNoticePercent and <= MaxNoticePercent)) s = s with { ChargedPercent = 100 };
             if (s is not null && s.MqttPort is not (>= 1 and <= 65535)) s = s with { MqttPort = Bluetti.Core.Mqtt.MqttBridge.DefaultPort };
             if (s is not null && s.LocalApiPort is not (>= Bluetti.Core.LocalApi.LocalApiServer.MinPort and <= 65535)) s = s with { LocalApiPort = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort };

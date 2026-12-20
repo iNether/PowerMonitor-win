@@ -15,7 +15,7 @@ public sealed record SwitchResult(string Code, bool? On, bool Confirmed, string 
     public static SwitchResult Refused(string code, string message) => new(code, null, false, message);
 }
 
-/// <summary>control.log in the data folder. Written for every switch, whatever the Debug log setting.</summary>
+/// <summary>control.log in the data folder. Written for every switch and every automatic shutdown, whatever the Debug log setting.</summary>
 public static class ControlLog
 {
     const long Limit = 256 * 1024;
@@ -24,10 +24,16 @@ public static class ControlLog
     public static string Path => System.IO.Path.Combine(Files.Folder, "control.log");
 
     /// <param name="source">Who asked: the window, an app on this PC or the network, Home Assistant.</param>
-    public static void Write(string source, Output output, bool on, SwitchResult result, DateTimeOffset? at = null, string? path = null)
+    public static void Write(string source, Output output, bool on, SwitchResult result, DateTimeOffset? at = null, string? path = null) =>
+        Append($"{at ?? DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} {source}: {(output == Output.Ac ? "AC" : "DC")} {(on ? "on" : "off")}, " +
+               (result.Done ? result.Confirmed ? "confirmed" : "not confirmed" : $"{result.Code} ({result.Message})"), path);
+
+    /// <summary>Any other line, such as the PC shutting down for a low battery.</summary>
+    public static void Note(string text, DateTimeOffset? at = null, string? path = null) =>
+        Append($"{at ?? DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} {text}", path);
+
+    static void Append(string line, string? path)
     {
-        var line = $"{at ?? DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} {source}: {(output == Output.Ac ? "AC" : "DC")} {(on ? "on" : "off")}, " +
-                   (result.Done ? result.Confirmed ? "confirmed" : "not confirmed" : $"{result.Code} ({result.Message})");
         try
         {
             lock (Gate)
