@@ -65,11 +65,13 @@ sealed class HistoryChart
     /// <param name="kept">How many seconds Settings keeps.</param>
     /// <param name="spans">The buttons: seconds up to now.</param>
     /// <param name="all">Also an All button, for everything kept.</param>
-    /// <param name="home">The span the chart opens on and a double-click goes back to; everything kept when null.</param>
+    /// <param name="home">The span the chart opens on; everything kept when null.</param>
     /// <param name="spanChosen">A button was pressed, to remember the span.</param>
     /// <param name="fullButton">A button that opens the full history window.</param>
+    /// <param name="doubleClick">The span a double-click shows, up to now; everything kept when null.</param>
     public HistoryChart(Func<double, List<HistoryPoint>> source, Func<double> earliest, Func<double> kept, double height,
-        double[] spans, bool all, Func<double>? home = null, Action<double>? spanChosen = null, bool fullButton = false)
+        double[] spans, bool all, Func<double>? home = null, Action<double>? spanChosen = null, bool fullButton = false,
+        double? doubleClick = null)
     {
         _source = source;
         _earliest = earliest;
@@ -117,7 +119,11 @@ sealed class HistoryChart
         _canvas.PointerReleased += Released;
         _canvas.PointerCaptureLost += (_, _) => { _dragFrom = null; _selection.Visibility = Visibility.Collapsed; };
         _canvas.PointerWheelChanged += Wheel;
-        _canvas.DoubleTapped += (_, _) => SetView(HomeView(Now));
+        _canvas.DoubleTapped += (_, _) =>
+        {
+            var at = Now;
+            SetView(ChartView.Last(doubleClick ?? at - Earliest(at), at, Earliest(at)));
+        };
         Picker();
     }
 

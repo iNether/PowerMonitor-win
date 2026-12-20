@@ -160,10 +160,11 @@ sealed class FlyoutWindow : Window
         body.Children.Add(header);
         body.Children.Add(battery);
         body.Children.Add(_rows);
-        // Zooms like the full history window; its buttons and a double-click go back to the last 15 minutes, hour or day.
+        // Zooms like the full history window; its buttons go back to the last 15 minutes, hour or day,
+        // and a double-click to the last 15 minutes.
         _chart = new HistoryChart(_host.HistoryPoints, _host.HistoryEarliest, () => _host.Settings.HistoryKeepMinutes * 60.0, 130,
             [900, 3600, 86400], all: false, home: () => _host.Settings.ChartRangeKept,
-            spanChosen: range => _host.Remember(x => x with { ChartRange = range }), fullButton: true);
+            spanChosen: range => _host.Remember(x => x with { ChartRange = range }), fullButton: true, doubleClick: 900);
         _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         footer.Margin = new Thickness(4);
