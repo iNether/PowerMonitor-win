@@ -34,6 +34,8 @@ sealed partial class App : Application, IXamlMetadataProvider
     MemoryTrim? _trim;
     Notifier? _notifier;
     OutageNotifier? _outageNotifier;
+    AutoShutdown? _shutdown;
+    ShutdownWindow? _shutdownWindow;
     DispatcherQueueTimer? _noticeTimer;
     // What the last notification was about: a click on the update's opens its page, any other the window.
     bool _lastWasUpdate;
@@ -87,6 +89,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         // 30 seconds for when readings stop coming.
         _notifier = new Notifier(() => _host.Settings);
         _outageNotifier = new OutageNotifier(() => _host.Settings);
+        _shutdown = new AutoShutdown(() => _host.Settings);
         _host.Changed += CheckNotices;
         _noticeTimer = ui.CreateTimer();
         _noticeTimer.Interval = TimeSpan.FromSeconds(30);
@@ -192,6 +195,39 @@ sealed partial class App : Application, IXamlMetadataProvider
         }
         if (_outageNotifier is not null && host.OutageNow() is { } outages)
             foreach (var notice in _outageNotifier.Check(outages, host.StationName)) Notify(notice);
+        if (!host.Settings.OutageOnly && _shutdown is { } shutdown && _shutdownWindow is null
+            && shutdown.Check(host.Connected ? host.Latest : null, host.Connected) && host.Latest?.Soc is { } soc)
+            StartShutdown(host, shutdown, soc);
+    }
+
+    /// <summary>The countdown, then Windows shuts down; each step goes in control.log.</summary>
+    void StartShutdown(MonitorHost host, AutoShutdown shutdown, double soc)
+    {
+        Bluetti.Core.LocalApi.ControlLog.Note($"Shutdown: battery at {soc:0}%, at or below {host.Settings.ShutdownPercent}% with nothing charging it; counting down {AutoShutdown.Countdown.TotalSeconds:0} s.");
+        var window = new ShutdownWindow(soc, () => shutdown.StillLow(host.Latest, host.Connected));
+        _shutdownWindow = window;
+        window.Finished += now =>
+        {
+            _shutdownWindow = null;
+            if (!now)
+            {
+                Bluetti.Core.LocalApi.ControlLog.Note(shutdown.StillLow(host.Latest, host.Connected)
+                    ? "Shutdown: cancelled."
+                    : "Shutdown: stopped, the battery is charging or the option is off.");
+                return;
+            }
+            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down.");
+            host.SaveNow();
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Bluetti.Core.LocalApi.ControlLog.Note($"Shutdown: Windows refused ({e.Message}).");
+            }
+        };
+        window.Start();
     }
 
     void Notify(Notice notice)
