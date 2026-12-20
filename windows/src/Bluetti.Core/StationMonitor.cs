@@ -65,6 +65,9 @@ public sealed record MonitorOptions
     /// <summary>The inverter's efficiency, 0 to 1, for the time until empty (<see cref="Reading.Efficiency"/>).</summary>
     public double InverterEfficiency { get; init; } = 1;
 
+    /// <summary>The battery size set in Settings, in Wh; null to go by the station or the table.</summary>
+    public double? CapacityWh { get; init; }
+
     /// <summary>How far back the time until empty averages the power.</summary>
     public TimeSpan AverageWindow { get; init; } = PowerAverage.DefaultWindow;
 }
@@ -212,7 +215,7 @@ public sealed class StationMonitor : IAsyncDisposable
     async Task<Reading> ReadAsync(CancellationToken ct)
     {
         var reading = await _source.ReadAsync(ct);
-        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = InverterEfficiency };
+        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = InverterEfficiency, CustomCapacityWh = Options.CapacityWh };
         Failures = 0;
         Latest = reading;
         Average.Add(reading);

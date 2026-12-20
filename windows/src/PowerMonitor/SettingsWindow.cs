@@ -135,6 +135,10 @@ sealed class SettingsWindow : Window
     readonly NumberBox _packs = new() { Header = Loc.T("Battery packs"), Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly ComboBox _capacityMode = new() { Header = Loc.T("Battery capacity"), Width = 260 };
+    readonly TextBlock _capacityNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
+    readonly NumberBox _capacity = new() { Header = Loc.T("Battery capacity (Wh)"), Minimum = AppSettings.MinCapacityWh, Maximum = AppSettings.MaxCapacityWh,
+        SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _startup = new() { Header = Loc.T("Start with Windows") };
     readonly ComboBox _strip = new() { Header = Loc.T("Battery text on the taskbar"), Width = 260 };
     readonly ComboBox _language = new() { Header = Loc.T("Language"), Width = 260 };
@@ -187,7 +191,7 @@ sealed class SettingsWindow : Window
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
-        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _efficiencyNote, _gridWifiNote, _queueStatus, _nameNote, _addressNote, _inverterNote, _inverterHelp, _apiNote, _mqttNote })
+        foreach (var t in new[] { _scanStatus, _testStatus, _intervalNote, _packsNote, _capacityNote, _efficiencyNote, _gridWifiNote, _queueStatus, _nameNote, _addressNote, _inverterNote, _inverterHelp, _apiNote, _mqttNote })
             _theme.Set(t, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _theme.Set(_error, TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
 
@@ -203,6 +207,11 @@ sealed class SettingsWindow : Window
             _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : m < 2880 ? Loc.F("{0} hours", m / 60) : Loc.F("{0} days", m / 1440));
         Tip(_keep, Loc.T("How far back the history goes; the window's chart shows up to 24 hours of it, and Full history all of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
         Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
+        _capacityMode.Items.Add(Loc.T("Automatic"));
+        _capacityMode.Items.Add(Loc.T("Custom"));
+        Tip(_capacityMode, Loc.T("Automatic: the size the station reports, or else the model's usual size (3072 Wh for each AC300 or AC500 pack). Custom: a size you choose, for the time until empty or full, the inverter efficiency and the chart."));
+        Tip(_capacity, Loc.T("The battery's usable size in watt-hours."));
+        _capacityMode.SelectionChanged += (_, _) => ShowCapacity();
         _efficiencyMode.Items.Add(Loc.T("Automatic"));
         _efficiencyMode.Items.Add(Loc.T("Custom"));
         Tip(_efficiencyMode, Loc.T("Automatic: worked out from the times the battery ran down with nothing charging it, comparing what went out with what the battery lost. Custom: a figure you choose."));
@@ -513,7 +522,7 @@ sealed class SettingsWindow : Window
         _stationPanel.Children.Add(_wifiPanel);
         _stationPanel.Children.Add(_inverterPanel);
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
-        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
+        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_capacityMode, _capacityNote), _capacity, Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
         root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
@@ -611,6 +620,9 @@ sealed class SettingsWindow : Window
         _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
         _efficiency.Value = _draft.InverterEfficiency;
         _efficiencyMode.SelectedIndex = _draft.EfficiencyIsAuto ? 0 : 1;
+        _capacity.Value = _draft.CustomCapacityWh ?? _host.Latest?.AutoCapacityWh ?? Reading.PackWh;
+        _capacityMode.SelectedIndex = _draft.CustomCapacityWh is null ? 0 : 1;
+        ShowCapacity();
         ShowEfficiency();
         _fit.SelectedIndex = _draft.ChartTopWatts is null ? 0 : 1;
         _fitTop.Value = _draft.ChartTopWatts ?? _host.Latest?.CapacityWhNow ?? 3000;
@@ -1277,6 +1289,8 @@ sealed class SettingsWindow : Window
             HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : AppSettings.DefaultKeepMinutes,
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)
                 ? Math.Clamp(Math.Round(_fitTop.Value), ChartScale.MinTop, ChartScale.MaxTop) : null,
+            CustomCapacityWh = _capacityMode.SelectedIndex == 1 && !double.IsNaN(_capacity.Value)
+                ? Math.Clamp(Math.Round(_capacity.Value), AppSettings.MinCapacityWh, AppSettings.MaxCapacityWh) : null,
             AutoEfficiency = _efficiencyMode.SelectedIndex != 1,
             LearnedEfficiency = now.LearnedEfficiency,
             InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
@@ -1395,6 +1409,18 @@ sealed class SettingsWindow : Window
     void Paint()
     {
         foreach (var (swatch, shown) in _swatches) swatch.Background = new SolidColorBrush(shown());
+    }
+
+    /// <summary>Automatic says where the size comes from; Custom shows the size's box.</summary>
+    void ShowCapacity()
+    {
+        var auto = _capacityMode.SelectedIndex != 1;
+        _capacity.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
+        _capacityNote.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        var latest = _host.Latest;
+        _capacityNote.Text = latest?.ReportedCapacityWh is { } reported and > 0 ? Loc.F("Reported by the station: {0} Wh.", Math.Round(reported))
+            : latest?.AutoCapacityWh is { } table ? Loc.F("From the model's usual size: {0} Wh.", Math.Round(table))
+            : Loc.T("Not known until the app has read the station.");
     }
 
     /// <summary>Automatic shows what was learned (or what's used until then); Custom shows the figure's box.</summary>
