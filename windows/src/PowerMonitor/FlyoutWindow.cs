@@ -175,11 +175,11 @@ sealed class FlyoutWindow : Window
         var body = new StackPanel { Padding = new Thickness(16, 16, 12, 0), Spacing = 16 };
         body.Children.Add(battery);
         body.Children.Add(_rows);
-        _chart = new HistoryChart(() => _host.Settings.ChartRangeKept, () => _host.Settings.HistoryKeepMinutes * 60.0, range =>
-        {
-            _host.Remember(x => x with { ChartRange = range });
-            Update();
-        });
+        // Zooms like the full history window; its buttons go back to the last 15 minutes, hour or day,
+        // and a double-click to the last 15 minutes.
+        _chart = new HistoryChart(_host.HistoryPoints, _host.HistoryEarliest, () => _host.Settings.HistoryKeepMinutes * 60.0, 130,
+            [900, 3600, 86400], all: false, home: () => _host.Settings.ChartRangeKept,
+            spanChosen: range => _host.Remember(x => x with { ChartRange = range }), fullButton: true, doubleClick: 900);
         _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         body.Children.Add(_outage.View);
@@ -512,7 +512,7 @@ sealed class FlyoutWindow : Window
         // while the station is away, so the chart doesn't jump.
         if (_host.Latest?.CapacityWhNow is { } capacity) _capacity = capacity;
         if (!_host.Settings.OutageOnly && _host.Settings.ChartShown)
-            _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept), _host.Settings.ChartTopWatts, _capacity);
+            _chart.Refresh(_host.Settings.ChartTopWatts, _capacity);
         UpdateOutage();
         UpdateStatus();
         FitLater();

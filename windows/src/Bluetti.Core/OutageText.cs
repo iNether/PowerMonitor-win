@@ -36,22 +36,31 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
     /// <summary>Where the battery would run out, in the schedule bar's half-hour slots after now; null for no end.</summary>
     public double? Slots => Minutes is { } m ? m / 30.0 : null;
 
-    /// <summary>The hover line on the schedule bar: "If the grid goes off now: until 21:09 (~6 h 9 min)".</summary>
-    public string Until(DateTimeOffset now) => Minutes is { } m
-        ? Loc.F("If the grid goes off now: until {0} (~{1})", Day(now, now.AddMinutes(m)), Format.Minutes(m))
-        : Loc.T("If the grid goes off now: nothing draws power");
+    /// <summary>The heading over the hover lines on the schedule bar.</summary>
+    public static string Heading => Loc.T("If the grid goes off now:");
 
-    /// <summary>How much history the load is the average of, in minutes, for <see cref="UntilByHistory"/>.</summary>
+    /// <summary>The hover line at the last seconds' load: "at current 300 W: until tomorrow 03:46 ~11 h 10 min".</summary>
+    public string Until(DateTimeOffset now) => Minutes is { } m
+        ? Loc.F("at current {0}: until {1} ~{2}", Format.Power(LoadW), Day(now, now.AddMinutes(m)), Format.Minutes(m))
+        : Loc.F("at current {0}: nothing draws power", Format.Power(LoadW));
+
+    /// <summary>How much history the load is the average of, in minutes.</summary>
     public int HistoryMinutes { get; init; }
 
-    /// <summary>The same at the history's average load: "At the usual load of the last 6 h: until 23:40 (~8 h 40 min)".</summary>
+    /// <summary>The same at the history's load: "at usual 200 W: until tomorrow 03:46 ~11 h 10 min".</summary>
     public string UntilByHistory(DateTimeOffset now) => Median
         ? Minutes is { } m
-            ? Loc.F("At the median day's load of the last {0}: until {1} (~{2})", Span(HistoryMinutes), Day(now, now.AddMinutes(m)), Format.Minutes(m))
-            : Loc.F("At the median day's load of the last {0}: nothing draws power", Span(HistoryMinutes))
+            ? Loc.F("at median day's {0}: until {1} ~{2}", Format.Power(LoadW), Day(now, now.AddMinutes(m)), Format.Minutes(m))
+            : Loc.F("at median day's {0}: nothing draws power", Format.Power(LoadW))
         : Minutes is { } n
-            ? Loc.F("At the usual load of the last {0}: until {1} (~{2})", Span(HistoryMinutes), Day(now, now.AddMinutes(n)), Format.Minutes(n))
-            : Loc.F("At the usual load of the last {0}: nothing draws power", Span(HistoryMinutes));
+            ? Loc.F("at usual {0}: until {1} ~{2}", Format.Power(LoadW), Day(now, now.AddMinutes(n)), Format.Minutes(n))
+            : Loc.F("at usual {0}: nothing draws power", Format.Power(LoadW));
+
+    /// <summary>The whole hover block: the heading, then each line indented under it.</summary>
+    public static string Block(DateTimeOffset now, GridOffProjection current, GridOffProjection? usual) =>
+        Heading + "\n" + Indent + current.Until(now) + (usual is null ? "" : "\n" + Indent + usual.UntilByHistory(now));
+
+    const string Indent = "\u2003";
 
     /// <summary>The load is the median of the days' averages (Settings), not one average of all the history.</summary>
     public bool Median { get; init; }
