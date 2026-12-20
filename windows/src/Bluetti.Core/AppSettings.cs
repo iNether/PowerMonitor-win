@@ -8,7 +8,8 @@ using Bluetti.Core.Inverters;
 namespace Bluetti.Core;
 
 /// <summary>Bluetooth or Wi-Fi to a Bluetti station, or another brand's inverter on the network or a cable.</summary>
-public enum Connection { Bluetooth, Wifi, Inverter }
+/// <summary>How the station is read; Remote: through Power Monitor on another PC of the home network.</summary>
+public enum Connection { Bluetooth, Wifi, Inverter, Remote }
 
 /// <summary>Where the battery text goes on the taskbar, besides the tray icon.</summary>
 public enum TaskbarText { Off, Left, Right }
@@ -46,6 +47,10 @@ public sealed record AppSettings
     /// <summary>The station's IP address or host name for Wi-Fi (Modbus TCP).</summary>
     public string? WifiHost { get; set; }
     public int WifiPort { get; set; } = ModbusTcpClient.DefaultPort;
+    /// <summary>"Another Power Monitor": the other PC's address, the port of its local API, and its token encrypted for this Windows user.</summary>
+    public string? RemoteHost { get; set; }
+    public int RemotePort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
+    public string? RemoteTokenProtected { get; set; }
 
     /// <summary>Another brand's inverter on the network or a cable (experimental, read only).</summary>
     public Inverters.InverterKind InverterKind { get; set; } = Inverters.InverterKind.DeyeAuto;

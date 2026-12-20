@@ -362,6 +362,12 @@ sealed partial class App : Application, IXamlMetadataProvider
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
             // Only once one is set up in Settings: most people have none.
+            .. saved.RemoteHost is not { } otherPc ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.F("Read Power Monitor at {0}", otherPc), () => _ = host.UseAsync(Connection.Remote),
+                    Checked: settings.Connection == Connection.Remote, Group: "connection"),
+            ],
+            // Only once one is set up in Settings: most people have none.
             .. inverter is null ? Array.Empty<MenuEntry>() :
             [
                 new(Loc.F("Read the inverter ({0})", inverter.Host), () => _ = host.UseAsync(Connection.Inverter),

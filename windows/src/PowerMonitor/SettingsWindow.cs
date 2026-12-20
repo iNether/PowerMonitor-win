@@ -36,6 +36,12 @@ sealed class SettingsWindow : Window
     readonly RadioButtons _connection = new() { MaxColumns = 2 };
     readonly StackPanel _bluetoothPanel = new() { Spacing = 8 };
     readonly StackPanel _wifiPanel = new() { Spacing = 8 };
+    readonly StackPanel _otherPanel = new() { Spacing = 8 };
+    readonly TextBox _otherHost = new() { Header = Loc.T("Other PC's address"), PlaceholderText = "192.168.1.20", Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly NumberBox _otherPort = new() { Header = Loc.T("Port"), Minimum = LocalApiServer.MinPort, Maximum = 65535, Width = 120,
+        HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
+    readonly PasswordBox _otherToken = new() { Header = Loc.T("Token"), Width = 380, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBlock _otherNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly StackPanel _inverterPanel = new() { Spacing = 8 };
 
     readonly TextBlock _station = new() { TextWrapping = TextWrapping.Wrap };
@@ -298,6 +304,7 @@ sealed class SettingsWindow : Window
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
         _connection.Items.Add(Loc.T("Inverter on the network or a cable (experimental)"));
+        _connection.Items.Add(Loc.T("Another Power Monitor on the home network"));
         _connection.SelectionChanged += (_, _) => ShowConnection();
 
         _strip.Items.Add(Loc.T("Off"));
@@ -461,6 +468,16 @@ sealed class SettingsWindow : Window
         _wifiPanel.Children.Add(_test);
         _wifiPanel.Children.Add(_testStatus);
 
+        // Another Power Monitor
+        var otherRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        otherRow.Children.Add(_otherHost);
+        otherRow.Children.Add(_otherPort);
+        _otherPanel.Children.Add(otherRow);
+        _otherPanel.Children.Add(_otherToken);
+        _otherPanel.Children.Add(_otherNote);
+        _otherNote.Text = Loc.T("On the other PC, turn on Local API and Answer on the home network under Other apps in Power Monitor's Settings, then copy its token here. The outputs can be switched from here only if that PC allows remote control.");
+        Tip(_otherToken, Loc.T("Kept encrypted for your Windows account on this PC."));
+
         // Inverter
         foreach (var k in InverterKinds.All) _inverterKind.Items.Add(k.DisplayName());
         Tip(_inverterKind, Loc.T("Experimental and read only: the app never changes the inverter's settings."));
@@ -529,6 +546,7 @@ sealed class SettingsWindow : Window
         _stationPanel.Children.Add(_bluetoothPanel);
         _stationPanel.Children.Add(_wifiPanel);
         _stationPanel.Children.Add(_inverterPanel);
+        _stationPanel.Children.Add(_otherPanel);
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
@@ -588,6 +606,9 @@ sealed class SettingsWindow : Window
         _loggerSerial.Text = _draft.LoggerSerial?.ToString(CultureInfo.InvariantCulture) ?? "";
         _inverterNote.Text = Loc.T("Experimental: not tried on a real inverter yet.");
         _wifiHost.Text = _draft.WifiHost ?? "";
+        _otherHost.Text = _draft.RemoteHost ?? "";
+        _otherPort.Value = _draft.RemotePort;
+        _otherToken.PlaceholderText = string.IsNullOrEmpty(_draft.RemoteTokenProtected) ? "" : Loc.T("Saved; type to change it");
         _port.Value = _draft.WifiPort;
         _interval.Value = _draft.Interval;
         _keepConnected.IsOn = _draft.KeepConnected;
@@ -850,7 +871,9 @@ sealed class SettingsWindow : Window
     {
         var wifi = _connection.SelectedIndex == 1;
         var inverter = _connection.SelectedIndex == 2;
-        _bluetoothPanel.Visibility = wifi || inverter ? Visibility.Collapsed : Visibility.Visible;
+        var other = _connection.SelectedIndex == 3;
+        _bluetoothPanel.Visibility = wifi || inverter || other ? Visibility.Collapsed : Visibility.Visible;
+        _otherPanel.Visibility = other ? Visibility.Visible : Visibility.Collapsed;
         _wifiPanel.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
         _inverterPanel.Visibility = inverter ? Visibility.Visible : Visibility.Collapsed;
         // Only the network has a floor worth a line; it keeps the station or logger from being overloaded.
@@ -1206,7 +1229,19 @@ sealed class SettingsWindow : Window
     {
         var wifi = _connection.SelectedIndex == 1;
         var inverter = _connection.SelectedIndex == 2;
+        var other = _connection.SelectedIndex == 3;
         var host = _wifiHost.Text.Trim();
+        var otherHost = _otherHost.Text.Trim();
+        if (other && (otherHost.Length == 0 ? Loc.T("Enter the other PC's address, such as 192.168.1.20.") : SettingsRules.CheckHost(otherHost)) is { } otherWrong)
+        {
+            _error.Text = otherWrong;
+            return;
+        }
+        if (other && _otherToken.Password.Trim().Length == 0 && string.IsNullOrEmpty(_draft.RemoteTokenProtected))
+        {
+            _error.Text = Loc.T("Enter the other Power Monitor's token.");
+            return;
+        }
         if (wifi && SettingsRules.CheckHost(host) is { } bad)
         {
             _error.Text = bad;
@@ -1265,7 +1300,10 @@ sealed class SettingsWindow : Window
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             TaskbarBatteryIcon = _batteryOnStrip.IsOn,
             GridRange = range,
-            Connection = inverter ? Connection.Inverter : wifi ? Connection.Wifi : Connection.Bluetooth,
+            Connection = other ? Connection.Remote : inverter ? Connection.Inverter : wifi ? Connection.Wifi : Connection.Bluetooth,
+            RemoteHost = otherHost.Length == 0 ? null : otherHost,
+            RemotePort = double.IsNaN(_otherPort.Value) ? LocalApiServer.DefaultPort : (int)_otherPort.Value,
+            RemoteTokenProtected = _otherToken.Password.Trim().Length > 0 ? ProtectedText.Protect(_otherToken.Password.Trim()) : _draft.RemoteTokenProtected,
             // What was typed for the inverter is kept when it's whole, even if it isn't used now.
             InverterKind = typed?.Kind ?? _draft.InverterKind,
             InverterHost = typed?.Host ?? _draft.InverterHost,

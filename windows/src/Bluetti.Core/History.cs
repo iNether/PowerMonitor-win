@@ -134,6 +134,21 @@ public sealed class History
         return pts;
     }
 
+    /// <summary>
+    /// Adds minutes from elsewhere (another Power Monitor's history) that are older than any kept
+    /// here, so the chart has the past too. Returns how many were added; the file is then written afresh.
+    /// </summary>
+    public int Import(IEnumerable<HistoryPoint> minutes, double now)
+    {
+        var before = _minutes.Count > 0 ? _minutes[0].T - 30 : _raw.Count > 0 ? _raw[0].T : _bucket?.Minute ?? double.PositiveInfinity;
+        var older = minutes.Where(p => p.T + 30 <= before && p.T >= now - MinutesWindow && double.IsFinite(p.Input) && double.IsFinite(p.Output))
+            .OrderBy(p => p.T).ToList();
+        if (older.Count == 0) return 0;
+        _minutes.InsertRange(0, older);
+        _savedDevice = null;
+        return older.Count;
+    }
+
     /// <summary>Drops points that fell out of the kept windows (after loading from disk).</summary>
     public void Trim(double now)
     {
