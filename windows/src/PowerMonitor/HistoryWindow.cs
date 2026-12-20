@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The full history window: all the history kept (Settings' "Keep the history for",
+// The full history window: all the history kept (three years, older than Settings' "Keep every minute for" in 15-minute steps,
 // 7 days by default) on one large chart. Drag across it to zoom into that stretch, as in
 // a profiler; the mouse wheel zooms in and out around the pointer, Shift with the wheel
 // moves along, and a double-click or All shows everything again. Opened from the button
@@ -28,8 +28,8 @@ sealed class HistoryWindow : Window
         Title = Loc.T("Power Monitor history");
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
-        _chart = new HistoryChart(host.HistoryPoints, host.HistoryEarliest, () => host.Settings.HistoryKeepMinutes * 60.0, 320,
-            ChartView.Spans, all: true) { Bands = bands };
+        _chart = new HistoryChart(host.HistoryPoints, host.HistoryEarliest, () => History.MaxKeep, 320,
+            ChartView.Spans, all: true) { Bands = bands, OtherStation = host.OtherStationAt };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var hint = new TextBlock

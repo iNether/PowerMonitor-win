@@ -18,7 +18,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 **[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
+[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Another Power Monitor](#another-power-monitor) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
 
@@ -71,19 +71,23 @@ Windows Settings; the app needs no pairing.
   they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
   by default, BLUETTI's figure for the AC500. The battery's size comes from the
   station when it reports one, else from the model's usual size (3072 Wh for each
-  AC300 or AC500 pack); Settings can set your own. The icon in the top-left corner opens this repository.
+  AC300 or AC500 pack). Settings shows the model the app recognised under the
+  serial number; pick another model if it's wrong, or Custom to enter the size. The icon in the top-left corner opens this repository.
   The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in
   Settings), or a top you choose with **Fit graph: Custom**. With
   **Gather Data (Local)** off there is no chart and nothing is recorded;
-  **Show chart** off hides the chart and keeps recording. The history is kept for
-  7 days by default (15 minutes to 14 days in Settings).
+  **Show chart** off hides the chart and keeps recording. The history is kept
+  minute by minute for 7 days by default (1 to 14 days in Settings); older
+  history is compacted into 15-minute steps and kept for three years.
 - **Full history:** the button beside the chart opens all the kept history on one
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
-  the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**
-  and **All** jump to the last 15 minutes, 3 hours, 24 hours or everything, and a
-  double-click shows everything again. The window's own chart zooms the same way;
+  the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**,
+  **7 d**, **30 d**, **1 y** and **All** jump to that last stretch or everything
+  (each once there's more history than that), and a double-click shows
+  everything again. If the station was changed, the earlier station's battery
+  line is faded and dashed, and the tooltip says which station it came from. The window's own chart zooms the same way;
   its buttons go back to the last 15 minutes, hour or day, and a double-click to
   the last 15 minutes.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
@@ -91,7 +95,7 @@ Windows Settings; the app needs no pairing.
   apps and Home Assistant can switch them too, only with
   [remote control](#remote-control) turned on.
 - **Settings:** the station and how to connect, update interval, battery packs
-  (AC300 and AC500), battery capacity, a name for the station, inverter efficiency, taskbar
+  (AC300 and AC500), the model and battery size, a name for the station, inverter efficiency, taskbar
   options, grid voltage limits, chart and history options, Start with Windows,
   language.
 - **Languages:** English, Українська, Deutsch, Français, Español, Italiano,
@@ -106,7 +110,9 @@ Windows Settings; the app needs no pairing.
   again only once things are clearly back.
 - **Shut down the PC on a low battery** (off by default): when the station's
   charge is at or below a level you set (10% by default) and nothing is charging
-  it, a one-minute countdown with Cancel comes up, then Windows shuts down. After
+  it, a one-minute countdown with Cancel comes up, then Windows shuts down. Open
+  apps are closed even if one would hold the shutdown up, so unsaved work is lost;
+  no administrator rights are needed. After
   a Cancel it asks again only once the charge has risen 5% above the level. Each
   shutdown is written to control.log.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its
@@ -114,7 +120,9 @@ Windows Settings; the app needs no pairing.
   **Update available** in the tray menu and Settings, linking the release page.
   Downloading is up to you; turn the check off in Settings.
 
-Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. To report a
+Settings are kept in `%LOCALAPPDATA%\PowerMonitor`, and the history in its
+`History` folder: `history.csv` minute by minute, and one small file a month
+(`history-2026-12.bin`) of 15-minute steps. To report a
 problem with a log, see [Reporting a problem](#reporting-a-problem).
 
 ## Stations
@@ -185,6 +193,20 @@ Growatt don't send the battery's size, so they show no time estimate. Voltronic
 inverters send the grid's voltage but not its power. String inverters and
 microinverters, which have no battery, are not supported.
 
+## Another Power Monitor
+
+One PC can read the station that Power Monitor on another PC of the home network
+reads, so the station needs only one connection. On the PC next to the station,
+turn on **Local API** and **Answer on the home network** under **Other apps** in
+Settings and copy its token. On the other PC, choose **Connect over: Another
+Power Monitor on the home network** and enter that PC's address and the token,
+which is kept encrypted for your Windows account. Readings, the time until empty
+and the history come from the other PC: on connecting it takes the minutes and
+the months of 15-minute steps it lacks, with the stations they came from, and
+from then on it records what it reads. The AC and DC outputs can be
+switched from the second PC only if the first one has **Allow remote control**
+on.
+
 ## Local API
 
 **For other apps and scripts.** Power Monitor can answer with what it reads, as
@@ -211,7 +233,9 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | Address | What it gives |
 |---|---|
 | `/api/v1/status` | What the station reads now (below). |
-| `/api/v1/history?minutes=60` | The kept readings of the last 1 to 1440 minutes, oldest first: `time`, `inputWatts`, `outputWatts`, `percent`. Empty while **Gather Data (Local)** is off, which `gathering` says. |
+| `/api/v1/history?minutes=60` | The kept readings of the last 1 to 20160 minutes (two weeks), oldest first: `time`, `inputWatts`, `outputWatts`, `percent`. Empty while **Gather Data (Local)** is off, which `gathering` says. |
+| `/api/v1/history/months` | The months of older history kept in 15-minute steps, oldest first: `month` (such as `2026-12`) and how many `steps`. |
+| `/api/v1/history/steps?month=2026-12` | That month's 15-minute steps, oldest first: `time` (the start), `inputWatts` and `outputWatts` (averages), `peakWatts`, `inputMinutes` (minutes with power coming in), `percentStart`, `percentEnd`, and in the outages build `plan` (`on`, `off`, `maybe`). `stations` says which station each stretch came from: `from` (null for the start), `id` (the device id of the status) and `model`. |
 | `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): the status now and again on each new reading, as `event: status`. |
 | `/api/v1/outages` | The outages build only: the queue's planned outages. |
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |

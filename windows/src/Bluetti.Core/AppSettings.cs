@@ -8,7 +8,8 @@ using Bluetti.Core.Inverters;
 namespace Bluetti.Core;
 
 /// <summary>Bluetooth or Wi-Fi to a Bluetti station, or another brand's inverter on the network or a cable.</summary>
-public enum Connection { Bluetooth, Wifi, Inverter }
+/// <summary>How the station is read; Remote: through Power Monitor on another PC of the home network.</summary>
+public enum Connection { Bluetooth, Wifi, Inverter, Remote }
 
 /// <summary>Where the battery text goes on the taskbar, besides the tray icon.</summary>
 public enum TaskbarText { Off, Left, Right }
@@ -46,6 +47,10 @@ public sealed record AppSettings
     /// <summary>The station's IP address or host name for Wi-Fi (Modbus TCP).</summary>
     public string? WifiHost { get; set; }
     public int WifiPort { get; set; } = ModbusTcpClient.DefaultPort;
+    /// <summary>"Another Power Monitor": the other PC's address, the port of its local API, and its token encrypted for this Windows user.</summary>
+    public string? RemoteHost { get; set; }
+    public int RemotePort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
+    public string? RemoteTokenProtected { get; set; }
 
     /// <summary>Another brand's inverter on the network or a cable (experimental, read only).</summary>
     public Inverters.InverterKind InverterKind { get; set; } = Inverters.InverterKind.DeyeAuto;
@@ -123,10 +128,10 @@ public sealed record AppSettings
     /// <summary>The history chart's span in seconds: 15 minutes, an hour or a day (<see cref="ChartScale.Ranges"/>).</summary>
     public double ChartRange { get; set; } = 3600;
 
-    /// <summary>How much history to keep in memory for the chart, in minutes (<see cref="KeepChoices"/>).</summary>
+    /// <summary>How much history to keep minute by minute, up to 14 days (Settings sets whole days; earlier builds also 15 or 60 minutes). Older history is compacted and kept three years.</summary>
     public int HistoryKeepMinutes { get; set; } = DefaultKeepMinutes;
     public const int DefaultKeepMinutes = 7 * 1440;
-    public static readonly int[] KeepChoices = [15, 60, 1440, 7 * 1440, 14 * 1440];
+    public const int MinKeepMinutes = 15, MaxKeepDays = 14;
 
     /// <summary>
     /// "Fit graph": null for Automatic, where the chart's top is the station's capacity (the
@@ -148,9 +153,35 @@ public sealed record AppSettings
     public bool? AutoEfficiency { get; set; }
     /// <summary>The efficiency learned from the history (<see cref="EfficiencyEstimate"/>); kept when the history moves on.</summary>
     public int? LearnedEfficiency { get; set; }
-    /// <summary>"Battery capacity: Custom": the usable size in Wh, over what the station reports and the table. Null: Automatic.</summary>
-    public double? CustomCapacityWh { get; set; }
+    /// <summary>
+    /// "Model" in Settings, by serial number: a model from the list in place of the detected one,
+    /// or <see cref="CustomModel"/> with its size in <see cref="Capacities"/>. Missing: as detected.
+    /// </summary>
+    public Dictionary<string, string> Models { get; set; } = [];
+    /// <summary>The usable battery size in Wh by serial number, for the model Custom.</summary>
+    public Dictionary<string, double> Capacities { get; set; } = [];
+    public const string CustomModel = "Custom";
     public const double MinCapacityWh = 50, MaxCapacityWh = 200_000;
+
+    /// <summary>The model picked for a serial number (or <see cref="CustomModel"/>); null: as detected.</summary>
+    public string? ModelFor(string? serial) =>
+        serial is not null && Models.TryGetValue(serial, out var m) && m.Length > 0 ? m : null;
+
+    /// <summary>The size typed for a serial number whose model is Custom; null otherwise.</summary>
+    public double? CapacityFor(string? serial) =>
+        ModelFor(serial) == CustomModel && Capacities.TryGetValue(serial!, out var wh) && wh is >= MinCapacityWh and <= MaxCapacityWh ? wh : null;
+
+    /// <summary>Picks the model (null: as detected) and, for Custom, the size.</summary>
+    public AppSettings WithModel(string serial, string? model, double? capacityWh)
+    {
+        var models = new Dictionary<string, string>(Models);
+        var sizes = new Dictionary<string, double>(Capacities);
+        if (model is null) models.Remove(serial);
+        else models[serial] = model;
+        if (model == CustomModel && capacityWh is >= MinCapacityWh and <= MaxCapacityWh) sizes[serial] = capacityWh.Value;
+        else sizes.Remove(serial);
+        return this with { Models = models, Capacities = sizes };
+    }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool EfficiencyIsAuto => AutoEfficiency ?? InverterEfficiency == DefaultEfficiency;
@@ -247,11 +278,11 @@ public sealed record AppSettings
             if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };
             // A save interval Settings doesn't offer goes back to half an hour.
             if (s is not null && !SaveChoices.Contains(s.HistorySaveMinutes)) s = s with { HistorySaveMinutes = 30 };
-            if (s is not null && !KeepChoices.Contains(s.HistoryKeepMinutes)) s = s with { HistoryKeepMinutes = DefaultKeepMinutes };
+            if (s is not null && s.HistoryKeepMinutes is not (>= MinKeepMinutes and <= MaxKeepDays * 1440)) s = s with { HistoryKeepMinutes = DefaultKeepMinutes };
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };
-            if (s is not null && s.CustomCapacityWh is not (null or (>= MinCapacityWh and <= MaxCapacityWh))) s = s with { CustomCapacityWh = null };
+            if (s is not null && (s.Models is null || s.Capacities is null)) s = s with { Models = s.Models ?? [], Capacities = s.Capacities ?? [] };
             if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
             if (s is not null && s.LowBatteryPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { LowBatteryPercent = DefaultLowBattery };
             if (s is not null && s.ShutdownPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { ShutdownPercent = DefaultShutdownPercent };

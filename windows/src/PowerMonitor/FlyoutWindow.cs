@@ -165,6 +165,7 @@ sealed class FlyoutWindow : Window
         _chart = new HistoryChart(_host.HistoryPoints, _host.HistoryEarliest, () => _host.Settings.HistoryKeepMinutes * 60.0, 130,
             [900, 3600, 86400], all: false, home: () => _host.Settings.ChartRangeKept,
             spanChosen: range => _host.Remember(x => x with { ChartRange = range }), fullButton: true, doubleClick: 900);
+        _chart.OtherStation = _host.OtherStationAt;
         _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         footer.Margin = new Thickness(4);

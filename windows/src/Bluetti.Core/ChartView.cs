@@ -2,7 +2,7 @@
 // The span the full history window shows, and how it moves: drag across the chart
 // to zoom into that stretch, the mouse wheel to zoom in or out around the pointer,
 // Shift with the wheel (or a sideways wheel) to move along, and buttons for the last
-// 15 minutes, 3 hours, 24 hours or everything kept. The window keeps following new
+// 15 minutes, 3 hours, 24 hours, 7 days, 30 days, a year or everything kept. The window keeps following new
 // readings while its right edge is at now.
 
 namespace Bluetti.Core;
@@ -15,8 +15,15 @@ public readonly record struct ChartView(double From, double To)
     public const double MinSpan = 120;
     /// <summary>Each wheel notch zooms by this much.</summary>
     public const double WheelFactor = 1.25;
-    /// <summary>The window's buttons: 15 minutes, 3 hours, 24 hours.</summary>
-    public static readonly double[] Spans = [15 * 60, 3 * 3600, 24 * 3600];
+    /// <summary>The window's buttons: 15 minutes, 3 hours, 24 hours, 7 days, 30 days, a year (each shown once there's more history than that).</summary>
+    public static readonly double[] Spans = [15 * 60, 3 * 3600, 24 * 3600, 7 * 86400, 30 * 86400, 365 * 86400];
+
+    /// <summary>A button's label: "15 min", "3 h", "24 h", "7 d", "30 d", "1 y".</summary>
+    public static string Label(double seconds) =>
+        seconds < 3600 ? Loc.F("{0} min", Math.Round(seconds / 60))
+        : seconds < 2 * 86400 ? Loc.F("{0} h", Math.Round(seconds / 3600))
+        : seconds < 365 * 86400 ? Loc.F("{0} d", Math.Round(seconds / 86400))
+        : Loc.F("{0} y", Math.Round(seconds / (365 * 86400)));
 
     public double Span => To - From;
 

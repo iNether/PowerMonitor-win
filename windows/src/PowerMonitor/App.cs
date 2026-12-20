@@ -200,16 +200,9 @@ sealed partial class App : Application, IXamlMetadataProvider
                     : "Shutdown: stopped, the battery is charging or the option is off.");
                 return;
             }
-            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down.");
+            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down, closing open apps.");
             host.SaveNow();
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
-            }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                Bluetti.Core.LocalApi.ControlLog.Note($"Shutdown: Windows refused ({e.Message}).");
-            }
+            SystemShutdown.Force();
         };
         window.Start();
     }
@@ -265,6 +258,12 @@ sealed partial class App : Application, IXamlMetadataProvider
             new(wifiHost is null ? Loc.T("Connect over Wi-Fi (no address saved yet)") : Loc.F("Connect over Wi-Fi ({0})", wifiHost),
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
+            // Only once one is set up in Settings: most people have none.
+            .. saved.RemoteHost is not { } otherPc ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.F("Read Power Monitor at {0}", otherPc), () => _ = host.UseAsync(Connection.Remote),
+                    Checked: settings.Connection == Connection.Remote, Group: "connection"),
+            ],
             // Only once one is set up in Settings: most people have none.
             .. inverter is null ? Array.Empty<MenuEntry>() :
             [

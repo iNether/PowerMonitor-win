@@ -62,6 +62,9 @@ sealed class HistoryChart
     /// <summary>Marked stretches for the times shown (the outages build's planned outages); none when null.</summary>
     public Func<double, double, IEnumerable<ChartBand>>? Bands { get; set; }
 
+    /// <summary>The station a time's history came from, when it isn't the one connected: its battery line is faded and marked.</summary>
+    public Func<double, string?>? OtherStation { get; set; }
+
     /// <param name="source">The points of the last so many seconds: every reading for the last hour, minute averages before.</param>
     /// <param name="earliest">The time of the oldest point kept.</param>
     /// <param name="kept">How many seconds Settings keeps.</param>
@@ -241,7 +244,7 @@ sealed class HistoryChart
         _pickerShown = shown;
         _picker.Children.Clear();
         var choices = _spans.Where(s => _all ? s < all : s <= _kept())
-            .Select(s => (Seconds: s, Label: s < 3600 ? Loc.F("{0} min", s / 60) : Loc.F("{0} h", s / 3600), All: false)).ToList();
+            .Select(s => (Seconds: s, Label: ChartView.Label(s), All: false)).ToList();
         if (_all) choices.Add((all, Loc.T("All"), true));
         foreach (var (seconds, label, isAll) in choices)
         {
@@ -352,7 +355,16 @@ sealed class HistoryChart
             _drawn.AddRange(thin);
             Series(thin, p => ChartScale.WattHeight(p.Output, _top), new SolidColorBrush(Orange));
             Series(thin, p => ChartScale.WattHeight(p.Input, _top), green);
-            Series(thin, p => p.Soc / 100, new SolidColorBrush(Blue));
+            // Another station's battery level is only history: faded and dashed.
+            var other = thin.Select(p => OtherStation?.Invoke(p.T) is not null).ToList();
+            for (var i = 0; i < thin.Count;)
+            {
+                var j = i;
+                while (j + 1 < thin.Count && other[j + 1] == other[i]) j++;
+                var part = thin.GetRange(i, Math.Min(j + 2, thin.Count) - i);
+                Series(part, p => p.Soc / 100, new SolidColorBrush(other[i] ? Color.FromArgb(0x80, Blue.R, Blue.G, Blue.B) : Blue), dashed: other[i]);
+                i = j + 1;
+            }
         }
         _hoverLine.Stroke = labels;
         _hoverLine.Y1 = 0;
@@ -378,9 +390,10 @@ sealed class HistoryChart
         _canvas.Children.Add(block);
     }
 
-    void Series(List<HistoryPoint> points, Func<HistoryPoint, double> height, Brush brush)
+    void Series(List<HistoryPoint> points, Func<HistoryPoint, double> height, Brush brush, bool dashed = false)
     {
         var line = new Polyline { Stroke = brush, StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round };
+        if (dashed) line.StrokeDashArray = new DoubleCollection { 3, 2 };
         foreach (var p in points) line.Points.Add(new Point(X(p.T), Y(height(p))));
         if (points.Count == 1) line.Points.Add(new Point(X(points[0].T) + 1, Y(height(points[0]))));
         _canvas.Children.Add(line);
@@ -433,6 +446,8 @@ sealed class HistoryChart
         _tipLines.Children.Add(Tip(Loc.F("In {0}", Format.Power(p.Input)), Brush("SystemFillColorSuccessBrush")));
         _tipLines.Children.Add(Tip(Loc.F("Out {0}", Format.Power(p.Output)), new SolidColorBrush(Orange)));
         _tipLines.Children.Add(Tip(Loc.F("Battery {0}%", p.Soc.ToString("0")), new SolidColorBrush(Blue)));
+        if (OtherStation?.Invoke(p.T) is { } station)
+            _tipLines.Children.Add(Tip(Loc.F("From {0}, not this station", station), Brush("TextFillColorSecondaryBrush")));
         _tip.Visibility = Visibility.Visible;
         // In the corner away from the mouse, so it never covers the line being read.
         _tip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

@@ -215,7 +215,8 @@ public sealed class LocalApiServerTests : IAsyncLifetime
     [InlineData("/api/v1/outages", HttpStatusCode.NotFound)] // not in this build
     [InlineData("/nothing", HttpStatusCode.NotFound)]
     [InlineData("/api/v1/history?minutes=0", HttpStatusCode.BadRequest)]
-    [InlineData("/api/v1/history?minutes=1441", HttpStatusCode.BadRequest)]
+    [InlineData("/api/v1/history?minutes=20161", HttpStatusCode.BadRequest)]
+    [InlineData("/api/v1/history/steps?month=soon", HttpStatusCode.BadRequest)]
     public async Task WrongAddressesAreRefused(string path, HttpStatusCode expected)
     {
         var response = await _http.GetAsync(Url(path));
