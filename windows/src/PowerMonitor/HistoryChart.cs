@@ -22,7 +22,8 @@ namespace PowerMonitor;
 
 /// <summary>A stretch of time marked on the chart, such as a planned outage: a strip along the bottom, and shading while the mouse is over it.</summary>
 /// <param name="ShadeAlpha">How strong the shading is, 0 to 255.</param>
-/// <param name="Colour">A transparent colour leaves the stretch unmarked; only the hover box names it.</param>
+/// <param name="Colour">A colour that isn't fully opaque gets no strip and its hover text in the text colour;
+/// a fully transparent one isn't shaded either.</param>
 readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30);
 
 sealed class HistoryChart
@@ -297,7 +298,7 @@ sealed class HistoryChart
         foreach (var b in _bands)
         {
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
-            if (x2 - x1 < 0.5 || b.Colour.A == 0) continue;
+            if (x2 - x1 < 0.5 || b.Colour.A < 255) continue;
             var strip = new Rectangle { Width = x2 - x1, Height = StripHeight, Fill = new SolidColorBrush(b.Colour) };
             Canvas.SetLeft(strip, x1);
             Canvas.SetTop(strip, PlotHeight - StripHeight);
@@ -419,21 +420,23 @@ sealed class HistoryChart
         if (_drawn.Count == 0) return;
         var t = _from + (x - LeftAxis) / PlotWidth * (_to - _from);
         var p = _drawn.MinBy(q => Math.Abs(q.T - t))!;
-        _hoverLine.X1 = _hoverLine.X2 = X(p.T);
+        // The line follows the mouse; the values are the nearest point's.
+        x = Math.Clamp(x, LeftAxis, LeftAxis + PlotWidth);
+        _hoverLine.X1 = _hoverLine.X2 = x;
         _hoverLine.Visibility = Visibility.Visible;
         _tipLines.Children.Clear();
-        var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(p.T * 1000)).ToLocalTime().ToString(ChartScale.HoverFormat(_to - _from), Loc.Culture);
+        var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(Math.Clamp(t, _from, _to) * 1000)).ToLocalTime().ToString(ChartScale.HoverFormat(_to - _from), Loc.Culture);
         _tipLines.Children.Add(Tip(time, Brush("TextFillColorPrimaryBrush")));
         foreach (var b in _bands)
-            if (p.T >= b.From && p.T < b.To && b.Label.Length > 0)
-                _tipLines.Children.Add(Tip(b.Label, b.Colour.A == 0 ? Brush("TextFillColorPrimaryBrush") : new SolidColorBrush(b.Colour)));
+            if (t >= b.From && t < b.To && b.Label.Length > 0)
+                _tipLines.Children.Add(Tip(b.Label, b.Colour.A < 255 ? Brush("TextFillColorPrimaryBrush") : new SolidColorBrush(b.Colour)));
         _tipLines.Children.Add(Tip(Loc.F("In {0}", Format.Power(p.Input)), Brush("SystemFillColorSuccessBrush")));
         _tipLines.Children.Add(Tip(Loc.F("Out {0}", Format.Power(p.Output)), new SolidColorBrush(Orange)));
         _tipLines.Children.Add(Tip(Loc.F("Battery {0}%", p.Soc.ToString("0")), new SolidColorBrush(Blue)));
         _tip.Visibility = Visibility.Visible;
         // In the corner away from the mouse, so it never covers the line being read.
         _tip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var left = X(p.T) > LeftAxis + PlotWidth / 2;
+        var left = x > LeftAxis + PlotWidth / 2;
         Canvas.SetLeft(_tip, left ? LeftAxis + 4 : LeftAxis + PlotWidth - _tip.DesiredSize.Width - 4);
         Canvas.SetTop(_tip, 2);
     }
