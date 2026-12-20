@@ -165,6 +165,7 @@ sealed class FlyoutWindow : Window
             _host.Remember(x => x with { ChartRange = range });
             Update();
         });
+        _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         footer.Margin = new Thickness(4);
         var root = new Grid();
@@ -228,6 +229,7 @@ sealed class FlyoutWindow : Window
 
     /// <summary>The gear button was pressed.</summary>
     public event Action? SettingsRequested;
+    public event Action? FullHistoryRequested;
 
     /// <summary>Open, and not on its way out.</summary>
     public bool IsOpen => AppWindow.IsVisible && _target > 0;

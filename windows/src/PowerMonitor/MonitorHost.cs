@@ -51,6 +51,12 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     {
         lock (_history) return _history.Points(range, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
     }
+
+    /// <summary>When the oldest kept reading is from, Unix seconds; now with none yet.</summary>
+    public double HistoryEarliest()
+    {
+        lock (_history) return _history.Earliest ?? DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
+    }
     public Eta? Estimate => _monitor?.Estimate;
     public PowerAverage? Average => _monitor?.Average;
     public StationInfo? Station { get; private set; }

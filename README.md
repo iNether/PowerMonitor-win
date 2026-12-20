@@ -77,6 +77,11 @@ Windows Settings; the app needs no pairing.
   **Gather Data (Local)** off there is no chart and nothing is recorded;
   **Show chart** off hides the chart and keeps recording. The history is kept for
   7 days by default (15 minutes to 14 days in Settings).
+- **Full history:** the button beside the chart opens all the kept history on one
+  large chart. Drag across it to zoom into that stretch, as in a profiler, or use
+  the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**
+  and **All** jump to the last 15 minutes, 3 hours, 24 hours or everything, and a
+  double-click shows everything again.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
   and ask first when you turn off an output that is powering something. Other
   apps and Home Assistant can switch them too, only with
