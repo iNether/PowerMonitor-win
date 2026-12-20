@@ -47,4 +47,33 @@ public class HistoryForecastTests
     [InlineData(14 * 1440, "14 days")]
     public void SpanReadsInHoursOrDays(int minutes, string text) =>
         Assert.Equal(text, GridOffProjection.Span(minutes));
+
+    [Fact]
+    public void MedianDayIgnoresOneUnusualDay()
+    {
+        // Three days at 200 W, 300 W and 250 W, then one at 2 kW: the median of the days is 275 W.
+        var loads = new[] { 200.0, 300, 250, 2000 };
+        var minutes = Minutes(4 * 1440, i => loads[i / 1440]);
+        Assert.Equal(275, HistoryMath.MedianDailyOutput(minutes, 0)!.Value, 6);
+        // The plain average follows the unusual day.
+        Assert.Equal(687.5, HistoryMath.AverageOutput(minutes)!.Value, 6);
+        // Short heavy loads still count within a day.
+        var kettle = Minutes(3 * 1440, i => i % 1440 < 10 ? 2000 : 200);
+        Assert.Equal(200 + 1800.0 * 10 / 1440, HistoryMath.MedianDailyOutput(kettle, 0)!.Value, 6);
+    }
+
+    [Fact]
+    public void MedianDayNeedsAnHourInADayOrFallsBackToTheAverage()
+    {
+        Assert.Null(HistoryMath.MedianDailyOutput(Minutes(4, _ => 300), 0));
+        Assert.Equal(300, HistoryMath.MedianDailyOutput(Minutes(30, _ => 300), 0)!.Value, 6);
+    }
+
+    [Fact]
+    public void TheMedianLabelSaysSo()
+    {
+        var now = Outages.KyivDay(2026, 12, 5).AddHours(9);
+        Assert.Equal("At the median day's load of the last 7 days: until 15:09 (~6 h 9 min)",
+            new GridOffProjection(300, 60, 369) { HistoryMinutes = 7 * 1440, Median = true }.UntilByHistory(now));
+    }
 }

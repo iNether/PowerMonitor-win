@@ -27,6 +27,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     MonitorHost? _host;
     FlyoutWindow? _flyout;
     SettingsWindow? _settingsWindow;
+    HistoryWindow? _historyWindow;
     MenuWindow? _menu;
     TaskbarStrip? _strip;
     DispatcherQueue? _ui;
@@ -119,7 +120,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         tick.Tick += (_, _) => UpdateTray();
         tick.Start();
 
-        _trim = new MemoryTrim(ui, () => _flyout is { IsOpen: true } || _settingsWindow is not null || _menu?.AppWindow.IsVisible == true);
+        _trim = new MemoryTrim(ui, () => _flyout is { IsOpen: true } || _settingsWindow is not null || _historyWindow is not null || _menu?.AppWindow.IsVisible == true);
         UpdateTray();
         _host.Start();
         // Once the first readings are in, give back what starting up took.
@@ -153,6 +154,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_flyout is { } open) return open;
         var flyout = new FlyoutWindow(_host!);
         flyout.SettingsRequested += ShowSettings;
+        flyout.ChartBands = ChartBands();
+        flyout.FullHistoryRequested += ShowHistory;
         // A click on the icon while it slides away mustn't open it again straight away.
         flyout.HideStarted += () => _flyoutHiddenAt = DateTimeOffset.Now;
         flyout.Hidden += () =>
@@ -346,6 +349,52 @@ sealed partial class App : Application, IXamlMetadataProvider
         new(Loc.F("Update available: {0}", update.Text), () => Channel.Open(update.Page), "\uE896"),
         MenuEntry.Separator,
     ];
+
+    void ShowHistory()
+    {
+        if (_host is null) return;
+        _flyout?.Hide();
+        if (_historyWindow is null)
+        {
+            _historyWindow = new HistoryWindow(_host, ChartBands());
+            _historyWindow.Closed += (_, _) =>
+            {
+                _historyWindow = null;
+                _trim?.Soon();
+            };
+            _historyWindow.ShowCentered();
+        }
+        else _historyWindow.Activate();
+    }
+
+    /// <summary>
+    /// Coloured stretches for the history charts: the planned outages of the chosen queue, past ones
+    /// included, so the chart shows when power was planned off next to when it actually went.
+    /// </summary>
+    Func<double, double, IEnumerable<ChartBand>> ChartBands() => (from, to) =>
+    {
+        if (_host is not { Outages.On: true } host) return [];
+        var colours = host.Settings.ScheduleColours;
+        var on = Colour(colours.On) ?? ThemeColour("SystemFillColorSuccessBrush");
+        var off = Colour(colours.Off) ?? ThemeColour("TextFillColorPrimaryBrush");
+        var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00);
+        return OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
+                DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)))
+            .Select(s => new ChartBand(s.From.ToUnixTimeMilliseconds() / 1000.0, s.To.ToUnixTimeMilliseconds() / 1000.0,
+                s.Slot switch { Slot.Off => off, Slot.Maybe => maybe, _ => on }, s.Slot != Slot.On,
+                s.Slot switch
+                {
+                    Slot.Off => Loc.T("Planned: outage"),
+                    Slot.Maybe => Loc.T("Planned: possible outage"),
+                    _ => Loc.T("Planned: power on"),
+                }));
+    };
+
+    static Windows.UI.Color? Colour(string? text) =>
+        OutageColour.Parse(text) is { } c ? Windows.UI.Color.FromArgb(255, c.R, c.G, c.B) : null;
+
+    static Windows.UI.Color ThemeColour(string key) =>
+        ThemeBrushes.Brush(key) is Microsoft.UI.Xaml.Media.SolidColorBrush b ? b.Color : Microsoft.UI.Colors.Gray;
 
     void ShowSettings()
     {

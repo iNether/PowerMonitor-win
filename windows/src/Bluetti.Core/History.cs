@@ -43,6 +43,11 @@ public sealed class History
     public IReadOnlyList<HistoryPoint> Raw => _raw;
     public IReadOnlyList<HistoryPoint> Minutes => _minutes;
 
+    /// <summary>The time of the oldest point kept, Unix seconds; null when there are none.</summary>
+    public double? Earliest =>
+        _minutes.Count > 0 ? Math.Min(_minutes[0].T - 30, _raw.Count > 0 ? _raw[0].T : double.MaxValue)
+        : _raw.Count > 0 ? _raw[0].T : null;
+
     sealed class Bucket(double minute)
     {
         public double Minute { get; } = minute;
@@ -340,6 +345,28 @@ public static class HistoryMath
         return sum / minutes.Count;
     }
 
+    /// <summary>A day needs this many minutes of history to count in <see cref="MedianDailyOutput"/>.</summary>
+    public const int MinDayMinutes = 60;
+
+    /// <summary>
+    /// The middle of the days' average outputs: each local day's average, then the median of those,
+    /// so one unusual day doesn't pull the figure while short heavy loads still count. Days with
+    /// less than an hour of history are left out; with none that has an hour, the plain average.
+    /// Null with less than five minutes in all.
+    /// </summary>
+    /// <param name="offset">The local time's offset from UTC, in seconds, for where days begin.</param>
+    public static double? MedianDailyOutput(IReadOnlyList<HistoryPoint> minutes, double offset, int minCount = MinAverageMinutes)
+    {
+        if (minutes.Count < minCount) return null;
+        var days = minutes.GroupBy(p => Math.Floor((p.T + offset) / 86400))
+            .Where(g => g.Count() >= MinDayMinutes)
+            .Select(g => g.Average(p => Math.Max(0, p.Output)))
+            .Order().ToList();
+        if (days.Count == 0) return AverageOutput(minutes, minCount);
+        var mid = days.Count / 2;
+        return days.Count % 2 == 1 ? days[mid] : (days[mid - 1] + days[mid]) / 2;
+    }
+
     /// <summary>Splits points into runs without gaps (the station was off or out of range).</summary>
     public static List<List<HistoryPoint>> Runs(IReadOnlyList<HistoryPoint> pts)
     {
@@ -455,19 +482,28 @@ public static class ChartScale
         : Math.Round(watts).ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + Loc.T("W");
 
     /// <summary>
-    /// Time marks on round local times, every 5 minutes, 15 minutes or 6 hours, kept away
-    /// from both edges so their labels aren't cut off.
+    /// Time marks on round local times, from every 5 minutes for 15 minutes to every 6 hours
+    /// for a day and every day or two beyond, kept away from both edges so their labels
+    /// aren't cut off.
     /// </summary>
     /// <param name="offset">The local time's offset from UTC, in seconds.</param>
     public static List<double> TimeTicks(double from, double to, double offset)
     {
         var range = to - from;
-        var step = range <= 15 * 60 ? 5 * 60 : range <= 3600 ? 15 * 60 : 6 * 3600;
+        var step = range <= 15 * 60 ? 5 * 60 : range <= 3600 ? 15 * 60 : range <= 3 * 3600 ? 30 * 60
+            : range <= 6 * 3600 ? 3600 : range <= 12 * 3600 ? 2 * 3600 : range <= 36 * 3600 ? 6 * 3600
+            : range <= 8 * 24 * 3600 ? 24 * 3600 : 2 * 24 * 3600;
         var margin = range * 0.08;
         var ticks = new List<double>();
         for (var t = Math.Ceiling((from + margin + offset) / step) * step - offset; t <= to - margin; t += step) ticks.Add(t);
         return ticks;
     }
+
+    /// <summary>How a time mark reads: "14:30" up to a day and a half, the day ("Mon 14") beyond.</summary>
+    public static string TickFormat(double range) => range <= 36 * 3600 ? "HH:mm" : "ddd d";
+
+    /// <summary>The time in the hover box: "14:30", with the day ("Mon 14:30") once the chart spans more than a day.</summary>
+    public static string HoverFormat(double range) => range <= 24 * 3600 ? "HH:mm" : "ddd HH:mm";
 }
 
 /// <summary>

@@ -208,6 +208,11 @@ public sealed record AppSettings
 
     /// <summary>Ukrainian build: follow the planned outage schedule of a region's sub-queue.</summary>
     public bool OutagesOn { get; set; }
+    /// <summary>
+    /// Ukrainian build: the usual-load line on the schedule uses the median of the days' average
+    /// loads instead of one average of all the kept history. Off by default.
+    /// </summary>
+    public bool UsualLoadMedian { get; set; }
     /// <summary>The region, an <see cref="OutageSources.Regions"/> id.</summary>
     public string OutageRegion { get; set; } = OutageSources.DefaultRegion;
     /// <summary>The sub-queue, "1.1" to "6.2" (some operators have more).</summary>

@@ -180,6 +180,7 @@ sealed class FlyoutWindow : Window
             _host.Remember(x => x with { ChartRange = range });
             Update();
         });
+        _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         body.Children.Add(_outage.View);
         footer.Margin = new Thickness(4);
@@ -249,6 +250,10 @@ sealed class FlyoutWindow : Window
 
     /// <summary>The gear button was pressed.</summary>
     public event Action? SettingsRequested;
+    public event Action? FullHistoryRequested;
+
+    /// <summary>Coloured stretches on the chart: the outages build's planned outages.</summary>
+    public Func<double, double, IEnumerable<ChartBand>>? ChartBands { set => _chart.Bands = value; }
 
     /// <summary>Open, and not on its way out.</summary>
     public bool IsOpen => AppWindow.IsVisible && _target > 0;
