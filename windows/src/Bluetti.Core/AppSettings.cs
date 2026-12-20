@@ -102,6 +102,11 @@ public sealed record AppSettings
     /// <summary>Another app or Home Assistant switched the AC or DC output. Off by default.</summary>
     public bool NotifyRemoteSwitch { get; set; }
     public const int DefaultLowBattery = 30, MinNoticePercent = 5, MaxNoticePercent = 100;
+    /// <summary>"Shut down this PC when the battery is low" (<see cref="AutoShutdown"/>). Off by default.</summary>
+    public bool ShutdownOnLow { get; set; }
+    /// <summary>The charge, in percent, at or below which the PC shuts down.</summary>
+    public int ShutdownPercent { get; set; } = DefaultShutdownPercent;
+    public const int DefaultShutdownPercent = 10;
 
     /// <summary>"Check for updates": once at launch, ask GitHub whether a newer release of this build is out. On by default.</summary>
     public bool CheckUpdates { get; set; } = true;
@@ -249,6 +254,7 @@ public sealed record AppSettings
             if (s is not null && s.CustomCapacityWh is not (null or (>= MinCapacityWh and <= MaxCapacityWh))) s = s with { CustomCapacityWh = null };
             if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
             if (s is not null && s.LowBatteryPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { LowBatteryPercent = DefaultLowBattery };
+            if (s is not null && s.ShutdownPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { ShutdownPercent = DefaultShutdownPercent };
             if (s is not null && s.ChargedPercent is not (> MinNoticePercent and <= MaxNoticePercent)) s = s with { ChargedPercent = 100 };
             if (s is not null && s.MqttPort is not (>= 1 and <= 65535)) s = s with { MqttPort = Bluetti.Core.Mqtt.MqttBridge.DefaultPort };
             if (s is not null && s.LocalApiPort is not (>= Bluetti.Core.LocalApi.LocalApiServer.MinPort and <= 65535)) s = s with { LocalApiPort = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort };
