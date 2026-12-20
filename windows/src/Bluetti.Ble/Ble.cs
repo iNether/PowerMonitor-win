@@ -319,7 +319,7 @@ public sealed class BleLink : IAsyncDisposable
             }
             if (service is null)
                 throw new InvalidOperationException(
-                    "Service FF00 not found. Another device (the BLUETTI app?) may be connected to the station, " +
+                    "Service FF00 not found. Another device (the station's phone app?) may be connected to the station, " +
                     "or this Bluetooth adapter cannot open the connection; see the steps above.");
             log($"Device now {device.ConnectionStatus}.");
 
@@ -479,7 +479,7 @@ public sealed class BleLink : IAsyncDisposable
         {
             throw new ModbusException("the encryption key exchange did not finish in " +
                 $"{HandshakeTimeout.TotalSeconds:0} s. The station may not have sent its challenge, " +
-                "another device (the BLUETTI app?) may hold it, or it may need keys this version does not have.");
+                "another device (the station's phone app?) may hold it, or it may need keys this version does not have.");
         }
         _log($"Key exchange done in {(DateTime.UtcNow - started).TotalSeconds:0.0} s.");
     }

@@ -216,16 +216,9 @@ sealed partial class App : Application, IXamlMetadataProvider
                     : "Shutdown: stopped, the battery is charging or the option is off.");
                 return;
             }
-            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down.");
+            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down, closing open apps.");
             host.SaveNow();
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
-            }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                Bluetti.Core.LocalApi.ControlLog.Note($"Shutdown: Windows refused ({e.Message}).");
-            }
+            SystemShutdown.Force();
         };
         window.Start();
     }
@@ -369,6 +362,12 @@ sealed partial class App : Application, IXamlMetadataProvider
                 () => _ = host.UseAsync(Connection.Wifi), Enabled: wifiHost is not null,
                 Checked: settings.Connection == Connection.Wifi, Group: "connection"),
             // Only once one is set up in Settings: most people have none.
+            .. saved.RemoteHost is not { } otherPc ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.F("Read Power Monitor at {0}", otherPc), () => _ = host.UseAsync(Connection.Remote),
+                    Checked: settings.Connection == Connection.Remote, Group: "connection"),
+            ],
+            // Only once one is set up in Settings: most people have none.
             .. inverter is null ? Array.Empty<MenuEntry>() :
             [
                 new(Loc.F("Read the inverter ({0})", inverter.Host), () => _ = host.UseAsync(Connection.Inverter),
@@ -419,8 +418,13 @@ sealed partial class App : Application, IXamlMetadataProvider
         var off = Colour(colours.Off) ?? Windows.UI.Color.FromArgb(254, ink.R, ink.G, ink.B);
         // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
         var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
-        return OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
-                DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)))
+        var plans = OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
+            DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)));
+        // Before the saved plans (kept as long as the minutes), the plan kept in the history's 15-minute steps.
+        var firstPlan = host.Outages.PlanDays.Count > 0 ? host.Outages.PlanDays.Min(d => d.Day).ToUnixTimeMilliseconds() / 1000.0 : to;
+        if (from < firstPlan)
+            plans = [.. host.PlanFromHistory(from, Math.Min(to, firstPlan)).Where(s => s.From.ToUnixTimeMilliseconds() / 1000.0 < firstPlan), .. plans];
+        return plans
             .Select(s => new ChartBand(s.From.ToUnixTimeMilliseconds() / 1000.0, s.To.ToUnixTimeMilliseconds() / 1000.0,
                 s.Slot switch { Slot.Off => off, Slot.Maybe => maybe, _ => on },
                 s.Slot switch

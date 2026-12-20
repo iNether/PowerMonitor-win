@@ -65,8 +65,11 @@ public sealed record MonitorOptions
     /// <summary>The inverter's efficiency, 0 to 1, for the time until empty (<see cref="Reading.Efficiency"/>).</summary>
     public double InverterEfficiency { get; init; } = 1;
 
-    /// <summary>The battery size set in Settings, in Wh; null to go by the station or the table.</summary>
-    public double? CapacityWh { get; init; }
+    /// <summary>The model picked in Settings for a serial number (or Custom); null: as detected.</summary>
+    public Func<string?, string?> ModelFor { get; init; } = _ => null;
+
+    /// <summary>The battery size typed in Settings for a serial number whose model is Custom, in Wh.</summary>
+    public Func<string?, double?> CapacityFor { get; init; } = _ => null;
 
     /// <summary>How far back the time until empty averages the power.</summary>
     public TimeSpan AverageWindow { get; init; } = PowerAverage.DefaultWindow;
@@ -215,7 +218,14 @@ public sealed class StationMonitor : IAsyncDisposable
     async Task<Reading> ReadAsync(CancellationToken ct)
     {
         var reading = await _source.ReadAsync(ct);
-        reading = reading with { Packs = Options.PacksFor(_source.Station?.Serial) ?? reading.Packs, Efficiency = InverterEfficiency, CustomCapacityWh = Options.CapacityWh };
+        var serial = _source.Station?.Serial;
+        var chosen = Options.ModelFor(serial);
+        reading = reading with
+        {
+            Packs = Options.PacksFor(serial) ?? reading.Packs, Efficiency = InverterEfficiency,
+            ChosenModel = chosen is null or AppSettings.CustomModel ? null : chosen,
+            CustomCapacityWh = chosen == AppSettings.CustomModel ? Options.CapacityFor(serial) : null,
+        };
         Failures = 0;
         Latest = reading;
         Average.Add(reading);

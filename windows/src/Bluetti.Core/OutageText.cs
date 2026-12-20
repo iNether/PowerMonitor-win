@@ -135,7 +135,7 @@ public static class OutageText
         if (i.StationOff || i.Reading is not { Soc: { } soc } r || r.CapacityWhNow is not { } cap) return null;
         if (Countdown(i) is { Early: false }) return null;
         var watts = loadW ?? r.TotalOut;
-        if (watts <= PowerAverage.IdleWatts) return new GridOffProjection(watts, soc, null);
+        if (watts <= PowerAverage.SmallLoadWatts) return new GridOffProjection(watts, soc, null);
         var minutes = (int)Math.Round(soc / 100 * cap * r.Efficiency / watts * 60, MidpointRounding.AwayFromZero);
         return new GridOffProjection(watts, soc, Math.Min(minutes, Reading.MaxEtaMinutes));
     }

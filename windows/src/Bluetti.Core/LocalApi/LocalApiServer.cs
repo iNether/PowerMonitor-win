@@ -25,6 +25,12 @@ public interface IApiData
     /// <summary>The kept history of the last <paramref name="seconds"/>, oldest first.</summary>
     IReadOnlyList<HistoryPoint> History(double seconds);
 
+    /// <summary>The 15-minute steps of a month ("2026-12") and the stations they came from.</summary>
+    (IReadOnlyList<Quarter> Steps, IReadOnlyList<StationSpan> Stations) Steps(string month) => ([], []);
+
+    /// <summary>The months of 15-minute steps kept, oldest first.</summary>
+    IReadOnlyList<(string Month, int Steps)> StepMonths() => [];
+
     /// <summary>False while Gather Data (Local) is off: the history is empty then.</summary>
     bool Gathering { get; }
 
@@ -56,6 +62,9 @@ public sealed record ApiOptions(int Port, bool Lan, string Token);
 
 public sealed class LocalApiServer : IAsyncDisposable
 {
+    /// <summary>The most minutes /api/v1/history gives: two weeks, all the minutes a Power Monitor keeps.</summary>
+    public const int MaxHistoryMinutes = 14 * 24 * 60;
+
     public const int DefaultPort = 8765;
     public const int MinPort = 1024;
 
@@ -232,12 +241,27 @@ public sealed class LocalApiServer : IAsyncDisposable
             case "/api/v1/history":
                 if (!await GetOnlyAsync(stream, request, ct)) break;
                 var minutes = request.Query.TryGetValue("minutes", out var m) && int.TryParse(m, out var n) ? n : 60;
-                if (minutes is < 1 or > 24 * 60)
+                if (minutes is < 1 or > MaxHistoryMinutes)
                 {
-                    await RespondAsync(stream, 400, ApiJson.Error("bad_request", "minutes must be 1 to 1440."), ct);
+                    await RespondAsync(stream, 400, ApiJson.Error("bad_request", $"minutes must be 1 to {MaxHistoryMinutes}."), ct);
                     break;
                 }
                 await RespondAsync(stream, 200, ApiJson.History(_data.History(minutes * 60.0), _data.Gathering, DateTimeOffset.Now), ct);
+                break;
+            case "/api/v1/history/months":
+                if (await GetOnlyAsync(stream, request, ct))
+                    await RespondAsync(stream, 200, ApiJson.StepMonths(_data.Gathering ? _data.StepMonths() : [], _data.Gathering, DateTimeOffset.Now), ct);
+                break;
+            case "/api/v1/history/steps":
+                if (!await GetOnlyAsync(stream, request, ct)) break;
+                if (!request.Query.TryGetValue("month", out var month) || !DateTime.TryParseExact(month, "yyyy-MM",
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                {
+                    await RespondAsync(stream, 400, ApiJson.Error("bad_request", "month must be like 2026-12."), ct);
+                    break;
+                }
+                var (steps, stations) = _data.Gathering ? _data.Steps(month) : ([], []);
+                await RespondAsync(stream, 200, ApiJson.Steps(month, steps, stations, _data.Gathering, DateTimeOffset.Now), ct);
                 break;
             case "/api/v1/outages" when outages() is not null:
                 if (await GetOnlyAsync(stream, request, ct)) await RespondAsync(stream, 200, outages()!, ct);

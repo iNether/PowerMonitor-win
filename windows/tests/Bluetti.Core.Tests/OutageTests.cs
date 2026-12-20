@@ -364,6 +364,9 @@ public class OutageTests
         Assert.Equal(332, OutageText.IfGridOffNow(Input(At(9), R(229, 600) with { Efficiency = 0.9 }, null), 300)!.Minutes);
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Minutes);
         Assert.Equal("at current 0 W: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Until(At(9)));
+        // A 20 W router still runs the battery down: a time, not "nothing draws power".
+        Assert.NotNull(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 20)!.Minutes);
+        Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 5)!.Minutes);
 
         // Past midnight: the day goes with the time.
         Assert.Equal("at current 200 W: until 18:13 ~9 h 13 min", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 200)!.Until(At(9)));

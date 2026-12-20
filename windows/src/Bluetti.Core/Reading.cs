@@ -32,16 +32,24 @@ public sealed record Reading
     public static readonly IReadOnlySet<string> PackModels = new HashSet<string> { "AC300", "AC500" };
     public const double PackWh = 3072;
 
-    /// <summary>Usable capacity in Wh: the size set in Settings, else what the station reports, else the table.</summary>
+    /// <summary>Usable capacity in Wh: the size set in Settings (Custom), else <see cref="AutoCapacityWh"/>.</summary>
     public double? CapacityWhNow =>
         CustomCapacityWh is > 0 ? CustomCapacityWh
         : AutoCapacityWh;
 
-    /// <summary>Usable capacity in Wh without the size set in Settings: what the station reports, else the table.</summary>
+    /// <summary>
+    /// Usable capacity in Wh without a size typed in Settings: the usual size of the model picked
+    /// in Settings, else what the station reports, else the usual size of the detected model.
+    /// </summary>
     public double? AutoCapacityWh =>
-        ReportedCapacityWh is > 0 ? ReportedCapacityWh
-        : PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
-        : CapacityWh.TryGetValue(Model, out var cap) ? cap : Brands.Drivers.Capacity(Model);
+        ChosenModel is { } chosen ? TableCapacityWh(chosen, Packs)
+        : ReportedCapacityWh is > 0 ? ReportedCapacityWh
+        : TableCapacityWh(Model, Packs);
+
+    /// <summary>A model's usual size: the AC300 and AC500 by their packs, the rest from the tables.</summary>
+    public static double? TableCapacityWh(string model, int? packs) =>
+        PackModels.Contains(model) ? (packs is > 0 and <= 6 ? packs.Value : 1) * PackWh
+        : CapacityWh.TryGetValue(model, out var cap) ? cap : Brands.Drivers.Capacity(model);
 
     /// <summary>Bluetti unless another brand's driver made the reading.</summary>
     public Brands.Brand Brand { get; init; } = Brands.Brand.Bluetti;
@@ -96,8 +104,10 @@ public sealed record Reading
     public double? BatteryAmps { get; init; }
     /// <summary>The battery's size in Wh as the device reports it; it wins over the model tables.</summary>
     public double? ReportedCapacityWh { get; init; }
-    /// <summary>The battery size set in Settings (Custom); null on Automatic.</summary>
+    /// <summary>The battery size typed in Settings (model Custom); null otherwise.</summary>
     public double? CustomCapacityWh { get; init; }
+    /// <summary>The model picked in Settings in place of the detected one, for its battery size; null: as detected.</summary>
+    public string? ChosenModel { get; init; }
 
     public double TotalIn => (AcIn ?? 0) + (DcIn ?? 0);
     public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);
@@ -164,7 +174,8 @@ public sealed record Reading
             var minutes = (100 - soc) / 100 * cap / netWatts * 60;
             return minutes > MaxEtaMinutes ? null : new Eta.ToFull((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
         }
-        if (netWatts < -PowerAverage.IdleWatts && soc > 0)
+        // With nothing coming in, a small load counts too (PowerAverage.SmallLoadWatts).
+        if (PowerAverage.Draining(netWatts, TotalIn) && soc > 0)
         {
             // Measured battery power already counts the inverter's losses.
             var minutes = soc / 100 * cap * (BatteryWatts is null ? Efficiency : 1) / -netWatts * 60;

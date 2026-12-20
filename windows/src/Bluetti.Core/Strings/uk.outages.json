@@ -1,5 +1,6 @@
 {
   "24-hour ring": "Коло на 24 години",
+  "Around this date in earlier years: off on {0} of {1} days": "У ці дні в попередні роки: світла не було в {0} з {1} днів",
   "Battery is not running down": "Батарея не розряджається",
   "Battery until ~{0}": "Батареї вистачить до ~{0}",
   "Battery won't last the outage": "Батареї не вистачить на відключення",
@@ -42,6 +43,8 @@
   "Grid off until {0}, {1} left": "Світла немає до {0}, лишилося {1}",
   "Grid off, not on the schedule": "Світла немає, поза графіком",
   "Grid still off, planned until {0}": "Світла досі немає, за графіком до {0}",
+  "Guess, not published: off on {0} of {1} days": "Припущення, ще не опубліковано: вимкнення в {0} з {1} днів",
+  "Guess, not published: on, off on {0} of {1} days": "Припущення, ще не опубліковано: світло є, вимкнення в {0} з {1} днів",
   "Hide the address": "Сховати адресу",
   "House": "Будинок",
   "If the grid goes off now:": "Якщо світло зникне зараз:",
@@ -108,6 +111,7 @@
   "Poltavaoblenergo": "Полтаваобленерго",
   "Possible outage": "Можливе відключення",
   "Possible outages, in the schedule. Default: orange.": "Можливі відключення в графіку. Типово: помаранчевий.",
+  "Power actually went off on {0} of {1} days": "Насправді світла не було в {0} з {1} днів",
   "Power back": "Світло повернеться",
   "Power off": "Світла немає",
   "Power on": "Світло є",
