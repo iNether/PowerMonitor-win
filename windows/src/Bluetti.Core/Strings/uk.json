@@ -165,6 +165,7 @@
  "No answer over Wi-Fi": "Немає відповіді через Wi-Fi",
  "No connection to the station": "Немає зв’язку зі станцією",
  "No connection to the station for 5 minutes": "Немає зв’язку зі станцією 5 хвилин",
+ "No data": "Немає даних",
  "No inverter address or logger serial number set": "Не вказано адресу інвертора або серійний номер логера",
  "No inverter is plugged in by USB. Check the cable, or pick the COM port kind if it came with a serial cable.": "Інвертор не підключено через USB. Перевірте кабель або виберіть варіант із COM-портом, якщо в комплекті був serial-кабель.",
  "No status from the station yet.": "Станція ще не надіслала свій стан.",

@@ -81,7 +81,8 @@ Windows Settings; the app needs no pairing.
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
   the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**
   and **All** jump to the last 15 minutes, 3 hours, 24 hours or everything, and a
-  double-click shows everything again.
+  double-click shows everything again. The window's own chart zooms the same way;
+  its buttons or a double-click go back to the last 15 minutes, hour or day.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
   and ask first when you turn off an output that is powering something. Other
   apps and Home Assistant can switch them too, only with

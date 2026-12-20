@@ -160,11 +160,10 @@ sealed class FlyoutWindow : Window
         body.Children.Add(header);
         body.Children.Add(battery);
         body.Children.Add(_rows);
-        _chart = new HistoryChart(() => _host.Settings.ChartRangeKept, () => _host.Settings.HistoryKeepMinutes * 60.0, range =>
-        {
-            _host.Remember(x => x with { ChartRange = range });
-            Update();
-        });
+        // Zooms like the full history window; its buttons and a double-click go back to the last 15 minutes, hour or day.
+        _chart = new HistoryChart(_host.HistoryPoints, _host.HistoryEarliest, () => _host.Settings.HistoryKeepMinutes * 60.0, 130,
+            [900, 3600, 86400], all: false, home: () => _host.Settings.ChartRangeKept,
+            spanChosen: range => _host.Remember(x => x with { ChartRange = range }), fullButton: true);
         _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         footer.Margin = new Thickness(4);
@@ -439,7 +438,7 @@ sealed class FlyoutWindow : Window
         // known stays while the station is away, so the chart doesn't jump.
         if (_host.Latest?.CapacityWhNow is { } capacity) _capacity = capacity;
         if (_host.Settings.ChartShown)
-            _chart.Show(_host.HistoryPoints(_host.Settings.ChartRangeKept), _host.Settings.ChartTopWatts, _capacity);
+            _chart.Refresh(_host.Settings.ChartTopWatts, _capacity);
         UpdateStatus();
     }
 
