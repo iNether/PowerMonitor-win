@@ -174,7 +174,8 @@ public sealed record Reading
             var minutes = (100 - soc) / 100 * cap / netWatts * 60;
             return minutes > MaxEtaMinutes ? null : new Eta.ToFull((int)Math.Round(minutes, MidpointRounding.AwayFromZero));
         }
-        if (netWatts < -PowerAverage.IdleWatts && soc > 0)
+        // With nothing coming in, a small load counts too (PowerAverage.SmallLoadWatts).
+        if (PowerAverage.Draining(netWatts, TotalIn) && soc > 0)
         {
             // Measured battery power already counts the inverter's losses.
             var minutes = soc / 100 * cap * (BatteryWatts is null ? Efficiency : 1) / -netWatts * 60;
