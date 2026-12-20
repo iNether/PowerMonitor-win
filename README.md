@@ -78,13 +78,16 @@ Windows Settings; the app needs no pairing.
   top is the station's capacity (the AC300 and AC500 with the packs set in
   Settings), or a top you choose with **Fit graph: Custom**. With
   **Gather Data (Local)** off there is no chart and nothing is recorded;
-  **Show chart** off hides the chart and keeps recording. The history is kept for
-  7 days by default (15 minutes to 14 days in Settings).
+  **Show chart** off hides the chart and keeps recording. The history is kept
+  minute by minute for 7 days by default (1 to 14 days in Settings); older
+  history is compacted into 15-minute steps and kept for three years.
 - **Full history:** the button beside the chart opens all the kept history on one
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
-  the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**
-  and **All** jump to the last 15 minutes, 3 hours, 24 hours or everything, and a
-  double-click shows everything again. The window's own chart zooms the same way;
+  the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**,
+  **7 d**, **30 d**, **1 y** and **All** jump to that last stretch or everything
+  (each once there's more history than that), and a double-click shows
+  everything again. If the station was changed, the earlier station's battery
+  line is faded and dashed, and the tooltip says which station it came from. The window's own chart zooms the same way;
   its buttons go back to the last 15 minutes, hour or day, and a double-click to
   the last 15 minutes.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
@@ -117,7 +120,9 @@ Windows Settings; the app needs no pairing.
   **Update available** in the tray menu and Settings, linking the release page.
   Downloading is up to you; turn the check off in Settings.
 
-Settings and history are kept in `%LOCALAPPDATA%\PowerMonitor`. To report a
+Settings are kept in `%LOCALAPPDATA%\PowerMonitor`, and the history in its
+`History` folder: `history.csv` minute by minute, and one small file a month
+(`history-2026-12.bin`) of 15-minute steps. To report a
 problem with a log, see [Reporting a problem](#reporting-a-problem).
 
 ## Stations
@@ -196,7 +201,9 @@ turn on **Local API** and **Answer on the home network** under **Other apps** in
 Settings and copy its token. On the other PC, choose **Connect over: Another
 Power Monitor on the home network** and enter that PC's address and the token,
 which is kept encrypted for your Windows account. Readings, the time until empty
-and the last day of history come from the other PC. The AC and DC outputs can be
+and the history come from the other PC: on connecting it takes the minutes and
+the months of 15-minute steps it lacks, with the stations they came from, and
+from then on it records what it reads. The AC and DC outputs can be
 switched from the second PC only if the first one has **Allow remote control**
 on.
 
@@ -226,7 +233,9 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | Address | What it gives |
 |---|---|
 | `/api/v1/status` | What the station reads now (below). |
-| `/api/v1/history?minutes=60` | The kept readings of the last 1 to 1440 minutes, oldest first: `time`, `inputWatts`, `outputWatts`, `percent`. Empty while **Gather Data (Local)** is off, which `gathering` says. |
+| `/api/v1/history?minutes=60` | The kept readings of the last 1 to 20160 minutes (two weeks), oldest first: `time`, `inputWatts`, `outputWatts`, `percent`. Empty while **Gather Data (Local)** is off, which `gathering` says. |
+| `/api/v1/history/months` | The months of older history kept in 15-minute steps, oldest first: `month` (such as `2026-12`) and how many `steps`. |
+| `/api/v1/history/steps?month=2026-12` | That month's 15-minute steps, oldest first: `time` (the start), `inputWatts` and `outputWatts` (averages), `peakWatts`, `inputMinutes` (minutes with power coming in), `percentStart`, `percentEnd`, and in the outages build `plan` (`on`, `off`, `maybe`). `stations` says which station each stretch came from: `from` (null for the start), `id` (the device id of the status) and `model`. |
 | `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): the status now and again on each new reading, as `event: status`. |
 | `/api/v1/outages` | The outages build only: the queue's planned outages. |
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |

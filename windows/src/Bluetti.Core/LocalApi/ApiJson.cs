@@ -127,6 +127,66 @@ public static class ApiJson
         w.WriteEndArray();
     });
 
+    /// <summary>The months of 15-minute steps kept (history older than the minutes), oldest first, with how many each has.</summary>
+    public static string StepMonths(IReadOnlyList<(string Month, int Steps)> months, bool gathering, DateTimeOffset now) => Write(w =>
+    {
+        w.WriteNumber("schema", Schema);
+        w.WriteString("time", now);
+        w.WriteBoolean("gathering", gathering);
+        w.WriteStartArray("months");
+        foreach (var (month, steps) in months)
+        {
+            w.WriteStartObject();
+            w.WriteString("month", month);
+            w.WriteNumber("steps", steps);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    });
+
+    /// <summary>
+    /// A month of 15-minute steps, oldest first, and the stations they came from (by device id, as in
+    /// the status, and model): from when each began, null for the start of the history.
+    /// </summary>
+    public static string Steps(string month, IReadOnlyList<Quarter> steps, IReadOnlyList<StationSpan> stations, bool gathering, DateTimeOffset now) => Write(w =>
+    {
+        w.WriteNumber("schema", Schema);
+        w.WriteString("time", now);
+        w.WriteBoolean("gathering", gathering);
+        w.WriteString("month", month);
+        w.WriteStartArray("stations");
+        foreach (var s in stations)
+        {
+            w.WriteStartObject();
+            if (s.From > 0) w.WriteString("from", At(s.From, now));
+            else w.WriteNull("from");
+            w.WriteString("id", Bluetti.Core.History.StationKey(s.Id));
+            var slash = s.Id.IndexOf('/');
+            Text(w, "model", slash > 0 ? s.Id[..slash] : null);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("steps");
+        foreach (var q in steps)
+        {
+            w.WriteStartObject();
+            w.WriteString("time", At(q.Start, now));
+            Number(w, "inputWatts", float.IsFinite(q.Input) ? q.Input : null);
+            Number(w, "outputWatts", float.IsFinite(q.Output) ? q.Output : null);
+            Number(w, "peakWatts", float.IsFinite(q.Peak) ? q.Peak : null);
+            if (q.InMinutes <= 15) w.WriteNumber("inputMinutes", q.InMinutes);
+            else w.WriteNull("inputMinutes");
+            Number(w, "percentStart", q.SocStart <= 100 ? q.SocStart : null);
+            Number(w, "percentEnd", q.SocEnd <= 100 ? q.SocEnd : null);
+            Text(w, "plan", q.Plan switch { 1 => "on", 2 => "off", 3 => "maybe", _ => null });
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    });
+
+    static DateTimeOffset At(double t, DateTimeOffset now) =>
+        DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Round(t * 1000)).ToOffset(now.Offset);
+
     /// <summary>What the API offers, for a reader that starts at the top.</summary>
     public static string Index(bool outages) => Write(w =>
     {
@@ -135,6 +195,8 @@ public static class ApiJson
         w.WriteStartArray("endpoints");
         w.WriteStringValue("/api/v1/status");
         w.WriteStringValue("/api/v1/history?minutes=60");
+        w.WriteStringValue("/api/v1/history/months");
+        w.WriteStringValue("/api/v1/history/steps?month=2026-12");
         w.WriteStringValue("/api/v1/events");
         if (outages) w.WriteStringValue("/api/v1/outages");
         w.WriteEndArray();

@@ -53,6 +53,24 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     }
 
     /// <summary>When the oldest kept reading is from, Unix seconds; now with none yet.</summary>
+    /// <summary>
+    /// The name of the station the history at <paramref name="t"/> came from, when it isn't the one
+    /// connected now (its battery level is only history); null when it's this one's.
+    /// </summary>
+    public string? OtherStationAt(double t)
+    {
+        string id;
+        lock (_history)
+        {
+            if (!_history.FromOtherStation(t)) return null;
+            id = _history.StationAt(t);
+        }
+        var slash = id.IndexOf('/');
+        var model = slash < 0 ? id : id[..slash];
+        var serial = slash < 0 ? null : id[(slash + 1)..];
+        return _settings.NameFor(serial) ?? (model.Length > 0 ? model : id);
+    }
+
     public double HistoryEarliest()
     {
         lock (_history) return _history.Earliest ?? DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
@@ -280,11 +298,26 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                 added = _history.Import(points, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
                 _unsaved |= added > 0;
             }
-            if (added > 0)
+            if (added > 0) ConnectionLog.Write($"Took {added} minutes of history from the other Power Monitor.");
+
+            // Older history in 15-minute steps: only the months the other PC has more of, so after
+            // the first time it's mostly the month under way.
+            var steps = 0;
+            foreach (var (month, count) in await remote.StepMonthsAsync(CancellationToken.None))
             {
-                ConnectionLog.Write($"Took {added} minutes of history from the other Power Monitor.");
-                Post();
+                int have;
+                lock (_history) have = _history.QuarterMonths().FirstOrDefault(m => m.Month == month).Steps;
+                if (count <= have) continue;
+                var (rows, stations) = await remote.StepsAsync(month, CancellationToken.None);
+                lock (_history)
+                {
+                    var n = _history.ImportQuarters(rows, stations, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+                    steps += n;
+                    _unsaved |= n > 0;
+                }
             }
+            if (steps > 0) ConnectionLog.Write($"Took {steps} older 15-minute steps of history from the other Power Monitor.");
+            if (added > 0 || steps > 0) Post();
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or HttpRequestException)
         {
@@ -454,6 +487,19 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
 
     bool IApiData.Gathering => _settings.GatherData;
 
+    (IReadOnlyList<Quarter> Steps, IReadOnlyList<StationSpan> Stations) IApiData.Steps(string month)
+    {
+        if (!DateTime.TryParseExact(month, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var start)) return ([], []);
+        var from = new DateTimeOffset(start, TimeSpan.Zero);
+        lock (_history) return _history.QuartersIn(from.ToUnixTimeSeconds(), from.AddMonths(1).ToUnixTimeSeconds());
+    }
+
+    IReadOnlyList<(string Month, int Steps)> IApiData.StepMonths()
+    {
+        lock (_history) return _history.QuarterMonths();
+    }
+
     /// <summary>Reads now instead of waiting for the next poll.</summary>
     public void Refresh() => _monitor?.Refresh();
 
@@ -480,7 +526,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         if (!_settings.GatherData || r.CapacityWhNow is not { } capacity || r.Updated - _learnedAt < TimeSpan.FromMinutes(10)) return;
         _learnedAt = r.Updated;
         EfficiencyResult? found;
-        lock (_history) found = EfficiencyEstimate.From(_history.Points(History.MinutesKeep, r.Updated.ToUnixTimeMilliseconds() / 1000.0), capacity);
+        lock (_history) found = EfficiencyEstimate.From(_history.PointsOfThisStation(History.MinutesKeep, r.Updated.ToUnixTimeMilliseconds() / 1000.0), capacity);
         if (found is null || found.Percent == _settings.LearnedEfficiency) return;
         ConnectionLog.Write($"Inverter efficiency from the history: {found.Percent}% ({found.OutWh:0} Wh out for {found.Drop:0}% of the battery).");
         _ui.TryEnqueue(() =>

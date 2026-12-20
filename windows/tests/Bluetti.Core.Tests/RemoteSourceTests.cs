@@ -68,6 +68,53 @@ public class RemoteSourceTests
         Assert.Equal(0, h.Import(points, t)); // already there
     }
 
+    [Fact]
+    public void OlderStepsReadBackWithTheirStations()
+    {
+        var t = Now.ToUnixTimeSeconds();
+        var start = Math.Floor((t - 30 * 86400.0) / Quarter.Seconds) * Quarter.Seconds;
+        Quarter[] rows = [new(start, 120, 300, 1800, 12, 60, 58, 2), new(start + 900, 0, 90, 95, 0, Quarter.NoSoc, Quarter.NoSoc, 0)];
+        StationSpan[] stations = [new(0, "AC300/2300000000009"), new(start + 900, "AC500/2300000000001")];
+        var json = ApiJson.Steps("2026-11", rows, stations, true, Now);
+        Assert.DoesNotContain("2300000000001", json); // no serial numbers, only the device id
+        var (steps, read) = RemoteSource.ParseSteps(JsonDocument.Parse(json).RootElement);
+        Assert.Equal(rows, steps);
+        Assert.Equal(2, read.Count);
+        Assert.Equal(0, read[0].From);
+        Assert.Equal(History.StationKey("AC500/2300000000001"), History.StationKey(read[1].Id));
+        Assert.StartsWith("AC500/pm-", read[1].Id);
+
+        var months = RemoteSource.ParseStepMonths(JsonDocument.Parse(ApiJson.StepMonths([("2026-11", 2)], true, Now)).RootElement);
+        Assert.Equal([("2026-11", 2)], months);
+
+        // The PC following it takes the steps older than its own minutes, once, and knows whose they are.
+        var h = new History();
+        h.SetDevice("AC500/pm-" + ApiJson.DeviceId("2300000000001"));
+        h.Add(t - 600, 0, 100, 66);
+        Assert.Equal(2, h.ImportQuarters(steps, read, t));
+        Assert.Equal(0, h.ImportQuarters(steps, read, t));
+        Assert.True(h.FromOtherStation(start + 100));   // the AC300's
+        Assert.False(h.FromOtherStation(start + 1000)); // the same AC500, read here over the API
+        Assert.False(h.FromOtherStation(t - 600));
+    }
+
+    [Fact]
+    public async Task AnEarlierVersionGivesADayAndNoSteps()
+    {
+        var fake = new Fake(r => r.RequestUri!.PathAndQuery switch
+        {
+            var q when q.Contains("minutes=1440") => Json(ApiJson.History([new(Now.ToUnixTimeSeconds() - 600, 1, 2, 3)], true, Now)),
+            var q when q.Contains("history") => Json("""{"error":"bad_request"}""", HttpStatusCode.BadRequest),
+            _ => Json(Status()),
+        });
+        await using var source = new RemoteSource(new RemoteAddress("192.168.1.20", 8765, "secret"), fake);
+        await source.ConnectAsync(CancellationToken.None);
+        Assert.Single(await source.HistoryAsync(CancellationToken.None));
+        Assert.Contains(fake.Seen, s => s.Request.RequestUri!.Query.Contains($"minutes={LocalApiServer.MaxHistoryMinutes}"));
+        Assert.Empty(await source.StepMonthsAsync(CancellationToken.None));
+        Assert.True(source.IsConnected);
+    }
+
     sealed class Fake(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
     {
         public List<(HttpRequestMessage Request, string Body)> Seen { get; } = [];

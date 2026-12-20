@@ -107,7 +107,8 @@ public class HistoryTests
         var h = new History { Keep = 900 };
         for (var t = 0; t <= 3600; t += 5) h.Add(t, 100, 50, 60);
         Assert.Equal(2700, h.Raw[0].T);
-        Assert.True(h.Minutes[0].T >= 3600 - 900 - 60);
+        // Minutes leave in whole quarters of an hour, as they're compacted.
+        Assert.True(h.Minutes[0].T >= 3600 - 900 - 60 - Quarter.Seconds);
         Assert.True(h.Points(900, 3600).Count > 100); // every reading for the 15-minute view
 
         // A shorter limit set later drops the rest on the next trim.
@@ -149,7 +150,13 @@ public class HistoryTests
         Assert.False(loaded.SetDevice("AC500/2300000000001")); // same station keeps it
         Assert.Single(loaded.Raw);
         Assert.True(loaded.SetDevice("AC300/1"));
-        Assert.Empty(loaded.Raw); // another station starts afresh
+        // Another station keeps the history, marked as the earlier station's.
+        Assert.Single(loaded.Raw);
+        Assert.Equal("AC500/2300000000001", loaded.StationAt(150));
+        Assert.True(loaded.FromOtherStation(200));
+        Assert.True(loaded.Add(400, 5, 5, 5));
+        Assert.Equal("AC300/1", loaded.StationAt(400));
+        Assert.False(loaded.FromOtherStation(400));
     }
 
     [Fact]
@@ -191,19 +198,25 @@ public class HistoryTests
             loaded.Save(csv, final: true);
             Assert.Equal(4, File.ReadAllLines(csv).Length - 1);
 
-            // Another station starts the file afresh.
+            // Another station: the file is written afresh, keeping the earlier minutes and saying whose they are.
             loaded.SetDevice("AC300/1");
             loaded.Add(400, 5, 5, 5);
             loaded.Save(csv, final: true);
-            Assert.Equal("PowerMonitor history,2,AC300/1\n390,5,5,5\n", File.ReadAllText(csv));
+            const string both = "PowerMonitor history,2,AC300/1\nstation,0,AC500/2300000000001\nstation,300,AC300/1\n" +
+                "90,100.2,10,50\n150,0,0,52\n210,30,3,53\n270,40,4,54\n390,5,5,5\n";
+            Assert.Equal(both, File.ReadAllText(csv));
+            var reloaded = History.Load(csv, t0.AddSeconds(420));
+            Assert.Equal("AC300/1", reloaded.Device);
+            Assert.True(reloaded.FromOtherStation(270));
+            Assert.False(reloaded.FromOtherStation(390));
 
             // A line cut short by a crash is skipped, and the next save writes the file afresh.
             File.AppendAllText(csv, "450,1");
             var cut = History.Load(csv, t0.AddSeconds(460));
-            Assert.Single(cut.Minutes);
+            Assert.Equal(5, cut.Minutes.Count);
             cut.Add(500, 6, 6, 6);
             cut.Save(csv, final: true);
-            Assert.Equal("PowerMonitor history,2,AC300/1\n390,5,5,5\n510,6,6,6\n", File.ReadAllText(csv));
+            Assert.Equal(both + "510,6,6,6\n", File.ReadAllText(csv));
         }
         finally
         {

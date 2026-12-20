@@ -128,10 +128,10 @@ public sealed record AppSettings
     /// <summary>The history chart's span in seconds: 15 minutes, an hour or a day (<see cref="ChartScale.Ranges"/>).</summary>
     public double ChartRange { get; set; } = 3600;
 
-    /// <summary>How much history to keep in memory for the chart, in minutes (<see cref="KeepChoices"/>).</summary>
+    /// <summary>How much history to keep minute by minute, up to 14 days (Settings sets whole days; earlier builds also 15 or 60 minutes). Older history is compacted and kept three years.</summary>
     public int HistoryKeepMinutes { get; set; } = DefaultKeepMinutes;
     public const int DefaultKeepMinutes = 7 * 1440;
-    public static readonly int[] KeepChoices = [15, 60, 1440, 7 * 1440, 14 * 1440];
+    public const int MinKeepMinutes = 15, MaxKeepDays = 14;
 
     /// <summary>
     /// "Fit graph": null for Automatic, where the chart's top is the station's capacity (the
@@ -278,7 +278,7 @@ public sealed record AppSettings
             if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };
             // A save interval Settings doesn't offer goes back to half an hour.
             if (s is not null && !SaveChoices.Contains(s.HistorySaveMinutes)) s = s with { HistorySaveMinutes = 30 };
-            if (s is not null && !KeepChoices.Contains(s.HistoryKeepMinutes)) s = s with { HistoryKeepMinutes = DefaultKeepMinutes };
+            if (s is not null && s.HistoryKeepMinutes is not (>= MinKeepMinutes and <= MaxKeepDays * 1440)) s = s with { HistoryKeepMinutes = DefaultKeepMinutes };
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };

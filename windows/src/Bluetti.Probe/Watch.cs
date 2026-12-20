@@ -75,7 +75,7 @@ static class Watch
             connects++;
             var previous = history.Device;
             if (history.SetDevice($"{station.Model}/{station.Serial}"))
-                Line($"{Now}  history: the saved history was for {previous}, not this station, so it starts over");
+                Line($"{Now}  history: the saved history came from {previous}; it's kept, and what comes next is this station's");
             var n = packs ?? settings.PacksFor(station.Serial);
             var packText = Reading.PackModels.Contains(station.Model)
                 ? $", battery {(n ?? 1) * Reading.PackWh:0} Wh ({n ?? 1} pack{(n is > 1 ? "s" : "")}, " +
