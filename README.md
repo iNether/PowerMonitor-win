@@ -69,7 +69,9 @@ Windows Settings; the app needs no pairing.
   the gathered history: what went out against what the battery lost, over
   stretches where the battery fell 10% or more with nothing charging it, once
   they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
-  by default, BLUETTI's figure for the AC500. The icon in the top-left corner opens this repository.
+  by default, BLUETTI's figure for the AC500. The battery's size comes from the
+  station when it reports one, else from the model's usual size (3072 Wh for each
+  AC300 or AC500 pack); Settings can set your own. The icon in the top-left corner opens this repository.
   The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in
@@ -81,13 +83,15 @@ Windows Settings; the app needs no pairing.
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
   the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**
   and **All** jump to the last 15 minutes, 3 hours, 24 hours or everything, and a
-  double-click shows everything again.
+  double-click shows everything again. The window's own chart zooms the same way;
+  its buttons go back to the last 15 minutes, hour or day, and a double-click to
+  the last 15 minutes.
 - **Outputs:** the AC and DC switches send a command only when you flip them,
   and ask first when you turn off an output that is powering something. Other
   apps and Home Assistant can switch them too, only with
   [remote control](#remote-control) turned on.
 - **Settings:** the station and how to connect, update interval, battery packs
-  (AC300 and AC500), a name for the station, inverter efficiency, taskbar
+  (AC300 and AC500), battery capacity, a name for the station, inverter efficiency, taskbar
   options, grid voltage limits, chart and history options, Start with Windows,
   language.
 - **Languages:** English, Українська, Deutsch, Français, Español, Italiano,
@@ -96,10 +100,10 @@ Windows Settings; the app needs no pairing.
 - Light and dark mode follow Windows.
 - **Notifications,** each with its switch in Settings: low battery (30% by
   default, changeable), battery charged (off by default; 100% or a level you
-  pick), grid voltage in the red, the grid going off or coming back, no
-  connection to the station for 5 minutes, and an output switched by another app
-  or Home Assistant. Each comes once when its line is crossed, and again only
-  once things are clearly back.
+  pick), grid voltage in the red, and, off by default, the grid going off or
+  coming back, no connection to the station for 5 minutes, and an output switched
+  by another app or Home Assistant. Each comes once when its line is crossed, and
+  again only once things are clearly back.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its
   own build (main or outages) is out. If so, it shows a notification once and
   **Update available** in the tray menu and Settings, linking the release page.

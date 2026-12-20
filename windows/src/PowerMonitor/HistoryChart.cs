@@ -20,8 +20,11 @@ using Windows.UI;
 
 namespace PowerMonitor;
 
-/// <summary>A stretch of time coloured on the chart, such as a planned outage: a strip along the bottom, and shading when <paramref name="Shade"/>.</summary>
-readonly record struct ChartBand(double From, double To, Color Colour, bool Shade, string Label);
+/// <summary>A stretch of time marked on the chart, such as a planned outage: a strip along the bottom, and shading while the mouse is over it.</summary>
+/// <param name="ShadeAlpha">How strong the shading is, 0 to 255.</param>
+/// <param name="Colour">A colour that isn't fully opaque gets no strip and its hover text in the text colour;
+/// a fully transparent one isn't shaded either.</param>
+readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30);
 
 sealed class HistoryChart
 {
@@ -29,22 +32,24 @@ sealed class HistoryChart
     static readonly Color Blue = Color.FromArgb(255, 0x0A, 0x84, 0xFF);
     static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
 
-    readonly Func<double> _range;
+    readonly Func<double, List<HistoryPoint>> _source;
+    readonly Func<double> _earliest;
     readonly Func<double> _kept;
-    readonly Action<double> _setRange;
+    readonly double[] _spans;
+    readonly bool _all;
+    readonly Func<double>? _home;
+    readonly Action<double>? _spanChosen;
     readonly Canvas _canvas = new() { Background = new SolidColorBrush(Colors.Transparent) };
     readonly Rectangle _selection = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-    // The full history window: where its points come from, and the stretch it shows.
-    readonly Func<double, List<HistoryPoint>>? _source;
-    readonly Func<double>? _earliest;
-    ChartView _view;
-    double? _dragFrom;
-    double _height;
-    List<ChartBand> _bands = [];
+    readonly Rectangle _bandShade = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly StackPanel _picker = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     readonly Line _hoverLine = new() { StrokeThickness = 1, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly Border _tip = new() { Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly StackPanel _tipLines = new() { Spacing = 1 };
+    ChartView _view;
+    double? _dragFrom;
+    double _height;
+    List<ChartBand> _bands = [];
     List<HistoryPoint> _points = [], _drawn = [];
     double _from, _to, _top;
     double? _custom, _capacity;
@@ -54,28 +59,29 @@ sealed class HistoryChart
     /// <summary>The window's chart: its button for the full history window was pressed.</summary>
     public event Action? FullHistoryRequested;
 
-    /// <summary>Coloured stretches for the times shown (the outages build's planned outages); none when null.</summary>
+    /// <summary>Marked stretches for the times shown (the outages build's planned outages); none when null.</summary>
     public Func<double, double, IEnumerable<ChartBand>>? Bands { get; set; }
 
-    /// <summary>The window's chart, 130 high, showing the last 15 minutes, hour or day.</summary>
-    public HistoryChart(Func<double> range, Func<double> kept, Action<double> setRange)
-        : this(range, kept, setRange, 130, null, null) { }
-
-    /// <summary>
-    /// The full history window's chart: <paramref name="source"/> gives the points of the last so many
-    /// seconds, <paramref name="earliest"/> the oldest time kept.
-    /// </summary>
-    public HistoryChart(Func<double, List<HistoryPoint>> source, Func<double> earliest, Func<double> kept)
-        : this(() => 0, kept, _ => { }, 320, source, earliest) { }
-
-    HistoryChart(Func<double> range, Func<double> kept, Action<double> setRange, double height,
-        Func<double, List<HistoryPoint>>? source, Func<double>? earliest)
+    /// <param name="source">The points of the last so many seconds: every reading for the last hour, minute averages before.</param>
+    /// <param name="earliest">The time of the oldest point kept.</param>
+    /// <param name="kept">How many seconds Settings keeps.</param>
+    /// <param name="spans">The buttons: seconds up to now.</param>
+    /// <param name="all">Also an All button, for everything kept.</param>
+    /// <param name="home">The span the chart opens on; everything kept when null.</param>
+    /// <param name="spanChosen">A button was pressed, to remember the span.</param>
+    /// <param name="fullButton">A button that opens the full history window.</param>
+    /// <param name="doubleClick">The span a double-click shows, up to now; everything kept when null.</param>
+    public HistoryChart(Func<double, List<HistoryPoint>> source, Func<double> earliest, Func<double> kept, double height,
+        double[] spans, bool all, Func<double>? home = null, Action<double>? spanChosen = null, bool fullButton = false,
+        double? doubleClick = null)
     {
-        _range = range;
-        _kept = kept;
-        _setRange = setRange;
         _source = source;
         _earliest = earliest;
+        _kept = kept;
+        _spans = spans;
+        _all = all;
+        _home = home;
+        _spanChosen = spanChosen;
         _height = height;
         _canvas.Height = height;
         var head = new Grid();
@@ -88,9 +94,8 @@ sealed class HistoryChart
         head.Children.Add(legend);
         Grid.SetColumn(_picker, 1);
         head.Children.Add(_picker);
-        if (source is null)
+        if (fullButton)
         {
-            // The window's chart opens the full history window.
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var full = new Button
             {
@@ -108,26 +113,29 @@ sealed class HistoryChart
         _tip.Child = _tipLines;
         _canvas.SizeChanged += (_, _) => Draw();
         _canvas.PointerMoved += (_, e) => Hover(e.GetCurrentPoint(_canvas).Position.X);
-        _canvas.PointerExited += (_, _) => { _hoverLine.Visibility = Visibility.Collapsed; _tip.Visibility = Visibility.Collapsed; };
+        _canvas.PointerExited += (_, _) => Leave();
         AutomationProperties.SetName(_canvas, Loc.T("History chart"));
-        if (_source is not null)
+        var now = Now;
+        _view = HomeView(now);
+        _canvas.PointerPressed += Pressed;
+        _canvas.PointerReleased += Released;
+        _canvas.PointerCaptureLost += (_, _) => { _dragFrom = null; _selection.Visibility = Visibility.Collapsed; };
+        _canvas.PointerWheelChanged += Wheel;
+        _canvas.DoubleTapped += (_, _) =>
         {
-            var now = Now;
-            _view = ChartView.Last(kept(), now, Earliest(now));
-            _canvas.PointerPressed += Pressed;
-            _canvas.PointerReleased += Released;
-            _canvas.PointerCaptureLost += (_, _) => { _dragFrom = null; _selection.Visibility = Visibility.Collapsed; };
-            _canvas.PointerWheelChanged += Wheel;
-            _canvas.DoubleTapped += (_, _) => SetView(ChartView.Last(_kept(), Now, Earliest(Now)));
-        }
+            var at = Now;
+            SetView(ChartView.Last(doubleClick ?? at - Earliest(at), at, Earliest(at)));
+        };
         Picker();
     }
 
     static double Now => DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
 
-    double Earliest(double now) => Math.Max(_earliest?.Invoke() ?? now, now - _kept());
+    double Earliest(double now) => Math.Max(_earliest(), now - _kept());
 
-    /// <summary>The full history window's chart height, to fill the window.</summary>
+    ChartView HomeView(double now) => ChartView.Last(_home?.Invoke() ?? now - Earliest(now), now, Earliest(now));
+
+    /// <summary>The chart's height, to fill the full history window.</summary>
     public double Height
     {
         get => _height;
@@ -140,21 +148,9 @@ sealed class HistoryChart
         }
     }
 
-    /// <summary>Redraws with the history's points for the chosen span, ending now.</summary>
+    /// <summary>Redraws the stretch shown, moving it along with new readings while it ends at now.</summary>
     /// <param name="custom">The top fixed in Settings, in watts; null for Automatic.</param>
     /// <param name="capacityWh">The station's capacity with the packs it has; null if unknown.</param>
-    public void Show(List<HistoryPoint> points, double? custom, double? capacityWh)
-    {
-        _points = points;
-        _custom = custom;
-        _capacity = capacityWh;
-        _to = Now;
-        _from = _to - _range();
-        Picker();
-        Draw();
-    }
-
-    /// <summary>The full history window: redraws its stretch, moving it along with new readings while it ends at now.</summary>
     public void Refresh(double? custom, double? capacityWh)
     {
         _custom = custom;
@@ -163,7 +159,7 @@ sealed class HistoryChart
         // Following: the right edge was at the last redraw's now, so it moves on to this one.
         // Showing everything kept, it keeps showing everything.
         if (_view.Follows(_lastNow))
-            _view = _view.From <= Earliest(_lastNow) + 1 ? new ChartView(Earliest(now), now) : new ChartView(_view.From + (now - _lastNow), now);
+            _view = _all && _view.From <= Earliest(_lastNow) + 1 ? new ChartView(Earliest(now), now) : new ChartView(_view.From + (now - _lastNow), now);
         SetView(_view);
     }
 
@@ -175,8 +171,7 @@ sealed class HistoryChart
         _view = view.Clamp(Earliest(now), now);
         _lastNow = now;
         (_from, _to) = (_view.From, _view.To);
-        // Every reading for the last hour, the minute averages before that.
-        _points = _view.Inside(_source!(now - _from));
+        _points = _view.Inside(_source(now - _from));
         Picker();
         Draw();
     }
@@ -225,6 +220,7 @@ sealed class HistoryChart
         SetView(p.Properties.IsHorizontalMouseWheel || shift
             ? _view.Pan((p.Properties.IsHorizontalMouseWheel ? 1 : -1) * notches * 0.1, Earliest(now), now)
             : _view.Zoom(TimeAt(p.Position.X), Math.Pow(ChartView.WheelFactor, -notches), Earliest(now), now));
+        // The window around the chart doesn't scroll as well.
         e.Handled = true;
     }
 
@@ -233,64 +229,35 @@ sealed class HistoryChart
     string _pickerShown = "";
 
     /// <summary>
-    /// The span buttons: 15 min, 1 h, 24 h, the chosen one filled; none longer than the history kept.
-    /// Built again only when the choice or the spans on offer change, so they don't flicker with each reading.
+    /// The span buttons, the one shown filled while the chart ends at now; none longer than the history kept.
+    /// Built again only when that changes, so they don't flicker with each reading.
     /// </summary>
     void Picker()
     {
         var now = Now;
-        // The window's buttons change with which one is on and how much is kept, not with each reading.
-        var shown = _source is null ? $"{_range()}|{_kept()}"
-            : $"{_view.Follows(now)}|{Math.Round(_view.Span)}|{Math.Round((now - Earliest(now)) / 600)}";
+        var all = now - Earliest(now);
+        var shown = $"{_view.Follows(now)}|{Math.Round(_view.Span)}|{Math.Round(_kept())}|{(_all ? Math.Round(all / 600) : 0)}";
         if (shown == _pickerShown && _picker.Children.Count > 0) return;
         _pickerShown = shown;
         _picker.Children.Clear();
-        if (_source is not null)
+        var choices = _spans.Where(s => _all ? s < all : s <= _kept())
+            .Select(s => (Seconds: s, Label: s < 3600 ? Loc.F("{0} min", s / 60) : Loc.F("{0} h", s / 3600), All: false)).ToList();
+        if (_all) choices.Add((all, Loc.T("All"), true));
+        foreach (var (seconds, label, isAll) in choices)
         {
-            ExplorerPicker();
-            return;
-        }
-        foreach (var (seconds, label) in new[] { (900.0, Loc.F("{0} min", 15)), (3600.0, Loc.F("{0} h", 1)), (86400.0, Loc.F("{0} h", 24)) })
-        {
-            if (seconds > _kept()) continue;
-            var on = _range() == seconds;
+            var on = _view.Follows(now) && (isAll ? _view.From <= Earliest(now) + 1 : Math.Abs(_view.Span - seconds) < 1);
             var button = new ToggleButton
             {
                 Content = label, IsChecked = on, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinWidth = 0, MinHeight = 0,
             };
-            AutomationProperties.SetName(button, Loc.F("Last {0}", label));
+            AutomationProperties.SetName(button, isAll ? Loc.T("All") : Loc.F("Last {0}", label));
             button.Click += (_, _) =>
             {
                 // A ToggleButton unchecks itself when the chosen span is pressed again.
                 button.IsChecked = true;
-                _setRange(seconds);
-            };
-            _picker.Children.Add(button);
-        }
-    }
-
-    /// <summary>The full history window's buttons: the last 15 minutes, 3 hours, 24 hours, or all of it.</summary>
-    void ExplorerPicker()
-    {
-        var now = Now;
-        var earliest = Earliest(now);
-        var all = now - earliest;
-        var choices = ChartView.Spans.Where(s => s < all)
-            .Select(s => (s, s < 3600 ? Loc.F("{0} min", s / 60) : Loc.F("{0} h", s / 3600)))
-            .Append((all, Loc.T("All"))).ToList();
-        foreach (var (seconds, label) in choices)
-        {
-            var on = _view.Follows(now) && (seconds == all ? _view.From <= earliest + 1 : Math.Abs(_view.Span - seconds) < 1);
-            var button = new ToggleButton
-            {
-                Content = label, IsChecked = on, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinWidth = 0, MinHeight = 0,
-            };
-            AutomationProperties.SetName(button, seconds == all ? Loc.T("All") : Loc.F("Last {0}", label));
-            button.Click += (_, _) =>
-            {
-                button.IsChecked = true;
                 var at = Now;
-                SetView(ChartView.Last(seconds == all ? at - Earliest(at) : seconds, at, Earliest(at)));
+                if (!isAll) _spanChosen?.Invoke(seconds);
+                SetView(ChartView.Last(isAll ? at - Earliest(at) : seconds, at, Earliest(at)));
             };
             _picker.Children.Add(button);
         }
@@ -323,18 +290,15 @@ sealed class HistoryChart
         var labels = Brush("TextFillColorSecondaryBrush");
         _top = ChartScale.Top(_custom, _capacity, _points.Count == 0 ? 0 : _points.Max(p => Math.Max(p.Input, p.Output)));
 
-        // Planned stretches under everything: faint shading for an outage, a strip along the bottom for each.
+        // Marked stretches under everything: a strip along the bottom for each, and shading
+        // for the one under the mouse.
         _bands = Bands?.Invoke(_from, _to).Where(b => b.To > _from && b.From < _to).ToList() ?? [];
+        _bandShade.Visibility = Visibility.Collapsed;
+        _canvas.Children.Add(_bandShade);
         foreach (var b in _bands)
         {
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
-            if (x2 - x1 < 0.5) continue;
-            if (b.Shade)
-            {
-                var shade = new Rectangle { Width = x2 - x1, Height = PlotHeight, Fill = new SolidColorBrush(Color.FromArgb(0x26, b.Colour.R, b.Colour.G, b.Colour.B)) };
-                Canvas.SetLeft(shade, x1);
-                _canvas.Children.Add(shade);
-            }
+            if (x2 - x1 < 0.5 || b.Colour.A < 255) continue;
             var strip = new Rectangle { Width = x2 - x1, Height = StripHeight, Fill = new SolidColorBrush(b.Colour) };
             Canvas.SetLeft(strip, x1);
             Canvas.SetTop(strip, PlotHeight - StripHeight);
@@ -361,7 +325,7 @@ sealed class HistoryChart
             _canvas.Children.Add(block);
         }
 
-        if (_source is not null)
+        // The stretch being dragged across, to zoom into.
         {
             _selection.Fill = new SolidColorBrush(Color.FromArgb(0x30, Blue.R, Blue.G, Blue.B));
             _selection.Stroke = new SolidColorBrush(Blue);
@@ -371,7 +335,7 @@ sealed class HistoryChart
 
         if (_points.Count == 0)
         {
-            var empty = new TextBlock { Text = "Collecting data...", Style = Style("BodyTextBlockStyle"), Foreground = labels };
+            var empty = new TextBlock { Text = Loc.T("No data"), Style = Style("BodyTextBlockStyle"), Foreground = labels };
             empty.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(empty, LeftAxis + (PlotWidth - empty.DesiredSize.Width) / 2);
             Canvas.SetTop(empty, (PlotHeight - empty.DesiredSize.Height) / 2);
@@ -423,26 +387,56 @@ sealed class HistoryChart
     }
 
     /// <summary>A line at the point nearest the mouse, and its values in the top corner.</summary>
+    void Leave()
+    {
+        _hoverLine.Visibility = Visibility.Collapsed;
+        _tip.Visibility = Visibility.Collapsed;
+        _bandShade.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Shades the marked stretch under the mouse, in its own colour.</summary>
+    void ShadeBand(double t)
+    {
+        _bandShade.Visibility = Visibility.Collapsed;
+        foreach (var b in _bands)
+        {
+            if (t < b.From || t >= b.To) continue;
+            if (b.Colour.A == 0) return;
+            double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
+            _bandShade.Width = Math.Max(1, x2 - x1);
+            _bandShade.Height = PlotHeight;
+            _bandShade.Fill = new SolidColorBrush(Color.FromArgb(b.ShadeAlpha, b.Colour.R, b.Colour.G, b.Colour.B));
+            Canvas.SetLeft(_bandShade, x1);
+            Canvas.SetTop(_bandShade, 0);
+            _bandShade.Visibility = Visibility.Visible;
+            return;
+        }
+    }
+
     void Hover(double x)
     {
         Drag(x);
+        if (x >= LeftAxis && x <= LeftAxis + PlotWidth) ShadeBand(TimeAt(x));
         if (_drawn.Count == 0) return;
         var t = _from + (x - LeftAxis) / PlotWidth * (_to - _from);
         var p = _drawn.MinBy(q => Math.Abs(q.T - t))!;
-        _hoverLine.X1 = _hoverLine.X2 = X(p.T);
+        // The line follows the mouse; the values are the nearest point's.
+        x = Math.Clamp(x, LeftAxis, LeftAxis + PlotWidth);
+        _hoverLine.X1 = _hoverLine.X2 = x;
         _hoverLine.Visibility = Visibility.Visible;
         _tipLines.Children.Clear();
-        var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(p.T * 1000)).ToLocalTime().ToString(ChartScale.HoverFormat(_to - _from), Loc.Culture);
+        var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(Math.Clamp(t, _from, _to) * 1000)).ToLocalTime().ToString(ChartScale.HoverFormat(_to - _from), Loc.Culture);
         _tipLines.Children.Add(Tip(time, Brush("TextFillColorPrimaryBrush")));
         foreach (var b in _bands)
-            if (p.T >= b.From && p.T < b.To && b.Label.Length > 0) _tipLines.Children.Add(Tip(b.Label, new SolidColorBrush(b.Colour)));
+            if (t >= b.From && t < b.To && b.Label.Length > 0)
+                _tipLines.Children.Add(Tip(b.Label, b.Colour.A < 255 ? Brush("TextFillColorPrimaryBrush") : new SolidColorBrush(b.Colour)));
         _tipLines.Children.Add(Tip(Loc.F("In {0}", Format.Power(p.Input)), Brush("SystemFillColorSuccessBrush")));
         _tipLines.Children.Add(Tip(Loc.F("Out {0}", Format.Power(p.Output)), new SolidColorBrush(Orange)));
         _tipLines.Children.Add(Tip(Loc.F("Battery {0}%", p.Soc.ToString("0")), new SolidColorBrush(Blue)));
         _tip.Visibility = Visibility.Visible;
         // In the corner away from the mouse, so it never covers the line being read.
         _tip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var left = X(p.T) > LeftAxis + PlotWidth / 2;
+        var left = x > LeftAxis + PlotWidth / 2;
         Canvas.SetLeft(_tip, left ? LeftAxis + 4 : LeftAxis + PlotWidth - _tip.DesiredSize.Width - 4);
         Canvas.SetTop(_tip, 2);
     }

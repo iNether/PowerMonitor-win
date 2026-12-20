@@ -15,7 +15,7 @@ public class NotifierTests
     /// <summary>A notifier fed readings a step apart, as the app does.</summary>
     sealed class Feed
     {
-        public AppSettings Settings = new();
+        public AppSettings Settings = new() { NotifyGrid = true, NotifyDisconnected = true, NotifyRemoteSwitch = true };
         public readonly Notifier Notifier;
         DateTimeOffset _now = T0;
 
@@ -153,5 +153,18 @@ public class NotifierTests
         var s = AppSettings.FromJson("""{"lowBatteryPercent": 0, "chargedPercent": 150}""")!;
         Assert.Equal(30, s.LowBatteryPercent);
         Assert.Equal(100, s.ChargedPercent);
+    }
+
+    [Fact]
+    public void FreshSettingsNotifyOnlyLowBatteryAndTheRedGridVoltage()
+    {
+        var s = new AppSettings();
+        Assert.True(s.NotifyLowBattery);
+        Assert.Equal(30, s.LowBatteryPercent);
+        Assert.False(s.NotifyCharged);
+        Assert.True(s.NotifyGridRange);
+        Assert.False(s.NotifyGrid);
+        Assert.False(s.NotifyDisconnected);
+        Assert.False(s.NotifyRemoteSwitch);
     }
 }

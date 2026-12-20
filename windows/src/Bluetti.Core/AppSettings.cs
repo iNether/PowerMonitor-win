@@ -95,12 +95,12 @@ public sealed record AppSettings
     public int ChargedPercent { get; set; } = 100;
     /// <summary>Grid voltage in the red range of <see cref="GridRange"/>.</summary>
     public bool NotifyGridRange { get; set; } = true;
-    /// <summary>The grid going off or coming back.</summary>
-    public bool NotifyGrid { get; set; } = true;
-    /// <summary>No reading for 5 minutes.</summary>
-    public bool NotifyDisconnected { get; set; } = true;
-    /// <summary>Another app or Home Assistant switched the AC or DC output.</summary>
-    public bool NotifyRemoteSwitch { get; set; } = true;
+    /// <summary>The grid going off or coming back. Off by default.</summary>
+    public bool NotifyGrid { get; set; }
+    /// <summary>No reading for 5 minutes. Off by default.</summary>
+    public bool NotifyDisconnected { get; set; }
+    /// <summary>Another app or Home Assistant switched the AC or DC output. Off by default.</summary>
+    public bool NotifyRemoteSwitch { get; set; }
     public const int DefaultLowBattery = 30, MinNoticePercent = 5, MaxNoticePercent = 100;
 
     /// <summary>"Check for updates": once at launch, ask GitHub whether a newer release of this build is out. On by default.</summary>
@@ -143,6 +143,9 @@ public sealed record AppSettings
     public bool? AutoEfficiency { get; set; }
     /// <summary>The efficiency learned from the history (<see cref="EfficiencyEstimate"/>); kept when the history moves on.</summary>
     public int? LearnedEfficiency { get; set; }
+    /// <summary>"Battery capacity: Custom": the usable size in Wh, over what the station reports and the table. Null: Automatic.</summary>
+    public double? CustomCapacityWh { get; set; }
+    public const double MinCapacityWh = 50, MaxCapacityWh = 200_000;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool EfficiencyIsAuto => AutoEfficiency ?? InverterEfficiency == DefaultEfficiency;
@@ -243,6 +246,7 @@ public sealed record AppSettings
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };
+            if (s is not null && s.CustomCapacityWh is not (null or (>= MinCapacityWh and <= MaxCapacityWh))) s = s with { CustomCapacityWh = null };
             if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
             if (s is not null && s.LowBatteryPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { LowBatteryPercent = DefaultLowBattery };
             if (s is not null && s.ChargedPercent is not (> MinNoticePercent and <= MaxNoticePercent)) s = s with { ChargedPercent = 100 };

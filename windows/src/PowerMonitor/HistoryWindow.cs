@@ -28,7 +28,8 @@ sealed class HistoryWindow : Window
         Title = Loc.T("Power Monitor history");
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
-        _chart = new HistoryChart(host.HistoryPoints, host.HistoryEarliest, () => host.Settings.HistoryKeepMinutes * 60.0) { Bands = bands };
+        _chart = new HistoryChart(host.HistoryPoints, host.HistoryEarliest, () => host.Settings.HistoryKeepMinutes * 60.0, 320,
+            ChartView.Spans, all: true) { Bands = bands };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var hint = new TextBlock
