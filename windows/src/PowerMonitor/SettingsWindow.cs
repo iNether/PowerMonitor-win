@@ -345,7 +345,7 @@ sealed class SettingsWindow : Window
             Loc.T("For reporting a problem: connection steps and errors go to connection.log, and where the taskbar text sits to taskbar.log, in the settings folder. Serial numbers and Bluetooth addresses are hidden. Off: neither file is written."));
 
         Describe(_shutdownOnLow, Loc.T("Shut down this PC when the battery is low"), null,
-            Loc.T("When the station's charge is at or below this level and nothing is charging it, a one-minute countdown with Cancel comes up, then Windows shuts down. After a Cancel it asks again only once the charge has risen 5% above the level. Every shutdown is written to control.log."));
+            Loc.T("When the station's charge is at or below this level and nothing is charging it, a one-minute countdown with Cancel comes up, then Windows shuts down. Open apps are closed even if one would hold the shutdown up, so unsaved work is lost. After a Cancel it asks again only once the charge has risen 5% above the level. Every shutdown is written to control.log."));
         _shutdownOnLow.Toggled += (_, _) => _shutdownPercent.Visibility = _shutdownOnLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_notifyLow, Loc.T("Low battery"), null,
             Loc.T("Once when the battery falls to this level while nothing charges it, and again only after it has charged 5% above it."));

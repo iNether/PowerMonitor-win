@@ -216,16 +216,9 @@ sealed partial class App : Application, IXamlMetadataProvider
                     : "Shutdown: stopped, the battery is charging or the option is off.");
                 return;
             }
-            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down.");
+            Bluetti.Core.LocalApi.ControlLog.Note("Shutdown: shutting Windows down, closing open apps.");
             host.SaveNow();
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
-            }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                Bluetti.Core.LocalApi.ControlLog.Note($"Shutdown: Windows refused ({e.Message}).");
-            }
+            SystemShutdown.Force();
         };
         window.Start();
     }
