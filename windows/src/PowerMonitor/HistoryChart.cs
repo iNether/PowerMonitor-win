@@ -22,6 +22,7 @@ namespace PowerMonitor;
 
 /// <summary>A stretch of time marked on the chart, such as a planned outage: a strip along the bottom, and shading while the mouse is over it.</summary>
 /// <param name="ShadeAlpha">How strong the shading is, 0 to 255.</param>
+/// <param name="Colour">A transparent colour leaves the stretch unmarked; only the hover box names it.</param>
 readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30);
 
 sealed class HistoryChart
@@ -296,7 +297,7 @@ sealed class HistoryChart
         foreach (var b in _bands)
         {
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
-            if (x2 - x1 < 0.5) continue;
+            if (x2 - x1 < 0.5 || b.Colour.A == 0) continue;
             var strip = new Rectangle { Width = x2 - x1, Height = StripHeight, Fill = new SolidColorBrush(b.Colour) };
             Canvas.SetLeft(strip, x1);
             Canvas.SetTop(strip, PlotHeight - StripHeight);
@@ -399,6 +400,7 @@ sealed class HistoryChart
         foreach (var b in _bands)
         {
             if (t < b.From || t >= b.To) continue;
+            if (b.Colour.A == 0) return;
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
             _bandShade.Width = Math.Max(1, x2 - x1);
             _bandShade.Height = PlotHeight;
@@ -423,7 +425,8 @@ sealed class HistoryChart
         var time = DateTimeOffset.FromUnixTimeMilliseconds((long)(p.T * 1000)).ToLocalTime().ToString(ChartScale.HoverFormat(_to - _from), Loc.Culture);
         _tipLines.Children.Add(Tip(time, Brush("TextFillColorPrimaryBrush")));
         foreach (var b in _bands)
-            if (p.T >= b.From && p.T < b.To && b.Label.Length > 0) _tipLines.Children.Add(Tip(b.Label, new SolidColorBrush(b.Colour)));
+            if (p.T >= b.From && p.T < b.To && b.Label.Length > 0)
+                _tipLines.Children.Add(Tip(b.Label, b.Colour.A == 0 ? Brush("TextFillColorPrimaryBrush") : new SolidColorBrush(b.Colour)));
         _tipLines.Children.Add(Tip(Loc.F("In {0}", Format.Power(p.Input)), Brush("SystemFillColorSuccessBrush")));
         _tipLines.Children.Add(Tip(Loc.F("Out {0}", Format.Power(p.Output)), new SolidColorBrush(Orange)));
         _tipLines.Children.Add(Tip(Loc.F("Battery {0}%", p.Soc.ToString("0")), new SolidColorBrush(Blue)));
