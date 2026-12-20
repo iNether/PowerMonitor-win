@@ -20,6 +20,7 @@
  "At or above (%)": "На рівні або вище (%)",
  "At or below (%)": "На рівні або нижче (%)",
  "Attach to the taskbar": "Прикріпити до панелі завдань",
+ "Autodetected as: {0}": "Визначено як: {0}",
  "Automatic": "Автоматично",
  "Automatic needs Gather Data. {0}% until then.": "Для автоматичного режиму потрібен збір даних. До того {0}%.",
  "Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. Custom: a top you choose, in watts.": "Автоматично: верх графіка дорівнює ємності станції з її батарейними модулями, тож за 3072 Вт·год верх становить 3072 Вт. Вручну: верх, який ви задаєте самі, у ватах.",

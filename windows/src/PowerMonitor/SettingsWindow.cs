@@ -670,7 +670,7 @@ sealed class SettingsWindow : Window
             _name.Text = _draft.NameFor(named) ?? "";
             _name.PlaceholderText = station.Model ?? station.Name;
             // The serial number shows only here, not on the window: it's in every screenshot of that.
-            _nameNote.Text = Loc.F("Serial number {0}", named);
+            _nameNote.Text = Loc.F("Serial number {0}", named) + "\n" + Loc.F("Autodetected as: {0}", Detected(station));
             Tip(_name, Loc.T("Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model."));
         }
         else
@@ -1421,6 +1421,13 @@ sealed class SettingsWindow : Window
     void Paint()
     {
         foreach (var (swatch, shown) in _swatches) swatch.Background = new SolidColorBrush(shown());
+    }
+
+    /// <summary>The brand and model the app recognised: "BLUETTI AC500".</summary>
+    string Detected(StationInfo station)
+    {
+        var brand = (_host.Latest?.Brand ?? Brand.Bluetti).DisplayName();
+        return station.Model.StartsWith(brand, StringComparison.OrdinalIgnoreCase) ? station.Model : $"{brand} {station.Model}";
     }
 
     /// <summary>Automatic says where the size comes from; Custom shows the size's box.</summary>
