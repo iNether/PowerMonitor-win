@@ -106,7 +106,9 @@ Windows Settings; the app needs no pairing.
   again only once things are clearly back.
 - **Shut down the PC on a low battery** (off by default): when the station's
   charge is at or below a level you set (10% by default) and nothing is charging
-  it, a one-minute countdown with Cancel comes up, then Windows shuts down. After
+  it, a one-minute countdown with Cancel comes up, then Windows shuts down. Open
+  apps are closed even if one would hold the shutdown up, so unsaved work is lost;
+  no administrator rights are needed. After
   a Cancel it asks again only once the charge has risen 5% above the level. Each
   shutdown is written to control.log.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its

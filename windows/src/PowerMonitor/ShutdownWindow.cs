@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The countdown before Power Monitor shuts the PC down for a low battery (Settings, off by
-// default): a small window on top of the others with the seconds left, Cancel, and Shut
+// default; open apps are closed, see SystemShutdown): a small window on top of the others with the seconds left, Cancel, and Shut
 // down now. It stops by itself if the battery starts charging or the option is turned off.
 
 using Bluetti.Core;
@@ -14,7 +14,7 @@ namespace PowerMonitor;
 
 sealed class ShutdownWindow : Window
 {
-    const double WidthDip = 380, HeightDip = 190;
+    const double WidthDip = 400, HeightDip = 210;
     readonly TextBlock _title = new() { FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _detail = new() { TextWrapping = TextWrapping.Wrap };
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -31,7 +31,7 @@ sealed class ShutdownWindow : Window
         Title = "Power Monitor";
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
-        _detail.Text = Loc.F("The station's battery is at {0}%.", Math.Round(soc));
+        _detail.Text = Loc.F("The station's battery is at {0}%.", Math.Round(soc)) + " " + Loc.T("Open apps will be closed, and unsaved work will be lost.");
         _detail.Foreground = ThemeBrushes.Brush("TextFillColorSecondaryBrush");
         var cancel = new Button { Content = Loc.T("Cancel"), Style = Application.Current.Resources["AccentButtonStyle"] as Style, MinWidth = 110 };
         var now = new Button { Content = Loc.T("Shut down now"), MinWidth = 110 };
