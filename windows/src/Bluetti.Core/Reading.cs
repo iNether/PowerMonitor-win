@@ -32,8 +32,13 @@ public sealed record Reading
     public static readonly IReadOnlySet<string> PackModels = new HashSet<string> { "AC300", "AC500" };
     public const double PackWh = 3072;
 
-    /// <summary>Usable capacity in Wh.</summary>
+    /// <summary>Usable capacity in Wh: the size set in Settings, else what the station reports, else the table.</summary>
     public double? CapacityWhNow =>
+        CustomCapacityWh is > 0 ? CustomCapacityWh
+        : AutoCapacityWh;
+
+    /// <summary>Usable capacity in Wh without the size set in Settings: what the station reports, else the table.</summary>
+    public double? AutoCapacityWh =>
         ReportedCapacityWh is > 0 ? ReportedCapacityWh
         : PackModels.Contains(Model) ? (Packs is > 0 and <= 6 ? Packs.Value : 1) * PackWh
         : CapacityWh.TryGetValue(Model, out var cap) ? cap : Brands.Drivers.Capacity(Model);
@@ -91,6 +96,8 @@ public sealed record Reading
     public double? BatteryAmps { get; init; }
     /// <summary>The battery's size in Wh as the device reports it; it wins over the model tables.</summary>
     public double? ReportedCapacityWh { get; init; }
+    /// <summary>The battery size set in Settings (Custom); null on Automatic.</summary>
+    public double? CustomCapacityWh { get; init; }
 
     public double TotalIn => (AcIn ?? 0) + (DcIn ?? 0);
     public double TotalOut => (AcOut ?? 0) + (DcOut ?? 0);

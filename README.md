@@ -69,7 +69,9 @@ Windows Settings; the app needs no pairing.
   the gathered history: what went out against what the battery lost, over
   stretches where the battery fell 10% or more with nothing charging it, once
   they add up to 20%. Until then, or on Custom, it's the figure in Settings: 90%
-  by default, BLUETTI's figure for the AC500. The icon in the top-left corner opens this repository.
+  by default, BLUETTI's figure for the AC500. The battery's size comes from the
+  station when it reports one, else from the model's usual size (3072 Wh for each
+  AC300 or AC500 pack); Settings can set your own. The icon in the top-left corner opens this repository.
   The window can be detached from the taskbar.
 - **Chart:** power and battery over the last 15 minutes, hour or 24 hours. Its
   top is the station's capacity (the AC300 and AC500 with the packs set in
@@ -89,7 +91,7 @@ Windows Settings; the app needs no pairing.
   apps and Home Assistant can switch them too, only with
   [remote control](#remote-control) turned on.
 - **Settings:** the station and how to connect, update interval, battery packs
-  (AC300 and AC500), a name for the station, inverter efficiency, taskbar
+  (AC300 and AC500), battery capacity, a name for the station, inverter efficiency, taskbar
   options, grid voltage limits, chart and history options, Start with Windows,
   language.
 - **Languages:** English, Українська, Deutsch, Français, Español, Italiano,
