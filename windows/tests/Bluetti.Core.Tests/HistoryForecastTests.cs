@@ -35,5 +35,16 @@ public class HistoryForecastTests
             new GridOffProjection(300, 60, 369) { HistoryMinutes = 360 }.UntilByHistory(now));
         Assert.Equal("At the usual load of the last 25 min: nothing draws power",
             new GridOffProjection(0, 60, null) { HistoryMinutes = 25 }.UntilByHistory(now));
+        Assert.Equal("At the usual load of the last 7 days: until 15:09 (~6 h 9 min)",
+            new GridOffProjection(300, 60, 369) { HistoryMinutes = 7 * 1440 - 3 }.UntilByHistory(now));
     }
+
+    [Theory]
+    [InlineData(25, "25 min")]
+    [InlineData(360, "6 h")]
+    [InlineData(3 * 1440 + 10, "72 h")]
+    [InlineData(7 * 1440 - 3, "7 days")]
+    [InlineData(14 * 1440, "14 days")]
+    public void SpanReadsInHoursOrDays(int minutes, string text) =>
+        Assert.Equal(text, GridOffProjection.Span(minutes));
 }

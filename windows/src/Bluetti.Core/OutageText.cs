@@ -46,8 +46,14 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
 
     /// <summary>The same at the history's average load: "At the usual load of the last 6 h: until 23:40 (~8 h 40 min)".</summary>
     public string UntilByHistory(DateTimeOffset now) => Minutes is { } m
-        ? Loc.F("At the usual load of the last {0}: until {1} (~{2})", Format.Minutes(HistoryMinutes), Day(now, now.AddMinutes(m)), Format.Minutes(m))
-        : Loc.F("At the usual load of the last {0}: nothing draws power", Format.Minutes(HistoryMinutes));
+        ? Loc.F("At the usual load of the last {0}: until {1} (~{2})", Span(HistoryMinutes), Day(now, now.AddMinutes(m)), Format.Minutes(m))
+        : Loc.F("At the usual load of the last {0}: nothing draws power", Span(HistoryMinutes));
+
+    /// <summary>How much history: "25 min", "6 h", "72 h" up to 4 days, then "7 days".</summary>
+    public static string Span(int minutes) =>
+        minutes < 1440 ? Format.Minutes(minutes)
+        : minutes < 5 * 1440 ? Loc.F("{0} h", (int)Math.Round(minutes / 60.0))
+        : Loc.F("{0} days", (int)Math.Round(minutes / 1440.0));
 
     /// <summary>"21:09" today, "tomorrow 03:10" the next day, "Sat 03:10" after that (Kyiv days).</summary>
     static string Day(DateTimeOffset now, DateTimeOffset at)
