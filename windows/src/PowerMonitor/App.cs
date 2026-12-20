@@ -377,7 +377,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_host is not { Outages.On: true } host) return [];
         var colours = host.Settings.ScheduleColours;
         var on = Colour(colours.On) ?? ThemeColour("SystemFillColorSuccessBrush");
-        var off = Colour(colours.Off) ?? ThemeColour("TextFillColorPrimaryBrush");
+        // A dark grey for a planned outage, shaded more strongly, unless the schedule has its own colour for it.
+        var off = Colour(colours.Off) ?? Windows.UI.Color.FromArgb(255, 0x4A, 0x4A, 0x4A);
         // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
         var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
         return OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
@@ -389,7 +390,7 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Slot.Off => Loc.T("Planned: outage"),
                     Slot.Maybe => Loc.T("Planned: possible outage"),
                     _ => Loc.T("Planned: power on"),
-                }));
+                }, s.Slot == Slot.Off ? (byte)0x70 : (byte)0x30));
     };
 
     static Windows.UI.Color? Colour(string? text) =>
