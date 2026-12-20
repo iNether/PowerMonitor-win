@@ -138,7 +138,9 @@ sealed class SettingsWindow : Window
     readonly NumberBox _packs = new() { Header = Loc.T("Battery packs"), Minimum = 1, Maximum = 6, SmallChange = 1, Width = 200,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly TextBlock _packsNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
-    readonly ComboBox _capacityMode = new() { Header = Loc.T("Battery capacity"), Width = 260 };
+    readonly ComboBox _model = new() { Header = Loc.T("Model"), Width = 260 };
+    // What each of _model's items stands for: null (as detected), a model, or Custom.
+    readonly List<string?> _modelChoices = [];
     readonly TextBlock _capacityNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly NumberBox _capacity = new() { Header = Loc.T("Battery capacity (Wh)"), Minimum = AppSettings.MinCapacityWh, Maximum = AppSettings.MaxCapacityWh,
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
@@ -210,11 +212,9 @@ sealed class SettingsWindow : Window
             _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : m < 2880 ? Loc.F("{0} hours", m / 60) : Loc.F("{0} days", m / 1440));
         Tip(_keep, Loc.T("How far back the history goes; the window's chart shows up to 24 hours of it, and Full history all of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
         Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
-        _capacityMode.Items.Add(Loc.T("Automatic"));
-        _capacityMode.Items.Add(Loc.T("Custom"));
-        Tip(_capacityMode, Loc.T("Automatic: the size the station reports, or else the model's usual size (3072 Wh for each AC300 or AC500 pack). Custom: a size you choose, for the time until empty or full, the inverter efficiency and the chart."));
+        Tip(_model, Loc.T("Autodetected: the model the app recognised, with the battery size the station reports or the model's usual size (3072 Wh for each AC300 or AC500 pack). Pick another model if it was recognised wrongly, or Custom to enter the battery's size yourself. It changes the battery size used for the time until empty or full, the inverter efficiency and the chart, not how the app reads the station."));
         Tip(_capacity, Loc.T("The battery's usable size in watt-hours."));
-        _capacityMode.SelectionChanged += (_, _) => ShowCapacity();
+        _model.SelectionChanged += (_, _) => ShowCapacity();
         _efficiencyMode.Items.Add(Loc.T("Automatic"));
         _efficiencyMode.Items.Add(Loc.T("Custom"));
         Tip(_efficiencyMode, Loc.T("Automatic: worked out from the times the battery ran down with nothing charging it, comparing what went out with what the battery lost. Custom: a figure you choose."));
@@ -523,12 +523,14 @@ sealed class SettingsWindow : Window
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle") });
         _stationPanel.Children.Add(Pair(_name, _nameNote));
+        _stationPanel.Children.Add(Pair(_model, _capacityNote));
+        _stationPanel.Children.Add(_capacity);
         _stationPanel.Children.Add(_connection);
         _stationPanel.Children.Add(_bluetoothPanel);
         _stationPanel.Children.Add(_wifiPanel);
         _stationPanel.Children.Add(_inverterPanel);
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
-        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_capacityMode, _capacityNote), _capacity, Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
+        var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
         root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
@@ -629,9 +631,6 @@ sealed class SettingsWindow : Window
         _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
         _efficiency.Value = _draft.InverterEfficiency;
         _efficiencyMode.SelectedIndex = _draft.EfficiencyIsAuto ? 0 : 1;
-        _capacity.Value = _draft.CustomCapacityWh ?? _host.Latest?.AutoCapacityWh ?? Reading.PackWh;
-        _capacityMode.SelectedIndex = _draft.CustomCapacityWh is null ? 0 : 1;
-        ShowCapacity();
         ShowEfficiency();
         _fit.SelectedIndex = _draft.ChartTopWatts is null ? 0 : 1;
         _fitTop.Value = _draft.ChartTopWatts ?? _host.Latest?.CapacityWhNow ?? 3000;
@@ -671,13 +670,28 @@ sealed class SettingsWindow : Window
             _name.PlaceholderText = station.Model ?? station.Name;
             // The serial number shows only here, not on the window: it's in every screenshot of that.
             _nameNote.Text = Loc.F("Serial number {0}", named) + "\n" + Loc.F("Autodetected as: {0}", Detected(station));
+            // The models of the same brand, then Custom; the station's own pick selected.
+            _modelChoices.Add(null);
+            _model.Items.Add(Loc.F("Autodetected ({0})", station.Model));
+            foreach (var m in ModelCatalog.For(_host.Latest?.Brand ?? Brand.Bluetti))
+            {
+                _modelChoices.Add(m);
+                _model.Items.Add(m);
+            }
+            _modelChoices.Add(AppSettings.CustomModel);
+            _model.Items.Add(Loc.T("Custom"));
+            var picked = _draft.ModelFor(named);
+            _model.SelectedIndex = Math.Max(0, _modelChoices.IndexOf(picked));
+            _capacity.Value = _draft.CapacityFor(named) ?? _host.Latest?.AutoCapacityWh ?? Reading.PackWh;
             Tip(_name, Loc.T("Shown on the window and in the tray tooltip, over Bluetooth and Wi-Fi alike. Leave it empty for the model."));
         }
         else
         {
             _name.IsEnabled = false;
             _nameNote.Text = Loc.T("The station can be named once the app has read it.");
+            _model.Visibility = Visibility.Collapsed;
         }
+        ShowCapacity();
         if (serial is not null && SettingsRules.HasPacks(_host.Station!.Model))
         {
             _packs.Value = _draft.PacksFor(serial) ?? 1;
@@ -1301,8 +1315,6 @@ sealed class SettingsWindow : Window
             HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : AppSettings.DefaultKeepMinutes,
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)
                 ? Math.Clamp(Math.Round(_fitTop.Value), ChartScale.MinTop, ChartScale.MaxTop) : null,
-            CustomCapacityWh = _capacityMode.SelectedIndex == 1 && !double.IsNaN(_capacity.Value)
-                ? Math.Clamp(Math.Round(_capacity.Value), AppSettings.MinCapacityWh, AppSettings.MaxCapacityWh) : null,
             AutoEfficiency = _efficiencyMode.SelectedIndex != 1,
             LearnedEfficiency = now.LearnedEfficiency,
             InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
@@ -1312,6 +1324,13 @@ sealed class SettingsWindow : Window
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
             s = s.WithPacks(serial, (int)Math.Clamp(_packs.Value, 1, 6));
+        if (_host.Station?.Serial is { } chosenFor && _model.SelectedIndex >= 0 && _model.SelectedIndex < _modelChoices.Count)
+        {
+            var model = _modelChoices[_model.SelectedIndex];
+            double? size = model == AppSettings.CustomModel && !double.IsNaN(_capacity.Value)
+                ? Math.Clamp(Math.Round(_capacity.Value), AppSettings.MinCapacityWh, AppSettings.MaxCapacityWh) : null;
+            s = s.WithModel(chosenFor, model == AppSettings.CustomModel && size is null ? null : model, size);
+        }
         if (_host.Station?.Serial is { } named && _name.IsEnabled)
             s = s.WithName(named, _name.Text);
         if (_startup.IsOn != Startup.IsOn) Startup.Set(_startup.IsOn);
@@ -1430,15 +1449,18 @@ sealed class SettingsWindow : Window
         return station.Model.StartsWith(brand, StringComparison.OrdinalIgnoreCase) ? station.Model : $"{brand} {station.Model}";
     }
 
-    /// <summary>Automatic says where the size comes from; Custom shows the size's box.</summary>
+    /// <summary>Under the model: where the battery size comes from; for Custom, the size's box instead.</summary>
     void ShowCapacity()
     {
-        var auto = _capacityMode.SelectedIndex != 1;
-        _capacity.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
-        _capacityNote.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        var model = _model.SelectedIndex >= 0 && _model.SelectedIndex < _modelChoices.Count ? _modelChoices[_model.SelectedIndex] : null;
+        var custom = model == AppSettings.CustomModel;
+        _capacity.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        _capacityNote.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
         var latest = _host.Latest;
-        _capacityNote.Text = latest?.ReportedCapacityWh is { } reported and > 0 ? Loc.F("Reported by the station: {0} Wh.", Math.Round(reported))
-            : latest?.AutoCapacityWh is { } table ? Loc.F("From the model's usual size: {0} Wh.", Math.Round(table))
+        _capacityNote.Text = model is not null && Reading.TableCapacityWh(model, latest?.Packs) is { } usual
+                ? Loc.F("From the model's usual size: {0} Wh.", Math.Round(usual))
+            : latest?.ReportedCapacityWh is { } reported and > 0 ? Loc.F("Reported by the station: {0} Wh.", Math.Round(reported))
+            : latest is not null && Reading.TableCapacityWh(latest.Model, latest.Packs) is { } table ? Loc.F("From the model's usual size: {0} Wh.", Math.Round(table))
             : Loc.T("Not known until the app has read the station.");
     }
 

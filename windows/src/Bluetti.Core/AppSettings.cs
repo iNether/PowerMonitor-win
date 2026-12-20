@@ -155,9 +155,35 @@ public sealed record AppSettings
     public bool? AutoEfficiency { get; set; }
     /// <summary>The efficiency learned from the history (<see cref="EfficiencyEstimate"/>); kept when the history moves on.</summary>
     public int? LearnedEfficiency { get; set; }
-    /// <summary>"Battery capacity: Custom": the usable size in Wh, over what the station reports and the table. Null: Automatic.</summary>
-    public double? CustomCapacityWh { get; set; }
+    /// <summary>
+    /// "Model" in Settings, by serial number: a model from the list in place of the detected one,
+    /// or <see cref="CustomModel"/> with its size in <see cref="Capacities"/>. Missing: as detected.
+    /// </summary>
+    public Dictionary<string, string> Models { get; set; } = [];
+    /// <summary>The usable battery size in Wh by serial number, for the model Custom.</summary>
+    public Dictionary<string, double> Capacities { get; set; } = [];
+    public const string CustomModel = "Custom";
     public const double MinCapacityWh = 50, MaxCapacityWh = 200_000;
+
+    /// <summary>The model picked for a serial number (or <see cref="CustomModel"/>); null: as detected.</summary>
+    public string? ModelFor(string? serial) =>
+        serial is not null && Models.TryGetValue(serial, out var m) && m.Length > 0 ? m : null;
+
+    /// <summary>The size typed for a serial number whose model is Custom; null otherwise.</summary>
+    public double? CapacityFor(string? serial) =>
+        ModelFor(serial) == CustomModel && Capacities.TryGetValue(serial!, out var wh) && wh is >= MinCapacityWh and <= MaxCapacityWh ? wh : null;
+
+    /// <summary>Picks the model (null: as detected) and, for Custom, the size.</summary>
+    public AppSettings WithModel(string serial, string? model, double? capacityWh)
+    {
+        var models = new Dictionary<string, string>(Models);
+        var sizes = new Dictionary<string, double>(Capacities);
+        if (model is null) models.Remove(serial);
+        else models[serial] = model;
+        if (model == CustomModel && capacityWh is >= MinCapacityWh and <= MaxCapacityWh) sizes[serial] = capacityWh.Value;
+        else sizes.Remove(serial);
+        return this with { Models = models, Capacities = sizes };
+    }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool EfficiencyIsAuto => AutoEfficiency ?? InverterEfficiency == DefaultEfficiency;
@@ -321,7 +347,7 @@ public sealed record AppSettings
             if (s is not null && s.Secrets is null) s = s with { Secrets = [] };
             if (s is not null && s.ChartTopWatts is not (>= ChartScale.MinTop and <= ChartScale.MaxTop)) s = s with { ChartTopWatts = null };
             if (s is not null && s.InverterEfficiency is not (>= MinEfficiency and <= MaxEfficiency)) s = s with { InverterEfficiency = DefaultEfficiency };
-            if (s is not null && s.CustomCapacityWh is not (null or (>= MinCapacityWh and <= MaxCapacityWh))) s = s with { CustomCapacityWh = null };
+            if (s is not null && (s.Models is null || s.Capacities is null)) s = s with { Models = s.Models ?? [], Capacities = s.Capacities ?? [] };
             if (s is not null && s.LearnedEfficiency is not (null or (>= MinEfficiency and <= MaxEfficiency))) s = s with { LearnedEfficiency = null };
             if (s is not null && s.LowBatteryPercent is not (>= MinNoticePercent and < MaxNoticePercent)) s = s with { LowBatteryPercent = DefaultLowBattery };
             if (s is not null && s.OutageSoonMinutes is not (>= MinOutageSoon and <= MaxOutageSoon)) s = s with { OutageSoonMinutes = DefaultOutageSoon };
