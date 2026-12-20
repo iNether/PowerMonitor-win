@@ -59,7 +59,8 @@ static class Watch
             KeepConnected = !perReading,
             PacksFor = serial => packs ?? settings.PacksFor(serial),
             InverterEfficiency = settings.EffectiveEfficiency / 100.0,
-            CapacityWh = settings.CustomCapacityWh,
+            ModelFor = settings.ModelFor,
+            CapacityFor = settings.CapacityFor,
         };
         await using var monitor = new StationMonitor(source, options);
 

@@ -139,7 +139,8 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             KeepConnected = _settings.KeepConnected,
             PacksFor = _settings.PacksFor,
             InverterEfficiency = _settings.EffectiveEfficiency / 100.0,
-            CapacityWh = _settings.CustomCapacityWh,
+            ModelFor = _settings.ModelFor,
+            CapacityFor = _settings.CapacityFor,
         });
         _monitor.Connected += station =>
         {
@@ -226,7 +227,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                 _history.Keep = KeepSeconds(settings);
                 _history.Trim(DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
             }
-        if (settings.CustomCapacityWh != _settings.CustomCapacityWh)
+        if (!Same(settings.Models, _settings.Models) || !Same(settings.Capacities, _settings.Capacities))
         {
             // The efficiency rests on the battery's size: work it out again from the first reading.
             settings = settings with { LearnedEfficiency = null };
@@ -241,6 +242,9 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         Start();
         SettingsApplied?.Invoke();
     }
+
+    static bool Same<T>(Dictionary<string, T> a, Dictionary<string, T> b) =>
+        a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && EqualityComparer<T>.Default.Equals(v, kv.Value));
 
     async Task StopMonitorAsync()
     {
