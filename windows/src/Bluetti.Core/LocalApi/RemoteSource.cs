@@ -22,8 +22,8 @@ public sealed class RemoteSource : IStationSource
 {
     /// <summary>Every 2 seconds at most: the other PC reads the station itself, mostly every 3.</summary>
     public static readonly TimeSpan PollFloor = TimeSpan.FromSeconds(2);
-    /// <summary>The history the API gives at most, in minutes: a day.</summary>
-    public const int HistoryMinutes = 24 * 60;
+    /// <summary>The minutes an earlier Power Monitor's API gives at most: a day (1.2 on: two weeks).</summary>
+    public const int OldHistoryMinutes = 24 * 60;
 
     readonly RemoteAddress _address;
     readonly HttpClient _http;
@@ -60,11 +60,34 @@ public sealed class RemoteSource : IStationSource
         return reading;
     }
 
-    /// <summary>The other PC's history, oldest first: minute averages of the last day.</summary>
+    /// <summary>The other PC's minutes, oldest first: the last two weeks (a day from an earlier version).</summary>
     public async Task<List<HistoryPoint>> HistoryAsync(CancellationToken ct)
     {
-        using var doc = await GetAsync($"api/v1/history?minutes={HistoryMinutes}", ct);
+        using var doc = await TryGetAsync($"api/v1/history?minutes={LocalApiServer.MaxHistoryMinutes}", ct)
+            ?? await GetAsync($"api/v1/history?minutes={OldHistoryMinutes}", ct);
         return ParseHistory(doc.RootElement);
+    }
+
+    /// <summary>The months of 15-minute steps the other PC keeps, with how many each has; none from an earlier version.</summary>
+    public async Task<List<(string Month, int Steps)>> StepMonthsAsync(CancellationToken ct)
+    {
+        using var doc = await TryGetAsync("api/v1/history/months", ct);
+        return doc is null ? [] : ParseStepMonths(doc.RootElement);
+    }
+
+    /// <summary>A month of the other PC's 15-minute steps, and the stations they came from.</summary>
+    public async Task<(List<Quarter> Steps, List<StationSpan> Stations)> StepsAsync(string month, CancellationToken ct)
+    {
+        using var doc = await TryGetAsync($"api/v1/history/steps?month={Uri.EscapeDataString(month)}", ct);
+        return doc is null ? ([], []) : ParseSteps(doc.RootElement);
+    }
+
+    /// <summary>Like <see cref="GetAsync"/>, but null when the other PC doesn't offer that (an earlier version), without counting as lost.</summary>
+    async Task<JsonDocument?> TryGetAsync(string path, CancellationToken ct)
+    {
+        using (var answer = await _http.GetAsync(path, ct))
+            if (answer.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest) return null;
+        return await GetAsync(path, ct);
     }
 
     public string? CannotSwitch(Output output) =>
@@ -207,6 +230,39 @@ public sealed class RemoteSource : IStationSource
         };
         var station = new StationInfo(model, id is null ? null : "pm-" + id, Text(device, "name"));
         return (reading, station, remoteControl);
+    }
+
+    public static List<(string Month, int Steps)> ParseStepMonths(JsonElement root)
+    {
+        var months = new List<(string, int)>();
+        if (!root.TryGetProperty("months", out var all) || all.ValueKind != JsonValueKind.Array) return months;
+        foreach (var m in all.EnumerateArray())
+            if (Text(m, "month") is { Length: 7 } month && Num(m, "steps") is { } n and >= 0) months.Add((month, (int)n));
+        return months;
+    }
+
+    /// <summary>
+    /// The steps answer: 15-minute steps, and their stations named as this app names one read from
+    /// another Power Monitor ("AC500/pm-id"), so they match the station when it's connected here.
+    /// </summary>
+    public static (List<Quarter> Steps, List<StationSpan> Stations) ParseSteps(JsonElement root)
+    {
+        var steps = new List<Quarter>();
+        var stations = new List<StationSpan>();
+        if (root.TryGetProperty("stations", out var all) && all.ValueKind == JsonValueKind.Array)
+            foreach (var s in all.EnumerateArray())
+                if (Text(s, "id") is { Length: > 0 } id)
+                    stations.Add(new StationSpan(Time(s, "from") is { } from ? from.ToUnixTimeMilliseconds() / 1000.0 : 0, $"{Text(s, "model") ?? ""}/pm-{id}"));
+        if (root.TryGetProperty("steps", out var rows) && rows.ValueKind == JsonValueKind.Array)
+            foreach (var q in rows.EnumerateArray())
+            {
+                if (Time(q, "time") is not { } t || Num(q, "inputWatts") is not { } i || Num(q, "outputWatts") is not { } o) continue;
+                static byte Small(double? v, byte none) => v is { } x and >= 0 and <= 100 ? (byte)Math.Round(x) : none;
+                steps.Add(new Quarter(t.ToUnixTimeMilliseconds() / 1000.0, (float)i, (float)o, (float)(Num(q, "peakWatts") ?? o),
+                    Small(Num(q, "inputMinutes"), Quarter.Unknown), Small(Num(q, "percentStart"), Quarter.NoSoc), Small(Num(q, "percentEnd"), Quarter.NoSoc),
+                    Text(q, "plan") switch { "on" => 1, "off" => 2, "maybe" => 3, _ => 0 }));
+            }
+        return (steps, stations);
     }
 
     public static List<HistoryPoint> ParseHistory(JsonElement root)

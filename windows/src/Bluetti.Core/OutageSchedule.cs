@@ -94,7 +94,33 @@ public static class OutageSchedule
     public static string PathFor(string regionId) => Path.Combine(Files.Folder, $"schedule-{regionId}.json");
 
     /// <summary>The plans of past days, kept for the history chart.</summary>
-    public static string HistoryPathFor(string regionId) => Path.Combine(Files.Folder, $"schedule-history-{regionId}.json");
+    public static string HistoryPathFor(string regionId) => Path.Combine(Files.HistoryFolder, $"schedule-history-{regionId}.json");
+
+    /// <summary>The planned state at <paramref name="t"/> (Unix seconds) for the history's 15-minute steps: 1 on, 2 off, 3 maybe, 0 not known.</summary>
+    public static byte PlanAt(IEnumerable<DaySchedule> days, string queue, double t)
+    {
+        var at = DateTimeOffset.FromUnixTimeMilliseconds((long)(t * 1000));
+        var day = Outages.KyivDay(at);
+        if (SlotsFor(days, day, queue) is not { Length: 48 } slots) return 0;
+        var i = (int)Math.Floor((at - day).TotalSeconds / 1800);
+        return i is < 0 or >= 48 ? (byte)0 : (byte)(slots[i] switch { Slot.On => 1, Slot.Off => 2, _ => 3 });
+    }
+
+    /// <summary>The plan kept in the history's 15-minute steps, as stretches (for the chart where the saved plans don't reach).</summary>
+    public static List<PlanSpan> SpansFromSteps(IEnumerable<Quarter> steps)
+    {
+        var output = new List<PlanSpan>();
+        foreach (var q in steps.OrderBy(q => q.Start))
+        {
+            if (q.Plan is not (1 or 2 or 3)) continue;
+            var slot = q.Plan switch { 1 => Slot.On, 2 => Slot.Off, _ => Slot.Maybe };
+            var start = DateTimeOffset.FromUnixTimeMilliseconds((long)(q.Start * 1000));
+            var end = start.AddSeconds(Quarter.Seconds);
+            if (output.Count > 0 && output[^1].Slot == slot && output[^1].To == start) output[^1] = output[^1] with { To = end };
+            else output.Add(new PlanSpan(start, end, slot));
+        }
+        return output;
+    }
 
     /// <summary>
     /// Adds the current days to the plans kept for the history chart: a day seen again

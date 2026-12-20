@@ -131,7 +131,8 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _usualMedian = new();
     readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
-    readonly ComboBox _keep = new() { Header = Loc.T("Keep the history for"), Width = 260 };
+    readonly NumberBox _keep = new() { Header = Loc.T("Keep every minute for (days)"), Minimum = 1, Maximum = AppSettings.MaxKeepDays,
+        SmallChange = 1, LargeChange = 30, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ComboBox _fit = new() { Header = Loc.T("Fit graph"), Width = 260 };
     readonly NumberBox _fitTop = new() { Header = Loc.T("Top of the chart (W)"), Minimum = ChartScale.MinTop, Maximum = ChartScale.MaxTop,
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left,
@@ -214,9 +215,7 @@ sealed class SettingsWindow : Window
             Loc.T("Keeps power and battery readings on this PC for the history chart in the window. Off: no chart, and nothing is recorded or written."));
         foreach (var m in AppSettings.SaveChoices) _saveEvery.Items.Add(m < 60 ? Loc.F("{0} min", m) : Loc.F("{0} h", m / 60));
         Tip(_saveEvery, Loc.T("Fewer saves mean fewer disk writes. It's also saved when the app quits or Windows shuts down; a crash or power cut loses the readings since the last save."));
-        foreach (var m in AppSettings.KeepChoices)
-            _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : m < 2880 ? Loc.F("{0} hours", m / 60) : Loc.F("{0} days", m / 1440));
-        Tip(_keep, Loc.T("How far back the history goes; the window's chart shows up to 24 hours of it, and Full history all of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
+        Tip(_keep, Loc.T("How many days of history are kept minute by minute, up to 14 (about 0.2 MB a day). Older history is compacted into 15-minute steps, one small file a month in the History folder, and kept for three years, so Full history and the guesses can look back that far."));
         Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. Makers usually give about 90%."));
         Tip(_model, Loc.T("Autodetected: the model the app recognised, with the battery size the station reports or the model's usual size (3072 Wh for each AC300 or AC500 pack). Pick another model if it was recognised wrongly, or Custom to enter the battery's size yourself. It changes the battery size used for the time until empty or full, the inverter efficiency and the chart, not how the app reads the station."));
         Tip(_capacity, Loc.T("The battery's usable size in watt-hours."));
@@ -649,7 +648,7 @@ sealed class SettingsWindow : Window
         _showChart.Visibility = _draft.GatherData ? Visibility.Visible : Visibility.Collapsed;
         _saveEvery.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.SaveChoices, _draft.HistorySaveMinutes));
         _saveEvery.IsEnabled = _gather.IsOn;
-        _keep.SelectedIndex = Math.Max(0, Array.IndexOf(AppSettings.KeepChoices, _draft.HistoryKeepMinutes));
+        _keep.Value = Math.Max(1, _draft.HistoryKeepMinutes / 1440);
         _efficiency.Value = _draft.InverterEfficiency;
         _efficiencyMode.SelectedIndex = _draft.EfficiencyIsAuto ? 0 : 1;
         ShowEfficiency();
@@ -1350,7 +1349,7 @@ sealed class SettingsWindow : Window
                 : _mqttPassword.Password.Length > 0 ? ProtectedText.Protect(_mqttPassword.Password) : _draft.MqttPasswordProtected,
             MqttId = _mqtt.IsOn ? _draft.MqttId ?? HomeAssistant.NewInstallId() : _draft.MqttId,
             HistorySaveMinutes = _saveEvery.SelectedIndex >= 0 ? AppSettings.SaveChoices[_saveEvery.SelectedIndex] : 30,
-            HistoryKeepMinutes = _keep.SelectedIndex >= 0 ? AppSettings.KeepChoices[_keep.SelectedIndex] : AppSettings.DefaultKeepMinutes,
+            HistoryKeepMinutes = KeepMinutes(),
             ChartTopWatts = _fit.SelectedIndex == 1 && !double.IsNaN(_fitTop.Value)
                 ? Math.Clamp(Math.Round(_fitTop.Value), ChartScale.MinTop, ChartScale.MaxTop) : null,
             AutoEfficiency = _efficiencyMode.SelectedIndex != 1,
@@ -1485,6 +1484,14 @@ sealed class SettingsWindow : Window
     {
         var brand = (_host.Latest?.Brand ?? Brand.Bluetti).DisplayName();
         return station.Model.StartsWith(brand, StringComparison.OrdinalIgnoreCase) ? station.Model : $"{brand} {station.Model}";
+    }
+
+    /// <summary>The days in the box as minutes; a keep under a day from an earlier build stays while the box still shows 1.</summary>
+    int KeepMinutes()
+    {
+        if (double.IsNaN(_keep.Value)) return AppSettings.DefaultKeepMinutes;
+        var days = (int)Math.Clamp(Math.Round(_keep.Value), 1, AppSettings.MaxKeepDays);
+        return days == 1 && _draft.HistoryKeepMinutes < 1440 ? _draft.HistoryKeepMinutes : days * 1440;
     }
 
     /// <summary>Under the model: where the battery size comes from; for Custom, the size's box instead.</summary>

@@ -1,5 +1,6 @@
 {
   "24-hour ring": "Коло на 24 години",
+  "Around this date in earlier years: off on {0} of {1} days": "У ці дні в попередні роки: світла не було в {0} з {1} днів",
   "Battery is not running down": "Батарея не розряджається",
   "Battery until ~{0}": "Батареї вистачить до ~{0}",
   "Battery won't last the outage": "Батареї не вистачить на відключення",

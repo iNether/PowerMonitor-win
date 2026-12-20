@@ -16,6 +16,10 @@ public sealed record OutageGuess(bool[] Off, int[] OffDays, int Days)
     public int[]? ActualOff { get; init; }
     /// <summary>Each half hour: on how many of the last 7 days the history covers it.</summary>
     public int[]? ActualDays { get; init; }
+    /// <summary>Each half hour: on how many days around this date in earlier years the station got no power in.</summary>
+    public int[]? PastYearsOff { get; init; }
+    /// <summary>Each half hour: on how many days around this date in earlier years the history covers it.</summary>
+    public int[]? PastYearsDays { get; init; }
     /// <summary>Minutes of a half hour the history has to hold for that day to count.</summary>
     public const int MinMinutes = 10;
 
@@ -58,30 +62,60 @@ public sealed record OutageGuess(bool[] Off, int[] OffDays, int Days)
     /// history covers, whether the input stayed at or below <see cref="PowerAverage.IdleWatts"/> for most
     /// of it, which is the power being off whatever the plan said.
     /// </summary>
-    public OutageGuess WithActual(IEnumerable<HistoryPoint> minutes, DateTimeOffset day)
+    /// <param name="steps">History older than the minutes, in 15-minute steps.</param>
+    public OutageGuess WithActual(IEnumerable<HistoryPoint> minutes, DateTimeOffset day, IEnumerable<Quarter>? steps = null)
     {
         var from = Outages.KyivDay(day.AddDays(-LookBack).AddHours(12));
+        var (off, days) = Tally(Samples(minutes, steps ?? []), from, day);
+        return this with { ActualOff = off, ActualDays = days };
+    }
+
+    /// <summary>
+    /// Adds the third line: the same half hours around this date in earlier years (from the
+    /// 15-minute steps of <see cref="History.SameDaysEarlierYears"/>), whatever the plans were then.
+    /// </summary>
+    public OutageGuess WithPastYears(IEnumerable<Quarter> steps)
+    {
+        var (off, days) = Tally(Samples([], steps), DateTimeOffset.MinValue, DateTimeOffset.MaxValue);
+        return days.Any(d => d > 0) ? this with { PastYearsOff = off, PastYearsDays = days } : this;
+    }
+
+    /// <summary>Minutes of history, each with whether power came in: a minute is one, a 15-minute step fifteen.</summary>
+    static IEnumerable<(DateTimeOffset T, int All, int Off)> Samples(IEnumerable<HistoryPoint> minutes, IEnumerable<Quarter> steps)
+    {
+        foreach (var p in minutes)
+            if (double.IsFinite(p.Input))
+                yield return (DateTimeOffset.FromUnixTimeMilliseconds((long)(p.T * 1000)), 1, p.Input <= PowerAverage.IdleWatts ? 1 : 0);
+        foreach (var q in steps)
+        {
+            if (!float.IsFinite(q.Input)) continue;
+            var off = q.InMinutes <= 15 ? 15 - q.InMinutes : q.Input <= PowerAverage.IdleWatts ? 15 : 0;
+            yield return (DateTimeOffset.FromUnixTimeMilliseconds((long)((q.Start + Quarter.Seconds / 2) * 1000)), 15, off);
+        }
+    }
+
+    /// <summary>For each half hour of the day: on how many days it was mostly without power in, and how many days the history covers it.</summary>
+    static (int[] Off, int[] Days) Tally(IEnumerable<(DateTimeOffset T, int All, int Off)> samples, DateTimeOffset from, DateTimeOffset to)
+    {
         // Per day and half hour: minutes seen, minutes with no power in.
         var seen = new Dictionary<(DateTimeOffset, int), (int All, int Off)>();
-        foreach (var p in minutes)
+        foreach (var (t, n, offMinutes) in samples)
         {
-            if (!double.IsFinite(p.Input)) continue;
-            var t = DateTimeOffset.FromUnixTimeMilliseconds((long)(p.T * 1000));
-            if (t < from || t >= day) continue;
+            if (t < from || t >= to) continue;
             var start = Outages.KyivDay(t);
             var slot = Math.Clamp((int)((t - start).TotalMinutes / 30), 0, 47);
             var (all, off) = seen.GetValueOrDefault((start, slot));
-            seen[(start, slot)] = (all + 1, off + (p.Input <= PowerAverage.IdleWatts ? 1 : 0));
+            seen[(start, slot)] = (all + n, off + offMinutes);
         }
-        var actualOff = new int[48];
-        var actualDays = new int[48];
+        var offDays = new int[48];
+        var days = new int[48];
         foreach (var ((_, slot), (all, off)) in seen)
         {
             if (all < MinMinutes) continue;
-            actualDays[slot]++;
-            if (off * 2 >= all) actualOff[slot]++;
+            days[slot]++;
+            if (off * 2 >= all) offDays[slot]++;
         }
-        return this with { ActualOff = actualOff, ActualDays = actualDays };
+        return (offDays, days);
     }
 
     /// <summary>The hover lines: the plan's guess, then what really happened if the history has it.</summary>
@@ -90,8 +124,10 @@ public sealed record OutageGuess(bool[] Off, int[] OffDays, int Days)
         var plan = Off[slot]
             ? Loc.F("Guess, not published: off on {0} of {1} days", OffDays[slot], Days)
             : Loc.F("Guess, not published: on, off on {0} of {1} days", OffDays[slot], Days);
-        return ActualDays is { } days && ActualOff is { } off && days[slot] > 0
-            ? plan + "\n" + Loc.F("Power actually went off on {0} of {1} days", off[slot], days[slot])
-            : plan;
+        if (ActualDays is { } days && ActualOff is { } off && days[slot] > 0)
+            plan += "\n" + Loc.F("Power actually went off on {0} of {1} days", off[slot], days[slot]);
+        if (PastYearsDays is { } pastDays && PastYearsOff is { } pastOff && pastDays[slot] > 0)
+            plan += "\n" + Loc.F("Around this date in earlier years: off on {0} of {1} days", pastOff[slot], pastDays[slot]);
+        return plan;
     }
 }

@@ -17,17 +17,23 @@ namespace Bluetti.Core;
 /// <param name="T">Unix seconds.</param>
 public readonly record struct HistoryPoint(double T, double Input, double Output, double Soc);
 
+/// <summary>From <paramref name="From"/> on (Unix seconds; 0: from the start) the history came from station <paramref name="Id"/> ("AC500/serial").</summary>
+public readonly record struct StationSpan(double From, string Id);
+
 public sealed class History
 {
     public const double RawKeep = 3600;
     /// <summary>A day: the chart's longest span.</summary>
     public const double DayKeep = 24 * 3600;
-    /// <summary>Two weeks: the most history kept (Settings keeps a week by default).</summary>
+    /// <summary>Two weeks: minute by minute up to this, in history.csv.</summary>
     public const double MinutesKeep = 14 * DayKeep;
+    /// <summary>Three years of 15-minute buckets, one file a month (history-2026-12.bin), whatever <see cref="Keep"/> says, so earlier years' same days are there.</summary>
+    public const double MaxKeep = 1095 * DayKeep;
 
     /// <summary>
-    /// How far back to keep anything, in seconds (Settings: 15 min, 1 h, 24 h, 7 or 14 days). Raw
-    /// readings stay for an hour at most and minutes for two weeks at most, both cut to this.
+    /// How far back to keep every minute, in seconds (Settings: 1 to 14 days, 7 by default). Raw
+    /// readings stay for an hour at most and minutes for two weeks at most, both cut to this; older
+    /// minutes are compacted into 15-minute buckets (<see cref="Quarter"/>), kept for three years.
     /// </summary>
     public double Keep { get; set; } = MinutesKeep;
     double RawWindow => Math.Min(RawKeep, Keep);
@@ -35,17 +41,92 @@ public sealed class History
 
     List<HistoryPoint> _raw = [];
     List<HistoryPoint> _minutes = [];
+    // What's older than two weeks, in 15-minute buckets, oldest first.
+    List<Quarter> _quarters = [];
+    // Months ("2026-12") whose buckets changed since the last save, and whether every month file goes.
+    HashSet<string> _changedMonths = [];
+    bool _wipeMonths;
+    // Which station each stretch came from, oldest first; none: all of it from Device.
+    List<StationSpan> _stations = [];
+    // The latest time the buckets were trimmed to; month files wholly before three years of it go.
+    double _rolledAt;
+
+    /// <summary>The planned state at a time (outages build): 1 on, 2 off, 3 maybe, 0 not known. Kept in each bucket.</summary>
+    public Func<double, byte>? PlanAt { get; set; }
     Bucket? _bucket;
     double _last;
 
-    /// <summary>The station this history belongs to.</summary>
+    /// <summary>The station connected now (or last); earlier history may be another's, see <see cref="StationAt"/>.</summary>
     public string Device { get; private set; } = "";
+    public IReadOnlyList<StationSpan> Stations => _stations;
+
+    /// <summary>The station the history at <paramref name="t"/> came from.</summary>
+    public string StationAt(double t)
+    {
+        for (var i = _stations.Count - 1; i >= 0; i--)
+            if (_stations[i].From <= t) return _stations[i].Id;
+        return _stations.Count > 0 ? _stations[0].Id : Device;
+    }
+
+    /// <summary>The history at <paramref name="t"/> came from another station than the one connected: its battery level is only history.</summary>
+    public bool FromOtherStation(double t) => Device.Length > 0 && StationAt(t) is { Length: > 0 } id && StationKey(id) != StationKey(Device);
+
+    /// <summary>
+    /// What a station is known by wherever it's read from: the API's device id (a hash of the serial)
+    /// for "AC500/serial", the same for "AC500/pm-id" read from another Power Monitor.
+    /// </summary>
+    public static string StationKey(string id)
+    {
+        var slash = id.IndexOf('/');
+        var serial = slash < 0 ? "" : id[(slash + 1)..];
+        return serial.StartsWith("pm-", StringComparison.Ordinal) ? serial[3..]
+            : serial.Length > 0 ? LocalApi.ApiJson.DeviceId(serial) : id;
+    }
+
+    /// <summary>The 15-minute buckets that start from <paramref name="from"/> up to <paramref name="to"/>, and the stations they came from.</summary>
+    public (List<Quarter> Steps, List<StationSpan> Stations) QuartersIn(double from, double to) =>
+        (_quarters.Where(q => q.Start >= from && q.Start < to).ToList(), SpansIn(from, to));
+
+    /// <summary>How many 15-minute buckets each month ("2026-12") holds, oldest first.</summary>
+    public List<(string Month, int Steps)> QuarterMonths() =>
+        _quarters.GroupBy(q => MonthOf(q.Start)).Select(g => (g.Key, g.Count())).ToList();
+
+    /// <summary>
+    /// Adds 15-minute buckets from elsewhere (another Power Monitor) for stretches that have none here
+    /// and are older than the minutes kept, with the stations they came from. Returns how many were added.
+    /// </summary>
+    public int ImportQuarters(IEnumerable<Quarter> quarters, IEnumerable<StationSpan> stations, double now)
+    {
+        var mine = Earliest ?? double.PositiveInfinity;
+        var firstMinute = _minutes.Count > 0 ? _minutes[0].T - 30 : _raw.Count > 0 ? _raw[0].T : _bucket?.Minute ?? double.PositiveInfinity;
+        var starts = _quarters.Select(q => q.Start).ToHashSet();
+        var added = quarters
+            .Where(q => q.Start + Quarter.Seconds <= firstMinute && q.Start + Quarter.Seconds >= now - MaxKeep
+                && float.IsFinite(q.Input) && float.IsFinite(q.Output) && starts.Add(q.Start))
+            .ToList();
+        if (added.Count == 0) return 0;
+        _quarters.AddRange(added);
+        _quarters.Sort((a, b) => a.Start.CompareTo(b.Start));
+        foreach (var q in added) _changedMonths.Add(MonthOf(q.Start));
+        // Their stations name what came before anything here; from then on this history says.
+        var before = stations.Where(s => s.From < mine).ToList();
+        if (before.Count > 0)
+        {
+            var then = double.IsFinite(mine) ? new StationSpan(mine, StationAt(mine)) : (StationSpan?)null;
+            if (_stations.Count == 0 && Device.Length > 0) _stations.Add(new StationSpan(0, Device));
+            _stations.RemoveAll(s => s.From < mine);
+            AddSpans(then is { } t ? [.. before, t] : before);
+        }
+        return added.Count;
+    }
     public IReadOnlyList<HistoryPoint> Raw => _raw;
     public IReadOnlyList<HistoryPoint> Minutes => _minutes;
+    public IReadOnlyList<Quarter> Quarters => _quarters;
 
     /// <summary>The time of the oldest point kept, Unix seconds; null when there are none.</summary>
     public double? Earliest =>
-        _minutes.Count > 0 ? Math.Min(_minutes[0].T - 30, _raw.Count > 0 ? _raw[0].T : double.MaxValue)
+        _quarters.Count > 0 ? _quarters[0].Start
+        : _minutes.Count > 0 ? Math.Min(_minutes[0].T - 30, _raw.Count > 0 ? _raw[0].T : double.MaxValue)
         : _raw.Count > 0 ? _raw[0].T : null;
 
     sealed class Bucket(double minute)
@@ -56,14 +137,67 @@ public sealed class History
         public HistoryPoint Point => new(Minute + 30, Input / N, Output / N, Soc);
     }
 
-    /// <summary>A different station starts a fresh history. True if it cleared one.</summary>
+    /// <summary>
+    /// Another station: the history so far is kept, marked as the earlier station's, and what comes
+    /// next is this one's, from the next whole minute. True if it changed (the file is written afresh).
+    /// </summary>
     public bool SetDevice(string id)
     {
-        var cleared = id.Length > 0 && Device.Length > 0 && id != Device && (_raw.Count > 0 || _minutes.Count > 0);
-        if (id.Length > 0 && Device.Length > 0 && id != Device) Clear();
-        if (id.Length > 0) Device = id;
-        return cleared;
+        if (id.Length == 0 || id == Device) return false;
+        if (Device.Length == 0)
+        {
+            Device = id;
+            return false;
+        }
+        double start;
+        if (_bucket is { } open)
+        {
+            Flush();
+            start = open.Minute + 60;
+        }
+        else
+        {
+            var latest = Math.Max(_last, _minutes.Count > 0 ? _minutes[^1].T + 30 : 0);
+            start = Math.Ceiling(latest / 60) * 60;
+        }
+        // A reading from the rest of that minute would be counted as the new station's.
+        _last = Math.Max(_last, start);
+        if (_stations.Count == 0) _stations.Add(new StationSpan(0, Device));
+        _stations.RemoveAll(s => s.From >= start && s.From > 0);
+        if (_stations[^1].Id != id) _stations.Add(new StationSpan(start, id));
+        Device = id;
+        foreach (var month in _quarters.Select(q => MonthOf(q.Start)).Distinct()) _changedMonths.Add(month);
+        return true;
     }
+
+    /// <summary>
+    /// The 15-minute buckets around the same date in earlier years (up to three): <paramref name="days"/>
+    /// either side of the day a year, two and three years before <paramref name="now"/>, oldest first.
+    /// For guesses that go by the season, such as last year's outages.
+    /// </summary>
+    public List<Quarter> SameDaysEarlierYears(double now, double days = 7)
+    {
+        var found = new List<Quarter>();
+        var at = DateTimeOffset.FromUnixTimeMilliseconds((long)(now * 1000));
+        for (var years = 3; years >= 1; years--)
+        {
+            var mid = at.AddYears(-years).ToUnixTimeMilliseconds() / 1000.0;
+            found.AddRange(_quarters.Where(q => q.Start >= mid - days * DayKeep && q.Start < mid + days * DayKeep));
+        }
+        return found;
+    }
+
+    /// <summary>The minutes of the last <paramref name="range"/> seconds and the minute under way, without the 15-minute steps.</summary>
+    public List<HistoryPoint> MinutePoints(double range, double now)
+    {
+        var pts = _minutes.Where(p => p.T >= now - range).ToList();
+        if (_bucket is { N: > 0 } b) pts.Add(b.Point);
+        return pts;
+    }
+
+    /// <summary>Points of the last <paramref name="range"/> seconds that came from the station connected now (for its battery's numbers).</summary>
+    public List<HistoryPoint> PointsOfThisStation(double range, double now) =>
+        Points(range, now).Where(p => !FromOtherStation(p.T)).ToList();
 
     /// <summary>Takes over another history's points (one loaded from disk).</summary>
     public void Replace(History other)
@@ -71,6 +205,11 @@ public sealed class History
         Device = other.Device;
         _raw = other._raw;
         _minutes = other._minutes;
+        _quarters = other._quarters;
+        _changedMonths = other._changedMonths;
+        _stations = other._stations;
+        _wipeMonths = other._wipeMonths;
+        _rolledAt = other._rolledAt;
         _bucket = other._bucket;
         _last = other._last;
         Keep = other.Keep;
@@ -83,6 +222,10 @@ public sealed class History
     {
         _raw = [];
         _minutes = [];
+        _quarters = [];
+        _changedMonths = [];
+        _wipeMonths = true;
+        _stations = [];
         _bucket = null;
         _last = 0;
     }
@@ -113,7 +256,42 @@ public sealed class History
         if (_bucket is not { } b) return;
         _bucket = null;
         _minutes.Add(b.Point);
-        _minutes.RemoveAll(p => p.T < b.Minute - MinutesWindow);
+        Roll(b.Minute);
+    }
+
+    /// <summary>
+    /// Minutes older than <see cref="Keep"/> (two weeks at most) leave the minute list and are
+    /// compacted into 15-minute buckets, and buckets older than three years go.
+    /// </summary>
+    void Roll(double now)
+    {
+        // Whole quarters of an hour only, so each is compacted once.
+        var cut = Math.Floor((now - MinutesWindow) / Quarter.Seconds) * Quarter.Seconds;
+        if (_minutes.Count > 0 && _minutes[0].T < cut)
+        {
+            var old = _minutes.TakeWhile(p => p.T < cut).ToList();
+            _minutes.RemoveRange(0, old.Count);
+            var lastStart = _quarters.Count > 0 ? _quarters[^1].Start : double.NegativeInfinity;
+            // Usually all newer than the last bucket; minutes brought in from elsewhere may fill a gap.
+            HashSet<double>? starts = null;
+            var sorted = true;
+            foreach (var group in old.GroupBy(p => Math.Floor(p.T / Quarter.Seconds) * Quarter.Seconds).OrderBy(g => g.Key))
+            {
+                if (group.Key + Quarter.Seconds < now - MaxKeep) continue;
+                if (group.Key <= lastStart)
+                {
+                    starts ??= _quarters.Select(q => q.Start).ToHashSet();
+                    if (!starts.Add(group.Key)) continue;
+                    sorted = false;
+                }
+                _quarters.Add(Quarter.From(group.Key, group.ToList(), PlanAt?.Invoke(group.Key + Quarter.Seconds / 2) ?? 0));
+                _changedMonths.Add(MonthOf(group.Key));
+            }
+            if (!sorted) _quarters.Sort((a, b) => a.Start.CompareTo(b.Start));
+        }
+        // Only memory: the oldest month's file is left as it is until all of it is past three years.
+        _quarters.RemoveAll(q => q.Start + Quarter.Seconds < now - MaxKeep);
+        _rolledAt = Math.Max(_rolledAt, now);
     }
 
     /// <summary>Points of the last <paramref name="range"/> seconds, oldest first.</summary>
@@ -129,31 +307,41 @@ public sealed class History
             early.AddRange(_raw.Where(p => p.T >= from));
             return early;
         }
-        var pts = _minutes.Where(p => p.T >= from).ToList();
+        var pts = _quarters.Where(q => q.Start + Quarter.Seconds / 2 >= from).Select(q => q.Point).ToList();
+        pts.AddRange(_minutes.Where(p => p.T >= from));
         if (_bucket is { N: > 0 } b) pts.Add(b.Point);
         return pts;
     }
 
     /// <summary>
-    /// Adds minutes from elsewhere (another Power Monitor's history) that are older than any kept
-    /// here, so the chart has the past too. Returns how many were added; the file is then written afresh.
+    /// Adds minutes from elsewhere (another Power Monitor's history) where none are kept here, so the
+    /// chart has them too; those older than <see cref="Keep"/> are compacted into 15-minute buckets.
+    /// Returns how many were added; the file is then written afresh.
     /// </summary>
     public int Import(IEnumerable<HistoryPoint> minutes, double now)
     {
-        var before = _minutes.Count > 0 ? _minutes[0].T - 30 : _raw.Count > 0 ? _raw[0].T : _bucket?.Minute ?? double.PositiveInfinity;
-        var older = minutes.Where(p => p.T + 30 <= before && p.T >= now - MinutesWindow && double.IsFinite(p.Input) && double.IsFinite(p.Output))
-            .OrderBy(p => p.T).ToList();
-        if (older.Count == 0) return 0;
-        _minutes.InsertRange(0, older);
+        var have = _minutes.Select(p => Math.Floor(p.T / 60)).ToHashSet();
+        foreach (var p in _raw) have.Add(Math.Floor(p.T / 60));
+        if (_bucket is { } open) have.Add(open.Minute / 60);
+        var quarters = _quarters.Select(q => q.Start).ToHashSet();
+        var added = minutes
+            .Where(p => double.IsFinite(p.T) && double.IsFinite(p.Input) && double.IsFinite(p.Output)
+                && p.T >= now - MaxKeep && p.T < now - 60
+                && !quarters.Contains(Math.Floor(p.T / Quarter.Seconds) * Quarter.Seconds) && have.Add(Math.Floor(p.T / 60)))
+            .ToList();
+        if (added.Count == 0) return 0;
+        _minutes.AddRange(added);
+        _minutes.Sort((a, b) => a.T.CompareTo(b.T));
         _savedDevice = null;
-        return older.Count;
+        Roll(now);
+        return added.Count;
     }
 
     /// <summary>Drops points that fell out of the kept windows (after loading from disk).</summary>
     public void Trim(double now)
     {
         _raw.RemoveAll(p => p.T < now - RawWindow);
-        _minutes.RemoveAll(p => p.T < now - MinutesWindow);
+        Roll(now);
         _last = Math.Max(_last, _raw.Count > 0 ? _raw[^1].T : 0);
     }
 
@@ -186,11 +374,15 @@ public sealed class History
             Flush();
             _last = Math.Max(_last, open.Minute + 60);
         }
+        // After that last minute, which may have closed a quarter of an hour.
+        SaveMonths(path);
         var inFile = 0;
         foreach (var p in _minutes) if (p.T <= _savedUpTo) inFile++;
         if (_savedDevice != Device || _fileLines - inFile > StaleLimit || !File.Exists(path))
         {
             var text = new StringBuilder(Header).Append(Device).Append('\n');
+            foreach (var span in SpansFrom(_minutes.Count > 0 ? _minutes[0].T : double.PositiveInfinity))
+                text.Append(CultureInfo.InvariantCulture, $"{StationLine}{span.From:0},{span.Id}\n");
             foreach (var p in _minutes) AppendLine(text, p);
             Files.WriteAtomic(path, text.ToString());
             _fileLines = _minutes.Count;
@@ -210,6 +402,111 @@ public sealed class History
         if (_minutes.Count > 0) _savedUpTo = Math.Max(_savedUpTo, _minutes[^1].T);
     }
 
+    /// <summary>A line of history.csv saying which station the minutes from a time on came from.</summary>
+    const string StationLine = "station,";
+
+    /// <summary>The stations from <paramref name="t"/> on: the one at that time and every later one.</summary>
+    IEnumerable<StationSpan> SpansFrom(double t)
+    {
+        for (var i = 0; i < _stations.Count; i++)
+            if (i == _stations.Count - 1 || _stations[i + 1].From > t) yield return _stations[i];
+    }
+
+    /// <summary>The stations a month's buckets came from; none known: <see cref="Device"/>.</summary>
+    public List<StationSpan> SpansIn(double from, double to)
+    {
+        if (_stations.Count == 0) return [new StationSpan(0, Device)];
+        return SpansFrom(from).Where(s => s.From < to).ToList();
+    }
+
+    /// <summary>Puts the stations read from the files with the ones known, oldest first, without repeats.</summary>
+    void AddSpans(IEnumerable<StationSpan> spans)
+    {
+        var all = _stations.Concat(spans).Distinct().OrderBy(s => s.From).ToList();
+        _stations = [];
+        foreach (var s in all)
+            if (_stations.Count == 0 || _stations[^1].Id != s.Id) _stations.Add(s);
+        // One station all along needs no marks.
+        if (_stations.Count == 1 && _stations[0].Id == Device) _stations.Clear();
+    }
+
+    static double MonthStart(string month) =>
+        new DateTimeOffset(DateTime.ParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture), TimeSpan.Zero).ToUnixTimeSeconds();
+
+    /// <summary>The month a time falls in, UTC: "2026-12".</summary>
+    static string MonthOf(double t) =>
+        DateTimeOffset.FromUnixTimeSeconds((long)Math.Floor(t)).UtcDateTime.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    /// <summary>A month's file of 15-minute buckets beside history.csv: history-2026-12.bin.</summary>
+    public static string MonthPathFor(string path, string month) =>
+        Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + "-" + month + ".bin");
+
+    /// <summary>The month files beside <paramref name="path"/>, with the start of the month after each (UTC, Unix seconds).</summary>
+    static List<(string File, string Month, double End)> MonthFiles(string path)
+    {
+        var dir = Path.GetDirectoryName(path);
+        var name = Path.GetFileNameWithoutExtension(path) + "-";
+        var found = new List<(string, string, double)>();
+        if (!Directory.Exists(string.IsNullOrEmpty(dir) ? "." : dir)) return found;
+        foreach (var file in Directory.EnumerateFiles(string.IsNullOrEmpty(dir) ? "." : dir, name + "????-??.bin"))
+        {
+            var month = Path.GetFileNameWithoutExtension(file)[name.Length..];
+            if (DateTime.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var start))
+                found.Add((file, month, new DateTimeOffset(start.AddMonths(1), TimeSpan.Zero).ToUnixTimeSeconds()));
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Writes each month whose buckets changed, whole and atomically (a temporary file, then swapped
+    /// in), and deletes month files that are all older than three years. Other months aren't touched.
+    /// </summary>
+    void SaveMonths(string path)
+    {
+        if (_wipeMonths)
+        {
+            foreach (var (file, _, _) in MonthFiles(path)) File.Delete(file);
+            _wipeMonths = false;
+        }
+        foreach (var month in _changedMonths)
+        {
+            var file = MonthPathFor(path, month);
+            var rows = _quarters.Where(q => MonthOf(q.Start) == month).ToList();
+            if (rows.Count == 0)
+            {
+                if (File.Exists(file)) File.Delete(file);
+                continue;
+            }
+            var start = MonthStart(month);
+            var spans = SpansIn(start, DateTimeOffset.FromUnixTimeSeconds((long)start).AddMonths(1).ToUnixTimeSeconds());
+            var temp = file + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+            File.WriteAllBytes(temp, Quarter.Pack(Device, rows, spans));
+            File.Move(temp, file, overwrite: true);
+        }
+        _changedMonths.Clear();
+        if (_rolledAt > 0)
+            foreach (var (file, _, end) in MonthFiles(path))
+                if (end < _rolledAt - MaxKeep) File.Delete(file);
+    }
+
+    /// <summary>Reads the month files newer than three years, with the stations they came from; a damaged file is skipped.</summary>
+    static (List<Quarter> Quarters, List<StationSpan> Stations) LoadMonths(string path, double now)
+    {
+        var all = new List<Quarter>();
+        var stations = new List<StationSpan>();
+        foreach (var (file, _, end) in MonthFiles(path))
+        {
+            if (end < now - MaxKeep) continue;
+            if (Quarter.Unpack(File.ReadAllBytes(file)) is not { } a) continue;
+            all.AddRange(a.Quarters);
+            stations.AddRange(a.Stations);
+        }
+        all.Sort((x, y) => x.Start.CompareTo(y.Start));
+        return (all, stations);
+    }
+
     static void AppendLine(StringBuilder text, HistoryPoint p) =>
         text.Append(CultureInfo.InvariantCulture, $"{p.T:0},{p.Input:0.#},{p.Output:0.#},{p.Soc:0.#}\n");
 
@@ -224,10 +521,19 @@ public sealed class History
         for (var i = 1; i < lines.Length; i++)
         {
             if (lines[i].Length == 0) continue;
+            if (lines[i].StartsWith(StationLine, StringComparison.Ordinal))
+            {
+                var f = lines[i].TrimEnd('\r')[StationLine.Length..].Split(',', 2);
+                if (f.Length == 2 && double.TryParse(f[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var from) && f[1].Length > 0)
+                    h._stations.Add(new StationSpan(from, f[1]));
+                else sound = false;
+                continue;
+            }
             if (ParseLine(lines[i]) is { } p) h._minutes.Add(p);
             else sound = false;
         }
         h._minutes.Sort((a, b) => a.T.CompareTo(b.T));
+        h.AddSpans([]);
         h._fileLines = h._minutes.Count;
         h._savedDevice = sound ? h.Device : null;
         if (h._minutes.Count > 0)
@@ -290,7 +596,17 @@ public sealed class History
         var t = now.ToUnixTimeMilliseconds() / 1000.0;
         try
         {
-            if (File.Exists(path) && FromCsv(File.ReadAllText(path), t, keep) is { } h) return h;
+            if (File.Exists(path) && FromCsv(File.ReadAllText(path), t, keep) is { } h)
+            {
+                var (saved, stations) = LoadMonths(path, t);
+                h.AddSpans(stations);
+                var firstMinute = h._minutes.Count > 0 ? h._minutes[0].T - 30 : double.PositiveInfinity;
+                // Buckets made while loading come first; the file's go before them.
+                var before = h._quarters.Count > 0 ? h._quarters[0].Start : firstMinute;
+                var kept = saved.Where(q => q.Start + Quarter.Seconds <= before && q.Start + Quarter.Seconds >= t - MaxKeep).ToList();
+                h._quarters.InsertRange(0, kept);
+                return h;
+            }
             var legacy = Path.ChangeExtension(path, ".json");
             if (!string.Equals(legacy, path, StringComparison.OrdinalIgnoreCase) && File.Exists(legacy)
                 && FromJson(File.ReadAllText(legacy), t, keep) is { } old) return old;
@@ -338,6 +654,131 @@ public sealed class RecentOutput
     /// (over Wi-Fi the station is read every 15 seconds at most), the latest reading's.
     /// </summary>
     public double? Last(double seconds, double now) => Average(now - seconds) ?? (_points.Count > 0 ? _points[^1].W : null);
+}
+
+/// <summary>
+/// 15 minutes of history older than two weeks, compacted: average power in and out, the highest
+/// minute out (so a kettle isn't averaged away), how many minutes had power coming in (the grid,
+/// or anything else charging), the battery at the start and the end, and the planned state.
+/// </summary>
+public readonly record struct Quarter(double Start, float Input, float Output, float Peak, byte InMinutes, byte SocStart, byte SocEnd, byte Plan)
+{
+    public const double Seconds = 15 * 60;
+    /// <summary>The battery wasn't known.</summary>
+    public const byte NoSoc = 255;
+
+    /// <summary>For the chart and the averages: a point in the middle of the 15 minutes.</summary>
+    public HistoryPoint Point => new(Start + Seconds / 2, Input, Output, SocEnd == NoSoc ? double.NaN : SocEnd);
+
+    public static Quarter From(double start, IReadOnlyList<HistoryPoint> minutes, byte plan)
+    {
+        static byte Soc(double s) => double.IsFinite(s) && s is >= 0 and <= 100 ? (byte)Math.Round(s) : NoSoc;
+        return new Quarter(start, (float)minutes.Average(p => p.Input), (float)minutes.Average(p => p.Output), (float)minutes.Max(p => p.Output),
+            (byte)Math.Min(15, minutes.Count(p => p.Input > PowerAverage.IdleWatts)), Soc(minutes[0].Soc), Soc(minutes[^1].Soc), plan);
+    }
+
+    const uint Magic = 0x41484d50; // "PMHA"
+    const int Version = 1;
+    /// <summary>Bytes in each field of a row, by name: new fields go at the end, with a new version.</summary>
+    static readonly (string Name, byte Size)[] Fields =
+        [("minute", 4), ("input", 4), ("output", 4), ("peak", 4), ("inMinutes", 1), ("socStart", 1), ("socEnd", 1), ("plan", 1)];
+    /// <summary>A byte field that a file doesn't have.</summary>
+    public const byte Unknown = 255;
+
+    /// <summary>
+    /// A month file: a gzip of a header (magic, format version, the station connected when it was
+    /// written, the stations the rows came from and when each began, the fields with their sizes,
+    /// the size of a row, how many rows) and then the rows, 20 bytes each in version 1.
+    /// </summary>
+    public static byte[] Pack(string device, IReadOnlyList<Quarter> quarters, IReadOnlyList<StationSpan>? stations = null)
+    {
+        using var output = new MemoryStream();
+        using (var zip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        using (var w = new BinaryWriter(zip, Encoding.UTF8))
+        {
+            w.Write(Magic);
+            w.Write(Version);
+            w.Write(device);
+            stations ??= [new StationSpan(0, device)];
+            w.Write(stations.Count);
+            foreach (var s in stations)
+            {
+                w.Write(s.From);
+                w.Write(s.Id);
+            }
+            w.Write((byte)Fields.Length);
+            foreach (var (name, size) in Fields)
+            {
+                w.Write(name);
+                w.Write(size);
+            }
+            w.Write(Fields.Sum(f => f.Size));
+            w.Write(quarters.Count);
+            foreach (var q in quarters)
+            {
+                w.Write((int)(q.Start / 60)); // whole minutes since 1970 fit an int until 6053
+                w.Write(q.Input);
+                w.Write(q.Output);
+                w.Write(q.Peak);
+                w.Write(q.InMinutes);
+                w.Write(q.SocStart);
+                w.Write(q.SocEnd);
+                w.Write(q.Plan);
+            }
+        }
+        return output.ToArray();
+    }
+
+    /// <summary>
+    /// Reads <see cref="Pack"/>'s bytes, from this or any later version: fields it doesn't know are
+    /// skipped, and fields a file doesn't have read as empty (not a number, or <see cref="Unknown"/>).
+    /// Null if they aren't a month file.
+    /// </summary>
+    public static (string Device, List<Quarter> Quarters, List<StationSpan> Stations)? Unpack(byte[] bytes)
+    {
+        try
+        {
+            using var zip = new System.IO.Compression.GZipStream(new MemoryStream(bytes), System.IO.Compression.CompressionMode.Decompress);
+            using var r = new BinaryReader(zip, Encoding.UTF8);
+            if (r.ReadUInt32() != Magic || r.ReadInt32() < 1) return null;
+            var device = r.ReadString();
+            var stationCount = r.ReadInt32();
+            if (stationCount is < 0 or > 1000) return null;
+            var stations = new List<StationSpan>(stationCount);
+            for (var i = 0; i < stationCount; i++) stations.Add(new StationSpan(r.ReadDouble(), r.ReadString()));
+            var fieldCount = r.ReadByte();
+            var at = new Dictionary<string, int>();
+            var offset = 0;
+            for (var i = 0; i < fieldCount; i++)
+            {
+                var name = r.ReadString();
+                var size = r.ReadByte();
+                // A known name of another size is a field this build can't read.
+                if (Array.Find(Fields, f => f.Name == name) is { Name: not null } known && known.Size == size) at.TryAdd(name, offset);
+                offset += size;
+            }
+            var rowSize = r.ReadInt32();
+            var count = r.ReadInt32();
+            if (rowSize < offset || rowSize > 4096 || count is < 0 or > 200_000 || !at.TryGetValue("minute", out var minuteAt)) return null;
+            var row = new byte[rowSize];
+            float Float(string name) => at.TryGetValue(name, out var o) ? BitConverter.ToSingle(row, o) : float.NaN;
+            byte Byte(string name) => at.TryGetValue(name, out var o) ? row[o] : Unknown;
+            var list = new List<Quarter>(count);
+            for (var i = 0; i < count; i++)
+            {
+                r.BaseStream.ReadExactly(row);
+                var start = BitConverter.ToInt32(row, minuteAt) * 60.0;
+                list.Add(new Quarter(start, Float("input"), Float("output"), Float("peak"),
+                    Byte("inMinutes"), Byte("socStart"), Byte("socEnd"), at.ContainsKey("plan") ? row[at["plan"]] : (byte)0));
+            }
+            list.Sort((a, b) => a.Start.CompareTo(b.Start));
+            return (device, list, stations);
+        }
+        catch (Exception e) when (e is EndOfStreamException or InvalidDataException or IOException)
+        {
+            return null;
+        }
+    }
 }
 
 public static class HistoryMath
@@ -546,10 +987,37 @@ public static class Files
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+        try { MoveHistory(folder, Path.Combine(folder, HistoryFolderName)); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         return folder;
     });
 
     public static string Folder => _folder.Value;
+
+    /// <summary>The history files have a folder of their own (1.2 on), so the data folder stays tidy.</summary>
+    public const string HistoryFolderName = "History";
+    public static string HistoryFolder => Path.Combine(Folder, HistoryFolderName);
+    /// <summary>History files that earlier builds kept in the data folder itself.</summary>
+    public static readonly List<string> HistoryPatterns = ["history.csv", "history.json", "history-????-??.bin", "schedule-history-*.json"];
+
+    /// <summary>Moves the history files of earlier builds into the history folder; one already there is left as it is. Returns the names moved.</summary>
+    public static IReadOnlyList<string> MoveHistory(string folder, string historyFolder)
+    {
+        var moved = new List<string>();
+        if (!Directory.Exists(folder)) return moved;
+        foreach (var pattern in HistoryPatterns)
+            foreach (var from in Directory.EnumerateFiles(folder, pattern).ToList())
+            {
+                var name = Path.GetFileName(from);
+                var to = Path.Combine(historyFolder, name);
+                if (File.Exists(to)) continue;
+                Directory.CreateDirectory(historyFolder);
+                File.Move(from, to);
+                moved.Add(name);
+            }
+        return moved;
+    }
 
     /// <summary>Copies each of <see cref="Names"/> from the old folder when the new one lacks it. Returns the names copied.</summary>
     public static IReadOnlyList<string> CopyOldFiles(string oldFolder, string newFolder)
@@ -569,7 +1037,7 @@ public static class Files
     }
 
     public static string SettingsPath => Path.Combine(Folder, "settings.json");
-    public static string HistoryPath => Path.Combine(Folder, "history.csv");
+    public static string HistoryPath => Path.Combine(HistoryFolder, "history.csv");
 
     public static void WriteAtomic(string path, string text)
     {

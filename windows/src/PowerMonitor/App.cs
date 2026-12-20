@@ -418,8 +418,13 @@ sealed partial class App : Application, IXamlMetadataProvider
         var off = Colour(colours.Off) ?? Windows.UI.Color.FromArgb(254, ink.R, ink.G, ink.B);
         // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
         var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
-        return OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
-                DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)))
+        var plans = OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
+            DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)));
+        // Before the saved plans (kept as long as the minutes), the plan kept in the history's 15-minute steps.
+        var firstPlan = host.Outages.PlanDays.Count > 0 ? host.Outages.PlanDays.Min(d => d.Day).ToUnixTimeMilliseconds() / 1000.0 : to;
+        if (from < firstPlan)
+            plans = [.. host.PlanFromHistory(from, Math.Min(to, firstPlan)).Where(s => s.From.ToUnixTimeMilliseconds() / 1000.0 < firstPlan), .. plans];
+        return plans
             .Select(s => new ChartBand(s.From.ToUnixTimeMilliseconds() / 1000.0, s.To.ToUnixTimeMilliseconds() / 1000.0,
                 s.Slot switch { Slot.Off => off, Slot.Maybe => maybe, _ => on },
                 s.Slot switch

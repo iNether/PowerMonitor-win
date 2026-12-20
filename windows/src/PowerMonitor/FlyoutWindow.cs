@@ -180,6 +180,7 @@ sealed class FlyoutWindow : Window
         _chart = new HistoryChart(_host.HistoryPoints, _host.HistoryEarliest, () => _host.Settings.HistoryKeepMinutes * 60.0, 130,
             [900, 3600, 86400], all: false, home: () => _host.Settings.ChartRangeKept,
             spanChosen: range => _host.Remember(x => x with { ChartRange = range }), fullButton: true, doubleClick: 900);
+        _chart.OtherStation = _host.OtherStationAt;
         _chart.FullHistoryRequested += () => FullHistoryRequested?.Invoke();
         body.Children.Add(_chart.View);
         body.Children.Add(_outage.View);
@@ -552,8 +553,12 @@ sealed class FlyoutWindow : Window
         var key = (tomorrow, _host.Outages.PlanDays.Count, _host.Outages.Queue, DateTimeOffset.Now.ToUnixTimeSeconds() / 600);
         if (_guessKey == key) return _guess;
         _guessKey = key;
-        _guess = OutageGuess.For(_host.Outages.PlanDays, _host.Outages.Queue, tomorrow) is { Any: true } g
-            ? g.WithActual(_host.HistoryPoints((OutageGuess.LookBack + 1) * 86400.0), tomorrow) : null;
+        if (OutageGuess.For(_host.Outages.PlanDays, _host.Outages.Queue, tomorrow) is { Any: true } g)
+        {
+            var (minutes, steps, pastYears) = _host.GuessHistory((OutageGuess.LookBack + 1) * 86400.0, tomorrow);
+            _guess = g.WithActual(minutes, tomorrow, steps).WithPastYears(pastYears);
+        }
+        else _guess = null;
         return _guess;
     }
 
