@@ -52,37 +52,83 @@ public sealed class DriverLink : IAsyncDisposable
         _log = log;
     }
 
-    public static readonly TimeSpan SetupTimeout = TimeSpan.FromSeconds(15);
+    /// <summary>How long finding the services and characteristics may take: three tries of both lookups.</summary>
+    public static readonly TimeSpan SetupTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>The same, for the other address type after the first failed: one try of both lookups.</summary>
+    public static readonly TimeSpan RetryTimeout = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(30);
     /// <summary>The longest value one GATT write may carry.</summary>
     const int MaxAttributeLength = 512;
+    const string ServiceMissing = "The station's Bluetooth service is missing";
 
-    /// <summary>Connects, finds the driver's characteristics, subscribes and runs the handshake.</summary>
+    /// <summary>
+    /// Connects, finds the driver's characteristics, subscribes and runs the handshake. The
+    /// address is opened as the type the scan heard (public or random); when that isn't known,
+    /// or the station can't be reached that way, the other type is tried too.
+    /// </summary>
     public static async Task<DriverLink> OpenAsync(ulong address, DriverInfo info, IStationDriver driver, Action<string> log,
         CancellationToken ct)
     {
-        var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
-            ?? throw new InvalidOperationException($"Station {Found.FormatAddress(address)} not found. Is it in range and switched on?");
+        var heard = Ble.AddressTypeOf(address);
+        BluetoothAddressType?[] order = heard switch
+        {
+            BluetoothAddressType.Random => [BluetoothAddressType.Random, BluetoothAddressType.Public],
+            BluetoothAddressType.Public => [BluetoothAddressType.Public, BluetoothAddressType.Random],
+            _ => [null, BluetoothAddressType.Random],
+        };
+        log($"Address type: {(heard is { } h ? $"{h} (from the scan)" : "not known; trying Windows' choice, then random")}");
+        Exception? last = null;
+        for (var i = 0; i < order.Length; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var type = order[i];
+            var device = type is { } t
+                ? await BluetoothLEDevice.FromBluetoothAddressAsync(address, t)
+                : await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+            if (device is null)
+            {
+                log($"  no device for this address as {(type?.ToString() ?? "Windows' choice")}");
+                continue;
+            }
+            try
+            {
+                return await OpenDeviceAsync(device, type, i == 0 ? 3 : 1, i == 0 ? SetupTimeout : RetryTimeout, info, driver, log, ct);
+            }
+            catch (InvalidOperationException e) when (e.Message == ServiceMissing && !ct.IsCancellationRequested && i + 1 < order.Length)
+            {
+                last = e;
+                log($"  not reachable as {(type?.ToString() ?? "Windows' choice")}; trying {order[i + 1]}");
+            }
+        }
+        throw last ?? new InvalidOperationException($"Station {Found.FormatAddress(address)} not found. Is it in range and switched on?");
+    }
+
+    static async Task<DriverLink> OpenDeviceAsync(BluetoothLEDevice device, BluetoothAddressType? type, int attempts, TimeSpan setup,
+        DriverInfo info, IStationDriver driver, Action<string> log, CancellationToken ct)
+    {
         GattSession? session = null;
-        log($"Device: {device.Name}, {info.Brand.DisplayName()}, {device.ConnectionStatus}");
+        log($"Device: {device.Name}, {info.Brand.DisplayName()}, {device.ConnectionStatus}, " +
+            $"{(type?.ToString() ?? "Windows' choice")} address ({device.BluetoothAddressType})");
+        await BleLink.Try(log, "access check", async () => log($"  access: {await device.RequestAccessAsync()}"));
         await BleLink.Try(log, "GATT session", async () =>
         {
             session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId);
             session.MaintainConnection = true;
+            log($"  GATT session: keeping the connection, max PDU {session.MaxPduSize} bytes");
         });
         var link = new DriverLink(device, session, driver, info.Brand, log);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(SetupTimeout);
-            await link.SetUpAsync(info.Gatt, timeout.Token);
+            timeout.CancelAfter(setup);
+            await link.SetUpAsync(info.Gatt, attempts, timeout.Token);
             await link.HandshakeAsync(ct);
             return link;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             await link.DisposeAsync();
-            throw new InvalidOperationException("The station's Bluetooth service is missing");
+            throw new InvalidOperationException(ServiceMissing);
         }
         catch
         {
@@ -91,28 +137,33 @@ public sealed class DriverLink : IAsyncDisposable
         }
     }
 
-    async Task SetUpAsync(IReadOnlyList<GattLayout> layouts, CancellationToken ct)
+    async Task SetUpAsync(IReadOnlyList<GattLayout> layouts, int attempts, CancellationToken ct)
     {
         // All services: some brands' characteristics are known but their service is not.
         // The first GATT call makes Windows connect, which can take a few tries.
         IReadOnlyList<GattDeviceService> services = [];
-        for (var attempt = 1; services.Count == 0 && attempt <= 3; attempt++)
+        for (var attempt = 1; services.Count == 0 && attempt <= attempts; attempt++)
         {
             ct.ThrowIfCancellationRequested();
-            if (attempt > 1) await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            if (attempt > 1)
+            {
+                _log($"  retrying in 2 s (attempt {attempt} of {attempts}), now {_device.ConnectionStatus}...");
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
             foreach (var mode in new[] { BluetoothCacheMode.Uncached, BluetoothCacheMode.Cached })
             {
                 if (services.Count > 0) break;
                 await BleLink.Try(_log, $"services ({mode})", async () =>
                 {
                     var r = await _device.GetGattServicesAsync(mode);
-                    _log($"  services ({mode}): {r.Status}, {string.Join(" ", r.Services.Select(x => BleUuid.Text(x.Uuid)))}");
+                    _log($"  services ({mode}): {r.Status}{(r.ProtocolError is { } pe ? $" (protocol error {pe})" : "")}, " +
+                         $"{string.Join(" ", r.Services.Select(x => BleUuid.Text(x.Uuid)))}");
                     if (r.Status == GattCommunicationStatus.Success) services = r.Services;
                 });
             }
         }
         _services.AddRange(services);
-        if (services.Count == 0) throw new InvalidOperationException("The station's Bluetooth service is missing");
+        if (services.Count == 0) throw new InvalidOperationException(ServiceMissing);
 
         // The first layout whose service exists, else the first whose two characteristics turn up anywhere.
         var all = new List<GattCharacteristic>();
