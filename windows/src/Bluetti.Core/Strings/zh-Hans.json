@@ -20,6 +20,7 @@
  "At or above (%)": "等于或高于 (%)",
  "At or below (%)": "等于或低于 (%)",
  "Attach to the taskbar": "停靠到任务栏",
+ "Autodetected as: {0}": "自动识别为：{0}",
  "Automatic": "自动",
  "Automatic needs Gather Data. {0}% until then.": "自动模式需要收集数据。在此之前使用 {0}%。",
  "Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. Custom: a top you choose, in watts.": "自动：图表上限为电源连同已接电池包的容量，例如 3072 Wh 对应上限 3072 W。自定义：由你设定上限，单位为瓦。",

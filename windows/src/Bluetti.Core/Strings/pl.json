@@ -20,6 +20,7 @@
  "At or above (%)": "Na tym poziomie lub powyżej (%)",
  "At or below (%)": "Na tym poziomie lub poniżej (%)",
  "Attach to the taskbar": "Dołącz do paska zadań",
+ "Autodetected as: {0}": "Wykryto jako: {0}",
  "Automatic": "Automatycznie",
  "Automatic needs Gather Data. {0}% until then.": "Tryb automatyczny wymaga zbierania danych. Do tego czasu {0}%.",
  "Automatic: the chart's top is the station's capacity with the packs it has, so 3072 Wh tops it at 3072 W. Custom: a top you choose, in watts.": "Automatycznie: górna krawędź wykresu to pojemność stacji z jej modułami baterii, więc przy 3072 Wh sięga 3072 W. Niestandardowe: wartość wybrana przez Ciebie, w watach.",
