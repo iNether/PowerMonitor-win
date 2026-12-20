@@ -104,6 +104,11 @@ Windows Settings; the app needs no pairing.
   coming back, no connection to the station for 5 minutes, and an output switched
   by another app or Home Assistant. Each comes once when its line is crossed, and
   again only once things are clearly back.
+- **Shut down the PC on a low battery** (off by default): when the station's
+  charge is at or below a level you set (10% by default) and nothing is charging
+  it, a one-minute countdown with Cancel comes up, then Windows shuts down. After
+  a Cancel it asks again only once the charge has risen 5% above the level. Each
+  shutdown is written to control.log.
 - **Updates:** once at launch the app asks GitHub whether a newer release of its
   own build (main or outages) is out. If so, it shows a notification once and
   **Update available** in the tray menu and Settings, linking the release page.
