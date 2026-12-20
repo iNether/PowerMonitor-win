@@ -18,7 +18,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 **[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
+[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Another Power Monitor](#another-power-monitor) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
 
@@ -187,6 +187,18 @@ it has one (Victron and Zendure, while discharging). Sofar, Solis, Voltronic and
 Growatt don't send the battery's size, so they show no time estimate. Voltronic
 inverters send the grid's voltage but not its power. String inverters and
 microinverters, which have no battery, are not supported.
+
+## Another Power Monitor
+
+One PC can read the station that Power Monitor on another PC of the home network
+reads, so the station needs only one connection. On the PC next to the station,
+turn on **Local API** and **Answer on the home network** under **Other apps** in
+Settings and copy its token. On the other PC, choose **Connect over: Another
+Power Monitor on the home network** and enter that PC's address and the token,
+which is kept encrypted for your Windows account. Readings, the time until empty
+and the last day of history come from the other PC. The AC and DC outputs can be
+switched from the second PC only if the first one has **Allow remote control**
+on.
 
 ## Local API
 

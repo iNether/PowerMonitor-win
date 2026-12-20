@@ -88,6 +88,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         StartMqtt();
         ConnectingSince = DateTimeOffset.Now;
         ConnectionLog.Write($"Starting over {_settings.Connection}.");
+        _remote = null;
         IStationSource source;
         if (_settings.Connection == Connection.Wifi)
         {
@@ -99,6 +100,22 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             }
             source = new ModbusTcpSource(_settings.WifiHost, _settings.WifiPort);
             SourceText = $"Wi-Fi, {_settings.WifiHost}";
+        }
+        else if (_settings.Connection == Connection.Remote)
+        {
+            var token = _settings.RemoteTokenProtected is { } stored ? ProtectedText.Unprotect(stored) : null;
+            if (string.IsNullOrWhiteSpace(_settings.RemoteHost) || string.IsNullOrEmpty(token))
+            {
+                Problem = string.IsNullOrWhiteSpace(_settings.RemoteHost) || _settings.RemoteTokenProtected is null
+                    ? Loc.T("No address or token set for the other Power Monitor")
+                    : Loc.T("The saved token can't be read on this PC; enter it again in Settings.");
+                Post();
+                return;
+            }
+            var remote = new RemoteSource(new RemoteAddress(_settings.RemoteHost.Trim(), _settings.RemotePort, token));
+            _remote = remote;
+            source = remote;
+            SourceText = Loc.F("Power Monitor at {0}", _settings.RemoteHost.Trim());
         }
         else if (_settings.Connection == Connection.Inverter)
         {
@@ -134,6 +151,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             {
                 Connection.Wifi => Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds),
                 Connection.Inverter => Math.Max(_settings.Interval, InverterSource.PollFloor.TotalSeconds),
+                Connection.Remote => Math.Max(_settings.Interval, RemoteSource.PollFloor.TotalSeconds),
                 _ => _settings.Interval,
             },
             KeepConnected = _settings.KeepConnected,
@@ -148,6 +166,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             Station = station;
             Connected = true;
             lock (_history) _unsaved |= _history.SetDevice($"{station.Model}/{station.Serial}");
+            if (_remote is { } other) _ = ImportRemoteHistoryAsync(other);
             Post();
             PublishOut();
         };
@@ -246,11 +265,39 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     static bool Same<T>(Dictionary<string, T> a, Dictionary<string, T> b) =>
         a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && EqualityComparer<T>.Default.Equals(v, kv.Value));
 
+    RemoteSource? _remote;
+
+    /// <summary>The other Power Monitor's last day, for the chart: what this PC hasn't gathered itself.</summary>
+    async Task ImportRemoteHistoryAsync(RemoteSource remote)
+    {
+        if (!_settings.GatherData) return;
+        try
+        {
+            var points = await remote.HistoryAsync(CancellationToken.None);
+            int added;
+            lock (_history)
+            {
+                added = _history.Import(points, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+                _unsaved |= added > 0;
+            }
+            if (added > 0)
+            {
+                ConnectionLog.Write($"Took {added} minutes of history from the other Power Monitor.");
+                Post();
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or TimeoutException or HttpRequestException)
+        {
+            ConnectionLog.Write($"The other Power Monitor's history: {e.Message}");
+        }
+    }
+
     async Task StopMonitorAsync()
     {
         if (_monitor is null) return;
         var m = _monitor;
         _monitor = null;
+        _remote = null;
         ConnectionLog.Write("Stopping.");
         await m.StopAsync();
         await m.DisposeAsync();

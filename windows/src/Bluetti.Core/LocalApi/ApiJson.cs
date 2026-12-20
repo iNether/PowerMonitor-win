@@ -38,6 +38,8 @@ public static class ApiJson
             Text(w, "brand", (r?.Brand ?? Brand.Bluetti).DisplayName());
             Text(w, "model", r?.Model ?? s.Station?.Model);
             Text(w, "name", s.Name);
+            // Stands for the serial number without giving it away: another Power Monitor keeps its settings by it.
+            Text(w, "id", s.Station?.Serial is { } serial ? DeviceId(serial) : null);
             Text(w, "kind", r is null ? null : r.IsInverter ? "inverter" : r.IsBattery ? "battery" : "station");
             w.WriteEndObject();
         }
@@ -89,6 +91,10 @@ public static class ApiJson
         w.WriteEndObject();
         w.WriteBoolean("remoteControl", s.RemoteControl);
     });
+
+    /// <summary>A short id for a serial number that doesn't show the number itself.</summary>
+    public static string DeviceId(string serial) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("PowerMonitor device " + serial)))[..16].ToLowerInvariant();
 
     /// <summary>The answer to a switch: what was asked, and what the station says now.</summary>
     public static string Switched(Output output, SwitchResult result) => Write(w =>
