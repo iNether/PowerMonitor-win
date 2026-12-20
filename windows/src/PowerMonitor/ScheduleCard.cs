@@ -126,7 +126,7 @@ sealed class ScheduleCard
     string? BandText()
     {
         if (_info is not { } i || IfGridOffNow is not { } now) return null;
-        return IfGridOffByHistory is { } history ? now.Until(i.Now) + "\n" + history.UntilByHistory(i.Now) : now.Until(i.Now);
+        return GridOffProjection.Block(i.Now, now, IfGridOffByHistory);
     }
 
     /// <summary>A darker blue for the ring than the bars' (the ring's hand is the bars' blue).</summary>
@@ -573,7 +573,7 @@ sealed class ScheduleCard
     void Hover(Panel host, UIElement[] targets, string key, Slot[]? slots, Func<Point, int?> slotAt,
         Func<string?>? extra = null, Action<bool>? hovering = null)
     {
-        var text = new TextBlock { FontSize = 12, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
+        var text = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
         var label = new Border
         {
             Child = text, Padding = new Thickness(8, 5, 8, 7), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
@@ -592,10 +592,12 @@ sealed class ScheduleCard
             slot = Math.Clamp(slot, 0, 47);
             text.Text = (slots is null ? OutageCard.UnpublishedText(slot) : OutageCard.RangeText(slots, slot)) + (extra?.Invoke() is { } more ? "\n" + more : "");
             label.Visibility = Visibility.Visible;
-            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            // Never wider than the card, so it stays inside the window; long lines wrap.
+            var room = host.ActualWidth > 0 ? host.ActualWidth : host.Width;
+            if (room > 0 && !double.IsNaN(room)) label.MaxWidth = room;
+            label.Measure(new Size(room > 0 && !double.IsNaN(room) ? room : double.PositiveInfinity, double.PositiveInfinity));
             var size = label.DesiredSize;
             // Above the mouse, kept over the bar or ring where it fits.
-            var room = host.ActualWidth > 0 ? host.ActualWidth : host.Width;
             Canvas.SetLeft(label, Math.Max(0, Math.Min(at.X - size.Width / 2, room - size.Width)));
             Canvas.SetTop(label, at.Y - size.Height - 14);
             return true;

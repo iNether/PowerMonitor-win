@@ -349,8 +349,12 @@ public class OutageTests
         // One 3072 Wh pack at 60% is 1843 Wh: about 6 h 9 min at 300 W.
         var p = OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 300)!;
         Assert.Equal(369, p.Minutes);
-        Assert.Equal("If the grid goes off now: until 15:09 (~6 h 9 min)", p.Until(At(9)));
+        Assert.Equal("at current 300 W: until 15:09 ~6 h 9 min", p.Until(At(9)));
         Assert.Equal(12.3, p.Slots!.Value, 6);
+        // The hover block: the heading, then each load on its own indented line.
+        Assert.Equal("If the grid goes off now:\n\u2003at current 300 W: until 15:09 ~6 h 9 min\n\u2003at usual 300 W: until 15:09 ~6 h 9 min",
+            GridOffProjection.Block(At(9), p, p));
+        Assert.Equal("If the grid goes off now:\n\u2003at current 300 W: until 15:09 ~6 h 9 min", GridOffProjection.Block(At(9), p, null));
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), null)!.Minutes); // the reading's own output
         // Charging from the grid at 1500 W while 300 W goes out: the time comes from the output
         // alone, not from the balance, which would say the battery isn't draining at all.
@@ -359,12 +363,12 @@ public class OutageTests
         // With the inverter's losses (90%, BLUETTI's figure for the AC500): 1843 Wh x 0.9 / 300 W.
         Assert.Equal(332, OutageText.IfGridOffNow(Input(At(9), R(229, 600) with { Efficiency = 0.9 }, null), 300)!.Minutes);
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Minutes);
-        Assert.Equal("If the grid goes off now: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Until(At(9)));
+        Assert.Equal("at current 0 W: nothing draws power", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 0)!.Until(At(9)));
 
         // Past midnight: the day goes with the time.
-        Assert.Equal("If the grid goes off now: until 18:13 (~9 h 13 min)", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 200)!.Until(At(9)));
-        Assert.StartsWith("If the grid goes off now: until tomorrow 21:52 (", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 50)!.Until(At(9)));
-        Assert.StartsWith("If the grid goes off now: until Mon 13:40 (", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 35)!.Until(At(9)));
+        Assert.Equal("at current 200 W: until 18:13 ~9 h 13 min", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 200)!.Until(At(9)));
+        Assert.StartsWith("at current 50 W: until tomorrow 21:52 ~", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 50)!.Until(At(9)));
+        Assert.StartsWith("at current 35 W: until Mon 13:40 ~", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 35)!.Until(At(9)));
 
         // Already off, no reading, or outage-only mode: nothing to project.
         Assert.Null(OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300));

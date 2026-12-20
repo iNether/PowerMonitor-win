@@ -31,11 +31,11 @@ public class HistoryForecastTests
     public void TheHoverLineSaysItComesFromTheHistory()
     {
         var now = Outages.KyivDay(2026, 12, 5).AddHours(9);
-        Assert.Equal("At the usual load of the last 6 h: until 15:09 (~6 h 9 min)",
+        Assert.Equal("at usual 300 W: until 15:09 ~6 h 9 min",
             new GridOffProjection(300, 60, 369) { HistoryMinutes = 360 }.UntilByHistory(now));
-        Assert.Equal("At the usual load of the last 25 min: nothing draws power",
+        Assert.Equal("at usual 0 W: nothing draws power",
             new GridOffProjection(0, 60, null) { HistoryMinutes = 25 }.UntilByHistory(now));
-        Assert.Equal("At the usual load of the last 7 days: until 15:09 (~6 h 9 min)",
+        Assert.Equal("at usual 300 W: until 15:09 ~6 h 9 min",
             new GridOffProjection(300, 60, 369) { HistoryMinutes = 7 * 1440 - 3 }.UntilByHistory(now));
     }
 
@@ -73,7 +73,7 @@ public class HistoryForecastTests
     public void TheMedianLabelSaysSo()
     {
         var now = Outages.KyivDay(2026, 12, 5).AddHours(9);
-        Assert.Equal("At the median day's load of the last 7 days: until 15:09 (~6 h 9 min)",
+        Assert.Equal("at median day's 300 W: until 15:09 ~6 h 9 min",
             new GridOffProjection(300, 60, 369) { HistoryMinutes = 7 * 1440, Median = true }.UntilByHistory(now));
     }
 }
