@@ -42,6 +42,8 @@
   "Grid off until {0}, {1} left": "Світла немає до {0}, лишилося {1}",
   "Grid off, not on the schedule": "Світла немає, поза графіком",
   "Grid still off, planned until {0}": "Світла досі немає, за графіком до {0}",
+  "Guess, not published: off on {0} of {1} days": "Припущення, ще не опубліковано: вимкнення в {0} з {1} днів",
+  "Guess, not published: on, off on {0} of {1} days": "Припущення, ще не опубліковано: світло є, вимкнення в {0} з {1} днів",
   "Hide the address": "Сховати адресу",
   "House": "Будинок",
   "If the grid goes off now:": "Якщо світло зникне зараз:",

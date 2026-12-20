@@ -536,7 +536,12 @@ sealed class FlyoutWindow : Window
         _outage.BoltLook = (s.OutageIcon, tint, s.OutageTimerColour || !s.OutageIcon ? tint : null);
         _outage.IfGridOffNow = _host.IfGridOffNow(input);
         _outage.IfGridOffByHistory = _outage.IfGridOffNow is null ? null : _host.IfGridOffByHistory(input);
-        _outage.Show(OutageText.Info(input), status);
+        var info = OutageText.Info(input);
+        // Tomorrow not published yet: a guess from the kept plans, drawn faded.
+        _outage.Guess = info.Tomorrow is null
+            ? OutageGuess.For(_host.Outages.PlanDays, _host.Outages.Queue, Outages.KyivDay(info.DayStart.AddHours(36))) is { Any: true } g ? g : null
+            : null;
+        _outage.Show(info, status);
     }
 
     void StationRows(Reading r)

@@ -71,6 +71,12 @@ sealed class ScheduleCard
     /// </summary>
     public GridOffProjection? IfGridOffByHistory { get; set; }
 
+    /// <summary>Tomorrow's outages guessed from the kept plans while the real plan isn't out; drawn faded.</summary>
+    public OutageGuess? Guess { get; set; }
+
+    /// <summary>The guess's faded orange.</summary>
+    static readonly Color GuessOrange = Color.FromArgb(255, 0xFF, 0x96, 0x24);
+
     /// <summary>The card got taller or shorter: collapsed, expanded, or another view.</summary>
     public event Action? HeightChanged;
 
@@ -122,6 +128,18 @@ sealed class ScheduleCard
     /// <summary>The history line's colour: a lighter blue that shows over the band on the bar and the ring.</summary>
     static readonly Color HistoryBlue = Color.FromArgb(255, 0x64, 0xD2, 0xFF);
 
+    /// <summary>The guessed outages as runs of half hours, start and end.</summary>
+    static IEnumerable<(int From, int To)> GuessRuns(OutageGuess guess)
+    {
+        for (var i = 0; i < 48; i++)
+        {
+            if (!guess.Off[i]) continue;
+            var start = i;
+            while (i + 1 < 48 && guess.Off[i + 1]) i++;
+            yield return (start, i + 1);
+        }
+    }
+
     /// <summary>The hover lines for both: the last seconds' load, then the history's.</summary>
     string? BandText()
     {
@@ -169,7 +187,7 @@ sealed class ScheduleCard
         if (_info is not { } i) return "";
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
-            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, Day(i.Today), Day(i.Tomorrow), i.DayStart,
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Guess.Off.Select(o => o ? '1' : '0')),
             Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
@@ -387,6 +405,28 @@ sealed class ScheduleCard
             arcs.Add(arc);
         }
 
+        // Not published yet: the guess as faded arcs.
+        if (slots is null && dayStart >= 48 && Guess is { } guess)
+            foreach (var (gFrom, gTo) in GuessRuns(guess))
+            {
+                var start = gFrom * step + 0.5;
+                var end = gTo * step - 0.5;
+                if (end <= start) continue;
+                var figure = new PathFigure { StartPoint = At(start, r), IsClosed = false };
+                figure.Segments.Add(new ArcSegment
+                {
+                    Point = At(end, r), Size = new Size(r, r),
+                    IsLargeArc = end - start > 180, SweepDirection = SweepDirection.Clockwise,
+                });
+                var geometry = new PathGeometry();
+                geometry.Figures.Add(figure);
+                canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+                {
+                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(GuessOrange) { Opacity = 0.35 },
+                    IsHitTestVisible = false,
+                });
+            }
+
         // Hour ticks inside the ring, longer every 6 hours, with labels.
         var inner = r - width / 2 - 3;
         var ink = Brush("TextFillColorPrimaryBrush") is SolidColorBrush b ? b.Color : Colors.Gray;
@@ -503,7 +543,8 @@ sealed class ScheduleCard
                 return (int)(degrees / 7.5);
             },
             bandLayer is null ? null : BandText,
-            bandLayer is null ? null : ShowBands);
+            bandLayer is null ? null : ShowBands,
+            slots is null && dayStart >= 48 ? Guess : null);
         if (mini) return ring;
 
         // The centre: how long until the power changes, or the day's total.
@@ -571,7 +612,7 @@ sealed class ScheduleCard
     /// in the card itself: it shows whether or not the window has the focus.
     /// </summary>
     void Hover(Panel host, UIElement[] targets, string key, Slot[]? slots, Func<Point, int?> slotAt,
-        Func<string?>? extra = null, Action<bool>? hovering = null)
+        Func<string?>? extra = null, Action<bool>? hovering = null, OutageGuess? guess = null)
     {
         var text = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("ToolTipForeground", "TextFillColorPrimaryBrush") };
         var label = new Border
@@ -590,7 +631,8 @@ sealed class ScheduleCard
         {
             if (slotAt(at) is not { } slot) return false;
             slot = Math.Clamp(slot, 0, 47);
-            text.Text = (slots is null ? OutageCard.UnpublishedText(slot) : OutageCard.RangeText(slots, slot)) + (extra?.Invoke() is { } more ? "\n" + more : "");
+            text.Text = (slots is null ? OutageCard.UnpublishedText(slot) + (guess is null ? "" : "\n" + guess.Text(slot)) : OutageCard.RangeText(slots, slot))
+                + (extra?.Invoke() is { } more ? "\n" + more : "");
             label.Visibility = Visibility.Visible;
             // Never wider than the card, so it stays inside the window; long lines wrap.
             var room = host.ActualWidth > 0 ? host.ActualWidth : host.Width;
@@ -802,6 +844,20 @@ sealed class ScheduleCard
             bar.Children.Add(cell);
         }
         if (slots is null) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // Not published yet: the guess as faded bars.
+        if (slots is null && dayStart >= 48 && Guess is { } guess)
+        {
+            var guessed = new Grid { IsHitTestVisible = false };
+            for (var i = 0; i < 48; i++) guessed.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            foreach (var (gFrom, gTo) in GuessRuns(guess))
+            {
+                var cell = new Rectangle { Fill = new SolidColorBrush(GuessOrange) { Opacity = 0.35 }, Margin = new Thickness(1, 0, 1, 0) };
+                Grid.SetColumn(cell, gFrom);
+                Grid.SetColumnSpan(cell, gTo - gFrom);
+                guessed.Children.Add(cell);
+            }
+            bar.Children.Add(guessed);
+        }
         // Faint lines every 3 hours.
         var lines = new Grid();
         for (var i = 0; i < 8; i++) lines.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -912,7 +968,8 @@ sealed class ScheduleCard
         Hover(strip, [bar], "bar " + label, slots,
             p => strip.ActualWidth > 0 ? (int)(p.X / strip.ActualWidth * 48) : null,
             band is null ? null : BandText,
-            band is null ? null : ShowBands);
+            band is null ? null : ShowBands,
+            slots is null && dayStart >= 48 ? Guess : null);
         if (now is >= 0 and < 48)
         {
             // A hand across the strip, sticking out above and below.
