@@ -226,6 +226,12 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                 _history.Keep = KeepSeconds(settings);
                 _history.Trim(DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
             }
+        if (settings.CustomCapacityWh != _settings.CustomCapacityWh)
+        {
+            // The efficiency rests on the battery's size: work it out again from the first reading.
+            settings = settings with { LearnedEfficiency = null };
+            _learnedAt = default;
+        }
         _settings = settings;
         TrySave(() => _settings.Save());
         Station = null;
@@ -413,7 +419,9 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     DateTimeOffset _learnedAt;
 
     /// <summary>
-    /// Every 10 minutes, works the inverter's efficiency out from the history again; a new figure
+    /// Every 10 minutes, works the inverter's efficiency out from the history again, with the
+    /// battery size the app uses everywhere (Settings' size on Custom, else the station's or the
+    /// table's: <see cref="Reading.CapacityWhNow"/>); a new figure
     /// is saved and, on Automatic, used from the next reading on. Called on the reading's thread.
     /// </summary>
     void LearnEfficiency(Reading r)

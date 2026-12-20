@@ -1020,7 +1020,7 @@ sealed class SettingsWindow : Window
         _capacity.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
         _capacityNote.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
         var latest = _host.Latest;
-        _capacityNote.Text = latest?.ReportedCapacityWh is > 0 and var reported ? Loc.F("Reported by the station: {0} Wh.", Math.Round(reported.Value))
+        _capacityNote.Text = latest?.ReportedCapacityWh is { } reported and > 0 ? Loc.F("Reported by the station: {0} Wh.", Math.Round(reported))
             : latest?.AutoCapacityWh is { } table ? Loc.F("From the model's usual size: {0} Wh.", Math.Round(table))
             : Loc.T("Not known until the app has read the station.");
     }
