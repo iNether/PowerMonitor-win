@@ -165,6 +165,7 @@
  "No answer over Wi-Fi": "Sin respuesta por Wi-Fi",
  "No connection to the station": "Sin conexión con la estación",
  "No connection to the station for 5 minutes": "Sin conexión con la estación desde hace 5 minutos",
+ "No data": "Sin datos",
  "No inverter address or logger serial number set": "No hay dirección del inversor ni número de serie del registrador",
  "No inverter is plugged in by USB. Check the cable, or pick the COM port kind if it came with a serial cable.": "No hay ningún inversor conectado por USB. Revisa el cable o elige la opción de puerto COM si venía con un cable serie.",
  "No status from the station yet.": "Aún no hay estado de la estación.",

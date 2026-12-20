@@ -368,8 +368,9 @@ sealed partial class App : Application, IXamlMetadataProvider
     }
 
     /// <summary>
-    /// Coloured stretches for the history charts: the planned outages of the chosen queue, past ones
-    /// included, so the chart shows when power was planned off next to when it actually went.
+    /// Marked stretches for the history charts: the plan of the chosen queue, past days included, as a
+    /// strip along the bottom, shaded in green, the outage colour or yellow under the mouse, so the chart
+    /// shows when power was planned off next to when it actually went.
     /// </summary>
     Func<double, double, IEnumerable<ChartBand>> ChartBands() => (from, to) =>
     {
@@ -377,11 +378,12 @@ sealed partial class App : Application, IXamlMetadataProvider
         var colours = host.Settings.ScheduleColours;
         var on = Colour(colours.On) ?? ThemeColour("SystemFillColorSuccessBrush");
         var off = Colour(colours.Off) ?? ThemeColour("TextFillColorPrimaryBrush");
-        var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00);
+        // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
+        var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
         return OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
                 DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)))
             .Select(s => new ChartBand(s.From.ToUnixTimeMilliseconds() / 1000.0, s.To.ToUnixTimeMilliseconds() / 1000.0,
-                s.Slot switch { Slot.Off => off, Slot.Maybe => maybe, _ => on }, s.Slot != Slot.On,
+                s.Slot switch { Slot.Off => off, Slot.Maybe => maybe, _ => on },
                 s.Slot switch
                 {
                     Slot.Off => Loc.T("Planned: outage"),
