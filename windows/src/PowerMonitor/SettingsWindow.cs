@@ -202,7 +202,7 @@ sealed class SettingsWindow : Window
 
         // A line stays under a setting only when it changes what someone does;
         // the rest is in a tooltip on the setting itself.
-        Describe(_keepConnected, Loc.T("Stay connected"), Loc.T("The BLUETTI phone app can't connect while this is on."),
+        Describe(_keepConnected, Loc.T("Stay connected"), Loc.T("Other Bluetooth apps, such as the station's phone app, can't connect while this is on."),
             Loc.T("Faster and lighter than connecting for each reading."));
         Describe(_gather, Loc.T("Gather Data (Local)"), null,
             Loc.T("Keeps power and battery readings on this PC for the history chart in the window. Off: no chart, and nothing is recorded or written."));
@@ -211,7 +211,7 @@ sealed class SettingsWindow : Window
         foreach (var m in AppSettings.KeepChoices)
             _keep.Items.Add(m < 60 ? Loc.F("{0} min", m) : m == 60 ? Loc.T("1 hour") : m < 2880 ? Loc.F("{0} hours", m / 60) : Loc.F("{0} days", m / 1440));
         Tip(_keep, Loc.T("How far back the history goes; the window's chart shows up to 24 hours of it, and Full history all of it. Less keeps less in memory, and the saved file holds the same span. 24 hours of readings take about 0.2 MB, 14 days about 2.8 MB."));
-        Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. BLUETTI gives 90% for the AC500."));
+        Tip(_efficiency, Loc.T("For the time until empty: the battery gives out more than the outlets draw. Makers usually give about 90%."));
         Tip(_model, Loc.T("Autodetected: the model the app recognised, with the battery size the station reports or the model's usual size (3072 Wh for each AC300 or AC500 pack). Pick another model if it was recognised wrongly, or Custom to enter the battery's size yourself. It changes the battery size used for the time until empty or full, the inverter efficiency and the chart, not how the app reads the station."));
         Tip(_capacity, Loc.T("The battery's usable size in watt-hours."));
         _model.SelectionChanged += (_, _) => ShowCapacity();
@@ -868,7 +868,7 @@ sealed class SettingsWindow : Window
             ? other is not null
                 ? Loc.F("Station: {0}, experimental: {1} ({2})", $"{other.Brand.DisplayName()} {other.Model}", _draft.BluetoothName ?? Loc.T("unnamed"), Found.FormatAddress(a))
                 : Loc.F("Station: {0} ({1})", _draft.BluetoothName ?? Loc.T("unnamed"), Found.FormatAddress(a))
-            : Loc.T("Station: the first supported station found nearby, Bluetti first");
+            : Loc.T("Station: the first supported station found nearby");
         _forget.IsEnabled = _draft.BluetoothAddress is not null;
 
         _secretKind = null; // so filling the box below doesn't count as an edit
@@ -1442,7 +1442,7 @@ sealed class SettingsWindow : Window
         foreach (var (swatch, shown) in _swatches) swatch.Background = new SolidColorBrush(shown());
     }
 
-    /// <summary>The brand and model the app recognised: "BLUETTI AC500".</summary>
+    /// <summary>The brand and model the app recognised: "Bluetti AC500", "EcoFlow River 3".</summary>
     string Detected(StationInfo station)
     {
         var brand = (_host.Latest?.Brand ?? Brand.Bluetti).DisplayName();
