@@ -420,7 +420,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         var on = Colour(colours.On) ?? ThemeColour("SystemFillColorSuccessBrush");
         // Over the data, only the stretch under the mouse is shaded: a light tint of the text colour for a
         // planned outage (unless the schedule has its own colour for it), yellow for a possible one, green
-        // for power on. A thin line under the time labels shows the whole plan.
+        // for power on. The time labels' row shows the whole plan behind the times.
         var ink = ThemeColour("TextFillColorPrimaryBrush");
         var off = Colour(colours.Off) ?? Windows.UI.Color.FromArgb(254, ink.R, ink.G, ink.B);
         // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
@@ -442,12 +442,12 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Slot.Maybe => Loc.T("Planned: possible outage"),
                     _ => Loc.T("Planned: power on"),
                 }, s.Slot == Slot.Off && colours.Off is null ? (byte)0x14 : (byte)0x30,
-                // Under the time labels, a thin line in the schedule bar's own colours.
+                // Under the time labels, in the schedule bar's own colours.
                 s.Slot switch
                 {
-                    Slot.Off => colours.Off is null ? Fade(ink, 0x50) : Fade(off, 0x90),
-                    Slot.Maybe => Fade(stripMaybe, 0x90),
-                    _ => Fade(on, 0x90),
+                    Slot.Off => colours.Off is null ? Fade(ink, 0x30) : Fade(off, 0x50),
+                    Slot.Maybe => Fade(stripMaybe, 0x50),
+                    _ => Fade(on, 0x50),
                 }));
     };
 
