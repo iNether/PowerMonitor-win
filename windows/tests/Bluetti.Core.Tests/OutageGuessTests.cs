@@ -31,13 +31,32 @@ public class OutageGuessTests
         Assert.Equal((W(1) + W(2) + W(3)) / total, g.Share[36], 6);
         Assert.Equal(W(1) / total, g.Share[16], 6);
         Assert.Equal(0, g.Share[0]);
-        Assert.True(g.Opacity(36) > g.Opacity(16));
+        Assert.True(g.Opacity(36) > 0);
+        // Half or less isn't drawn; above, the shade climbs steeply to 0.45.
+        Assert.Equal(0, g.Opacity(16));
         Assert.Equal(0, g.Opacity(0));
+        Assert.Equal(0.05 + 0.8 * (g.Share[36] - 0.5), g.Opacity(36), 6);
         Assert.Equal(4, g.Days);
         Assert.Equal(3, g.OffDays[36]);
         Assert.Equal("Guess, not published: likely off (77%)\nPlanned off on 3 of the last 4 days", g.Text(36));
         Assert.Equal("Guess, not published: may be off (27%)\nPlanned off on 1 of the last 4 days", g.Text(16));
         Assert.Equal("Guess, not published: likely on\nPlanned off on 0 of the last 4 days", g.Text(0));
+    }
+
+    [Fact]
+    public void AHalfHourOffHalfTheTimeIsNotDrawn()
+    {
+        // 18:00 off on 2 of 4 days of the same weight pattern: 50% or a hair under, a coin toss.
+        var plans = new[] { Day(1, 36), Day(2), Day(3, 36, 20), Day(4, 20) };
+        var g = OutageGuess.For(plans, "4.2", Tomorrow);
+        if (g is not null)
+            for (var i = 0; i < 48; i++)
+                if (g.Share[i] <= 0.5) Assert.Equal(0, g.Opacity(i));
+        // Off every day at 18:00, never at 20:00: drawn as dark as it gets, the rest not at all.
+        var sure = OutageGuess.For(new[] { Day(1, 36), Day(2, 36), Day(3, 36) }, "4.2", Tomorrow)!;
+        Assert.Equal(0.45, sure.Opacity(36), 6);
+        Assert.Equal(0, sure.Opacity(20));
+        Assert.True(sure.Any);
     }
 
     [Fact]
