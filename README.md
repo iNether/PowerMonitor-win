@@ -141,6 +141,19 @@ find it; the password is sent to EcoFlow once and not kept), DJI the pair key
 from the DJI Home app, and some Jackery stations a Bluetooth key. Reports from
 owners (works or not, with the model) are welcome.
 
+**EcoFlow over the internet, experimental and read only:** away from Bluetooth
+range, an EcoFlow station on Wi-Fi can be read through EcoFlow's servers with its
+official developer API. Sign in at [developer.ecoflow.com](https://developer.ecoflow.com)
+(in Europe [developer-eu.ecoflow.com](https://developer-eu.ecoflow.com)) with the
+account your station is in, and make an access key and a secret key under
+**Security**; EcoFlow may take a few days to approve them. In Settings choose
+**Connect over: EcoFlow over the internet**, pick the region of your account and
+paste both keys, which are kept encrypted for your Windows account. Leave the
+serial number empty to read the first station on the account. Readings come every
+10 seconds at most and the outputs can't be switched this way. EcoFlow doesn't give
+every model through this API (it answers with code 1006 for those); when a model's
+fields aren't known, the connection log names the fields it got.
+
 **Battery BMS boards, experimental and read only:** JBD (the xiaoxiang app's
 boards), Daly (names starting with DL-) and JK (JK-B and JK_PB boards), over
 Bluetooth. The app shows the battery level, whether it is charging or

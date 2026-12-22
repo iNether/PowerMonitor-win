@@ -8,8 +8,8 @@ using Bluetti.Core.Inverters;
 namespace Bluetti.Core;
 
 /// <summary>Bluetooth or Wi-Fi to a Bluetti station, or another brand's inverter on the network or a cable.</summary>
-/// <summary>How the station is read; Remote: through Power Monitor on another PC of the home network.</summary>
-public enum Connection { Bluetooth, Wifi, Inverter, Remote }
+/// <summary>How the station is read; Remote: through Power Monitor on another PC of the home network; EcoFlowCloud: an EcoFlow station through EcoFlow's servers.</summary>
+public enum Connection { Bluetooth, Wifi, Inverter, Remote, EcoFlowCloud }
 
 /// <summary>Where the battery text goes on the taskbar, besides the tray icon.</summary>
 public enum TaskbarText { Off, Left, Right }
@@ -51,6 +51,11 @@ public sealed record AppSettings
     public string? RemoteHost { get; set; }
     public int RemotePort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
     public string? RemoteTokenProtected { get; set; }
+    /// <summary>EcoFlow over the internet: the region the account is in, the developer access key and secret key (both encrypted for this Windows user), and the station's serial number (empty: the first on the account).</summary>
+    public Brands.EcoFlowAccount.Region EcoFlowCloudRegion { get; set; } = Brands.EcoFlowAccount.Region.Global;
+    public string? EcoFlowAccessKeyProtected { get; set; }
+    public string? EcoFlowSecretKeyProtected { get; set; }
+    public string? EcoFlowCloudSerial { get; set; }
 
     /// <summary>Another brand's inverter on the network or a cable (experimental, read only).</summary>
     public Inverters.InverterKind InverterKind { get; set; } = Inverters.InverterKind.DeyeAuto;
