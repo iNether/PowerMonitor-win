@@ -446,9 +446,9 @@ sealed partial class App : Application, IXamlMetadataProvider
                 // Behind the time labels, the schedule bar's own colours, toned down so the labels stay readable.
                 s.Slot switch
                 {
-                    Slot.Off => colours.Off is null ? Fade(ink, 0x40) : Fade(off, 0x60),
-                    Slot.Maybe => Fade(stripMaybe, 0x60),
-                    _ => Fade(on, 0x60),
+                    Slot.Off => colours.Off is null ? Fade(ink, 0x15) : Fade(off, 0x20),
+                    Slot.Maybe => Fade(stripMaybe, 0x20),
+                    _ => Fade(on, 0x20),
                 }));
     };
 
