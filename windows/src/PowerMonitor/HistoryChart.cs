@@ -20,15 +20,19 @@ using Windows.UI;
 
 namespace PowerMonitor;
 
-/// <summary>A stretch of time marked on the chart, such as a planned outage: a strip along the bottom, and shading while the mouse is over it.</summary>
-/// <param name="ShadeAlpha">How strong the shading is, 0 to 255.</param>
-/// <param name="Colour">A colour that isn't fully opaque gets no strip and its hover text in the text colour;
+/// <summary>
+/// A stretch of time marked on the chart, such as a planned outage: a see-through bar the chart's full
+/// height over its time, and more shading while the mouse is over it.
+/// </summary>
+/// <param name="ShadeAlpha">How strong the shading under the mouse is, 0 to 255.</param>
+/// <param name="BarAlpha">How strong the bar that is always shown is, 0 for none.</param>
+/// <param name="Colour">A colour that isn't fully opaque has its hover text in the text colour;
 /// a fully transparent one isn't shaded either.</param>
-readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30);
+readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30, byte BarAlpha = 0);
 
 sealed class HistoryChart
 {
-    const double LeftAxis = 46, RightAxis = 8, TimeAxis = 16, LabelSize = 10, StripHeight = 4;
+    const double LeftAxis = 46, RightAxis = 8, TimeAxis = 16, LabelSize = 10;
     static readonly Color Blue = Color.FromArgb(255, 0x0A, 0x84, 0xFF);
     static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
 
@@ -293,19 +297,20 @@ sealed class HistoryChart
         var labels = Brush("TextFillColorSecondaryBrush");
         _top = ChartScale.Top(_custom, _capacity, _points.Count == 0 ? 0 : _points.Max(p => Math.Max(p.Input, p.Output)));
 
-        // Marked stretches under everything: a strip along the bottom for each, and shading
-        // for the one under the mouse.
+        // Marked stretches under everything: a see-through bar over the time of each that has one,
+        // and shading for the one under the mouse.
         _bands = Bands?.Invoke(_from, _to).Where(b => b.To > _from && b.From < _to).ToList() ?? [];
         _bandShade.Visibility = Visibility.Collapsed;
         _canvas.Children.Add(_bandShade);
         foreach (var b in _bands)
         {
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
-            if (x2 - x1 < 0.5 || b.Colour.A < 255) continue;
-            var strip = new Rectangle { Width = x2 - x1, Height = StripHeight, Fill = new SolidColorBrush(b.Colour) };
-            Canvas.SetLeft(strip, x1);
-            Canvas.SetTop(strip, PlotHeight - StripHeight);
-            _canvas.Children.Add(strip);
+            if (x2 - x1 < 0.5 || b.BarAlpha == 0) continue;
+            var bar = new Rectangle { Width = x2 - x1, Height = PlotHeight, IsHitTestVisible = false,
+                Fill = new SolidColorBrush(Color.FromArgb(b.BarAlpha, b.Colour.R, b.Colour.G, b.Colour.B)) };
+            Canvas.SetLeft(bar, x1);
+            Canvas.SetTop(bar, 0);
+            _canvas.Children.Add(bar);
         }
 
         // One set of faint lines, labelled in watts on the left; the top is the station's capacity
