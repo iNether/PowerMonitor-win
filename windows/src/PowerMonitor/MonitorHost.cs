@@ -104,6 +104,13 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                 _history.SameDaysEarlierYears(day.AddHours(12).ToUnixTimeMilliseconds() / 1000.0));
     }
 
+    /// <summary>The 15-minute steps of the last two years, for the guess where the kept plans don't reach.</summary>
+    public List<Quarter> PlanSteps()
+    {
+        var now = DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
+        lock (_history) return _history.QuartersIn(now - (OutageGuess.MaxAgeDays + 1) * 86400.0, now).Steps;
+    }
+
     /// <summary>The plan kept in the history's 15-minute steps from <paramref name="from"/> to <paramref name="to"/>, for the chart before the saved plans.</summary>
     public List<PlanSpan> PlanFromHistory(double from, double to)
     {

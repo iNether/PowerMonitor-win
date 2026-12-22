@@ -543,17 +543,21 @@ sealed class FlyoutWindow : Window
         _outage.Show(info, status);
     }
 
-    // The guess is worked out again at most every 10 minutes, or for new plans or another queue.
-    (DateTimeOffset Tomorrow, int Plans, string Queue, long Ten)? _guessKey;
+    // The guess is worked out at the start and again only for new plans, another queue or another day.
+    (DateTimeOffset Tomorrow, string Queue)? _guessKey;
+    object? _guessPlans;
     OutageGuess? _guess;
 
     OutageGuess? Guess(OutageInfo info)
     {
         var tomorrow = Outages.KyivDay(info.DayStart.AddHours(36));
-        var key = (tomorrow, _host.Outages.PlanDays.Count, _host.Outages.Queue, DateTimeOffset.Now.ToUnixTimeSeconds() / 600);
-        if (_guessKey == key) return _guess;
+        // The kept plans are a new list only when a download changed them.
+        var plans = _host.Outages.PlanDays;
+        var key = (tomorrow, _host.Outages.Queue);
+        if (_guessKey == key && ReferenceEquals(_guessPlans, plans)) return _guess;
         _guessKey = key;
-        if (OutageGuess.For(_host.Outages.PlanDays, _host.Outages.Queue, tomorrow) is { Any: true } g)
+        _guessPlans = plans;
+        if (OutageGuess.For(plans, _host.Outages.Queue, tomorrow, _host.PlanSteps()) is { Any: true } g)
         {
             var (minutes, steps, pastYears) = _host.GuessHistory((OutageGuess.LookBack + 1) * 86400.0, tomorrow);
             _guess = g.WithActual(minutes, tomorrow, steps).WithPastYears(pastYears);

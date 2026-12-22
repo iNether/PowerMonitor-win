@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Authors>PowerMonitor-win contributors</Authors>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <!-- The app's languages. Resource folders for other languages are left out of the build. -->
     <AppLanguages>en;uk;de;fr;es;it;pl;pt-BR;ja;zh-Hans</AppLanguages>
     <SatelliteResourceLanguages>$(AppLanguages)</SatelliteResourceLanguages>
