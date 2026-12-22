@@ -80,7 +80,7 @@
  "Deye single-phase hybrid": "Deye 単相ハイブリッド",
  "Deye three-phase hybrid": "Deye 三相ハイブリッド",
  "Don't know it? Sign in once and the app finds it. The password is not kept.": "わからない場合は、一度サインインすればアプリが見つけます。パスワードは保存されません。",
- "Drag across the chart to zoom in, or use the mouse wheel. Shift and the wheel move along; double-click shows it all.": "グラフ上をドラッグすると拡大し、マウスホイールでも拡大縮小できます。Shift とホイールで移動、ダブルクリックで全体を表示します。",
+ "Drag across the chart to zoom in, or use the mouse wheel. Drag with the right button, or Shift and the wheel, to move along; double-click shows it all.": "グラフ上をドラッグすると拡大し、マウスホイールでも拡大縮小できます。右ボタンでドラッグするか Shift とホイールで移動、ダブルクリックで全体を表示します。",
  "EcoFlow needs your EcoFlow account user ID": "EcoFlow アカウントのユーザー ID が必要です",
  "EcoFlow over the internet": "インターネット経由の EcoFlow",
  "EcoFlow over the internet (experimental)": "インターネット経由の EcoFlow（試験的）",

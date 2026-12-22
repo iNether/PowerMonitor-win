@@ -83,7 +83,7 @@ Windows Settings; the app needs no pairing.
   history is compacted into 15-minute steps and kept for three years.
 - **Full history:** the button beside the chart opens all the kept history on one
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
-  the mouse wheel; Shift and the wheel move along. **15 min**, **3 h**, **24 h**,
+  the mouse wheel; dragging with the right button, or Shift and the wheel, moves along. **15 min**, **3 h**, **24 h**,
   **7 d**, **30 d**, **1 y** and **All** jump to that last stretch or everything
   (each once there's more history than that), and a double-click shows
   everything again. If the station was changed, the earlier station's battery

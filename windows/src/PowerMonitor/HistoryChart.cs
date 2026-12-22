@@ -48,6 +48,9 @@ sealed class HistoryChart
     readonly StackPanel _tipLines = new() { Spacing = 1 };
     ChartView _view;
     double? _dragFrom;
+    /// <summary>Where a drag with the right button started and the view then: the chart moves along with the pointer.</summary>
+    (double X, ChartView View)? _grab;
+    bool _grabbed;
     double _height;
     List<ChartBand> _bands = [];
     List<HistoryPoint> _points = [], _drawn = [];
@@ -122,7 +125,9 @@ sealed class HistoryChart
         _view = HomeView(now);
         _canvas.PointerPressed += Pressed;
         _canvas.PointerReleased += Released;
-        _canvas.PointerCaptureLost += (_, _) => { _dragFrom = null; _selection.Visibility = Visibility.Collapsed; };
+        _canvas.PointerCaptureLost += (_, _) => { _dragFrom = null; _grab = null; _selection.Visibility = Visibility.Collapsed; };
+        // A drag with the right button moves the chart, so it opens no menu when it lets go.
+        _canvas.RightTapped += (_, e) => { if (_grabbed) { _grabbed = false; e.Handled = true; } };
         _canvas.PointerWheelChanged += Wheel;
         _canvas.DoubleTapped += (_, _) =>
         {
@@ -182,7 +187,16 @@ sealed class HistoryChart
     void Pressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
         var p = e.GetCurrentPoint(_canvas);
-        if (!p.Properties.IsLeftButtonPressed || p.Position.X < LeftAxis) return;
+        if (p.Position.X < LeftAxis) return;
+        if (p.Properties.IsRightButtonPressed)
+        {
+            _grab = (p.Position.X, _view);
+            _grabbed = false;
+            _canvas.CapturePointer(e.Pointer);
+            e.Handled = true;
+            return;
+        }
+        if (!p.Properties.IsLeftButtonPressed) return;
         _dragFrom = Math.Min(p.Position.X, LeftAxis + PlotWidth);
         _canvas.CapturePointer(e.Pointer);
         e.Handled = true;
@@ -199,8 +213,26 @@ sealed class HistoryChart
         _selection.Visibility = Visibility.Visible;
     }
 
+    /// <summary>Moves the chart along with a right-button drag: the time under the pointer stays under it.</summary>
+    void Grab(double x)
+    {
+        if (_grab is not { } g) return;
+        var dx = x - g.X;
+        if (!_grabbed && Math.Abs(dx) < 3) return;
+        _grabbed = true;
+        var now = Now;
+        SetView(g.View.Pan(-dx / PlotWidth, Earliest(now), now));
+    }
+
     void Released(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
+        if (_grab is not null)
+        {
+            _grab = null;
+            _canvas.ReleasePointerCapture(e.Pointer);
+            if (_grabbed) e.Handled = true;
+            return;
+        }
         if (_dragFrom is not { } start) return;
         _dragFrom = null;
         _selection.Visibility = Visibility.Collapsed;
@@ -429,6 +461,7 @@ sealed class HistoryChart
     void Hover(double x)
     {
         Drag(x);
+        Grab(x);
         if (x >= LeftAxis && x <= LeftAxis + PlotWidth) ShadeBand(TimeAt(x));
         if (_drawn.Count == 0) return;
         var t = _from + (x - LeftAxis) / PlotWidth * (_to - _from);
