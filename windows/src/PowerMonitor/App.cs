@@ -418,12 +418,15 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (_host is not { Outages.On: true } host) return [];
         var colours = host.Settings.ScheduleColours;
         var on = Colour(colours.On) ?? ThemeColour("SystemFillColorSuccessBrush");
-        // A planned outage gets no strip, only a light see-through tint of the text colour under the mouse,
-        // unless the schedule has its own colour for it.
+        // Over the data, only the stretch under the mouse is shaded: a light tint of the text colour for a
+        // planned outage (unless the schedule has its own colour for it), yellow for a possible one, green
+        // for power on. The time labels' row shows the whole plan behind the times.
         var ink = ThemeColour("TextFillColorPrimaryBrush");
         var off = Colour(colours.Off) ?? Windows.UI.Color.FromArgb(254, ink.R, ink.G, ink.B);
         // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
         var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
+        // The schedule bar shows a possible outage in orange unless Settings has a colour for it.
+        var stripMaybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00);
         var plans = OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
             DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)));
         // Before the saved plans (kept as long as the minutes), the plan kept in the history's 15-minute steps.
@@ -438,8 +441,17 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Slot.Off => Loc.T("Planned: outage"),
                     Slot.Maybe => Loc.T("Planned: possible outage"),
                     _ => Loc.T("Planned: power on"),
-                }, s.Slot == Slot.Off && colours.Off is null ? (byte)0x14 : (byte)0x30));
+                }, s.Slot == Slot.Off && colours.Off is null ? (byte)0x14 : (byte)0x30,
+                // Under the time labels, in the schedule bar's own colours.
+                s.Slot switch
+                {
+                    Slot.Off => colours.Off is null ? Fade(ink, 0x30) : Fade(off, 0x50),
+                    Slot.Maybe => Fade(stripMaybe, 0x50),
+                    _ => Fade(on, 0x50),
+                }));
     };
+
+    static Windows.UI.Color Fade(Windows.UI.Color c, byte alpha) => Windows.UI.Color.FromArgb(alpha, c.R, c.G, c.B);
 
     static Windows.UI.Color? Colour(string? text) =>
         OutageColour.Parse(text) is { } c ? Windows.UI.Color.FromArgb(255, c.R, c.G, c.B) : null;

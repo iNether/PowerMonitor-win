@@ -20,15 +20,19 @@ using Windows.UI;
 
 namespace PowerMonitor;
 
-/// <summary>A stretch of time marked on the chart, such as a planned outage: a strip along the bottom, and shading while the mouse is over it.</summary>
-/// <param name="ShadeAlpha">How strong the shading is, 0 to 255.</param>
-/// <param name="Colour">A colour that isn't fully opaque gets no strip and its hover text in the text colour;
+/// <summary>
+/// A stretch of time marked on the chart, such as a planned outage: colour behind the time labels,
+/// and shading the chart's full height over its time while the mouse is over it.
+/// </summary>
+/// <param name="ShadeAlpha">How strong the shading under the mouse is, 0 to 255.</param>
+/// <param name="Strip">The colour behind the time labels over its time, as on the schedule bar; none when null.</param>
+/// <param name="Colour">A colour that isn't fully opaque has its hover text in the text colour;
 /// a fully transparent one isn't shaded either.</param>
-readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30);
+readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30, Color? Strip = null);
 
 sealed class HistoryChart
 {
-    const double LeftAxis = 46, RightAxis = 8, TimeAxis = 16, LabelSize = 10, StripHeight = 4;
+    const double LeftAxis = 46, RightAxis = 8, TimeAxis = 16, LabelSize = 10;
     static readonly Color Blue = Color.FromArgb(255, 0x0A, 0x84, 0xFF);
     static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x95, 0x00);
 
@@ -293,18 +297,21 @@ sealed class HistoryChart
         var labels = Brush("TextFillColorSecondaryBrush");
         _top = ChartScale.Top(_custom, _capacity, _points.Count == 0 ? 0 : _points.Max(p => Math.Max(p.Input, p.Output)));
 
-        // Marked stretches under everything: a strip along the bottom for each, and shading
-        // for the one under the mouse.
+        // Marked stretches under everything: colour behind the time labels for each, and shading
+        // over the data for the one under the mouse only.
         _bands = Bands?.Invoke(_from, _to).Where(b => b.To > _from && b.From < _to).ToList() ?? [];
         _bandShade.Visibility = Visibility.Collapsed;
         _canvas.Children.Add(_bandShade);
         foreach (var b in _bands)
         {
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
-            if (x2 - x1 < 0.5 || b.Colour.A < 255) continue;
-            var strip = new Rectangle { Width = x2 - x1, Height = StripHeight, Fill = new SolidColorBrush(b.Colour) };
+            if (x2 - x1 < 0.5) continue;
+            if (b.Strip is not { } s) continue;
+            // The time labels' row behind the text, in the schedule bar's colours; the labels over it are
+            // drawn in the full text colour so they stay readable.
+            var strip = new Rectangle { Width = x2 - x1, Height = TimeAxis, IsHitTestVisible = false, Fill = new SolidColorBrush(s) };
             Canvas.SetLeft(strip, x1);
-            Canvas.SetTop(strip, PlotHeight - StripHeight);
+            Canvas.SetTop(strip, PlotHeight);
             _canvas.Children.Add(strip);
         }
 
@@ -322,7 +329,9 @@ sealed class HistoryChart
         foreach (var t in ChartScale.TimeTicks(_from, _to, offset))
         {
             var text = DateTimeOffset.FromUnixTimeMilliseconds((long)(t * 1000)).ToLocalTime().ToString(tickFormat, Loc.Culture);
-            var block = new TextBlock { Text = text, FontSize = LabelSize, Foreground = labels, Width = 60, TextAlignment = TextAlignment.Center };
+            // Over the plan's colours the times take the full text colour, so they read on green, grey or orange.
+            var block = new TextBlock { Text = text, FontSize = LabelSize, Foreground = _bands.Any(b => b.Strip is not null) ? Brush("TextFillColorPrimaryBrush") : labels,
+                Width = 60, TextAlignment = TextAlignment.Center };
             Canvas.SetLeft(block, X(t) - 30);
             Canvas.SetTop(block, PlotHeight + 2);
             _canvas.Children.Add(block);
