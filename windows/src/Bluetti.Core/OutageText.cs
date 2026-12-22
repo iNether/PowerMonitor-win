@@ -39,10 +39,20 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
     /// <summary>The heading over the hover lines on the schedule bar.</summary>
     public static string Heading => Loc.T("If the grid goes off now:");
 
+    /// <summary>The grid is off and the station runs from its battery: the band stays shown and the heading says so.</summary>
+    public bool OnBattery { get; init; }
+
+    /// <summary>The heading over the hover lines while <see cref="OnBattery"/>.</summary>
+    public static string OnBatteryHeading => Loc.T("On battery now:");
+
     /// <summary>The hover line at the last seconds' load: "at current 300 W: until tomorrow 03:46 ~11 h 10 min".</summary>
     public string Until(DateTimeOffset now) => Minutes is { } m
         ? Loc.F("at current {0}: until {1} ~{2}", Format.Power(LoadW), Day(now, now.AddMinutes(m)), Format.Minutes(m))
+        : Covered ? Loc.F("at current {0}: what comes in covers it", Format.Power(LoadW))
         : Loc.F("at current {0}: nothing draws power", Format.Power(LoadW));
+
+    /// <summary>On battery, what comes in (solar) covers the load, so the battery doesn't run down.</summary>
+    bool Covered => OnBattery && LoadW > PowerAverage.SmallLoadWatts;
 
     /// <summary>How much history the load is the average of, in minutes.</summary>
     public int HistoryMinutes { get; init; }
@@ -54,11 +64,12 @@ public sealed record GridOffProjection(double LoadW, double Soc, int? Minutes)
             : Loc.F("at median day's {0}: nothing draws power", Format.Power(LoadW))
         : Minutes is { } n
             ? Loc.F("at usual {0}: until {1} ~{2}", Format.Power(LoadW), Day(now, now.AddMinutes(n)), Format.Minutes(n))
+            : Covered ? Loc.F("at usual {0}: what comes in covers it", Format.Power(LoadW))
             : Loc.F("at usual {0}: nothing draws power", Format.Power(LoadW));
 
     /// <summary>The whole hover block: the heading, then each line indented under it.</summary>
     public static string Block(DateTimeOffset now, GridOffProjection current, GridOffProjection? usual) =>
-        Heading + "\n" + Indent + current.Until(now) + (usual is null ? "" : "\n" + Indent + usual.UntilByHistory(now));
+        (current.OnBattery ? OnBatteryHeading : Heading) + "\n" + Indent + current.Until(now) + (usual is null ? "" : "\n" + Indent + usual.UntilByHistory(now));
 
     const string Indent = "\u2003";
 
@@ -133,12 +144,21 @@ public static class OutageText
     public static GridOffProjection? IfGridOffNow(OutageInput i, double? loadW)
     {
         if (i.StationOff || i.Reading is not { Soc: { } soc } r || r.CapacityWhNow is not { } cap) return null;
-        if (Countdown(i) is { Early: false }) return null;
+        var onBattery = OnBattery(i);
         var watts = loadW ?? r.TotalOut;
-        if (watts <= PowerAverage.SmallLoadWatts) return new GridOffProjection(watts, soc, null);
-        var minutes = (int)Math.Round(soc / 100 * cap * r.Efficiency / watts * 60, MidpointRounding.AwayFromZero);
-        return new GridOffProjection(watts, soc, Math.Min(minutes, Reading.MaxEtaMinutes));
+        // On battery, what comes in (solar) slows the drain.
+        var drain = onBattery ? watts - r.TotalIn : watts;
+        if (drain <= PowerAverage.SmallLoadWatts) return new GridOffProjection(watts, soc, null) { OnBattery = onBattery };
+        var minutes = (int)Math.Round(soc / 100 * cap * r.Efficiency / drain * 60, MidpointRounding.AwayFromZero);
+        return new GridOffProjection(watts, soc, Math.Min(minutes, Reading.MaxEtaMinutes)) { OnBattery = onBattery };
     }
+
+    /// <summary>
+    /// The station runs from its battery in an outage: the grid is off by what it measures, during
+    /// (or past the end of) one on the schedule. A grid that only looks off outside the schedule,
+    /// as an AC500 can show over Wi-Fi, doesn't count.
+    /// </summary>
+    public static bool OnBattery(OutageInput i) => !i.StationOff && Countdown(i) is { GridOn: false };
 
     public static OutageForecast? Forecast(OutageInput i)
     {
