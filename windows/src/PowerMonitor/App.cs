@@ -367,6 +367,12 @@ sealed partial class App : Application, IXamlMetadataProvider
                 new(Loc.F("Read Power Monitor at {0}", otherPc), () => _ = host.UseAsync(Connection.Remote),
                     Checked: settings.Connection == Connection.Remote, Group: "connection"),
             ],
+            // Only once its keys are saved in Settings.
+            .. saved.EcoFlowAccessKeyProtected is null || saved.EcoFlowSecretKeyProtected is null ? Array.Empty<MenuEntry>() :
+            [
+                new(Loc.T("Read EcoFlow over the internet"), () => _ = host.UseAsync(Connection.EcoFlowCloud),
+                    Checked: settings.Connection == Connection.EcoFlowCloud, Group: "connection"),
+            ],
             // Only once one is set up in Settings: most people have none.
             .. inverter is null ? Array.Empty<MenuEntry>() :
             [

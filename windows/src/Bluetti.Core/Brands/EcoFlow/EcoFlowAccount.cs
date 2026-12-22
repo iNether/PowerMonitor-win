@@ -28,7 +28,7 @@ public static class EcoFlowAccount
         _ => Loc.T("Global"),
     };
 
-    static string Host(Region r) => r switch
+    internal static string Host(Region r) => r switch
     {
         Region.Europe => "api-e",
         Region.Americas => "api-a",

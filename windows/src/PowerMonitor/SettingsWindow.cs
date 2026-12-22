@@ -43,6 +43,12 @@ sealed class SettingsWindow : Window
     readonly PasswordBox _otherToken = new() { Header = Loc.T("Token"), Width = 380, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBlock _otherNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
     readonly StackPanel _inverterPanel = new() { Spacing = 8 };
+    readonly StackPanel _cloudPanel = new() { Spacing = 8 };
+    readonly ComboBox _cloudRegion = new() { Header = Loc.T("Region"), MinWidth = 200 };
+    readonly TextBox _cloudSerial = new() { Header = Loc.T("Serial number (optional)"), Width = 240, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly PasswordBox _cloudAccess = new() { Header = Loc.T("Access key"), Width = 380, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly PasswordBox _cloudSecret = new() { Header = Loc.T("Secret key"), Width = 380, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBlock _cloudNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
 
     readonly TextBlock _station = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBox _name = new() { Header = Loc.T("Name"), Width = 320, MaxLength = 60, HorizontalAlignment = HorizontalAlignment.Left };
@@ -304,6 +310,7 @@ sealed class SettingsWindow : Window
         _connection.Items.Add("Wi-Fi");
         _connection.Items.Add(Loc.T("Inverter on the network or a cable (experimental)"));
         _connection.Items.Add(Loc.T("Another Power Monitor on the home network"));
+        _connection.Items.Add(Loc.T("EcoFlow over the internet (experimental)"));
         _connection.SelectionChanged += (_, _) => ShowConnection();
 
         _strip.Items.Add(Loc.T("Off"));
@@ -477,6 +484,20 @@ sealed class SettingsWindow : Window
         _otherNote.Text = Loc.T("On the other PC, turn on Local API and Answer on the home network under Other apps in Power Monitor's Settings, then copy its token here. The outputs can be switched from here only if that PC allows remote control.");
         Tip(_otherToken, Loc.T("Kept encrypted for your Windows account on this PC."));
 
+        // EcoFlow over the internet
+        foreach (var r in EcoFlowAccount.Regions) _cloudRegion.Items.Add(r.Name());
+        var cloudRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        cloudRow.Children.Add(_cloudRegion);
+        cloudRow.Children.Add(_cloudSerial);
+        _cloudPanel.Children.Add(cloudRow);
+        _cloudPanel.Children.Add(_cloudAccess);
+        _cloudPanel.Children.Add(_cloudSecret);
+        _cloudPanel.Children.Add(_cloudNote);
+        _cloudSerial.PlaceholderText = Loc.T("The first station on the account");
+        _cloudNote.Text = Loc.T("Make the access key and secret key on EcoFlow's developer site (developer.ecoflow.com, or developer-eu.ecoflow.com in Europe), signed in with the account your station is in; EcoFlow may take a few days to approve them. Readings come every 10 seconds at most, and the outputs can't be switched this way.");
+        Tip(_cloudAccess, Loc.T("Kept encrypted for your Windows account on this PC."));
+        Tip(_cloudSecret, Loc.T("Kept encrypted for your Windows account on this PC."));
+
         // Inverter
         foreach (var k in InverterKinds.All) _inverterKind.Items.Add(k.DisplayName());
         Tip(_inverterKind, Loc.T("Experimental and read only: the app never changes the inverter's settings."));
@@ -546,6 +567,7 @@ sealed class SettingsWindow : Window
         _stationPanel.Children.Add(_wifiPanel);
         _stationPanel.Children.Add(_inverterPanel);
         _stationPanel.Children.Add(_otherPanel);
+        _stationPanel.Children.Add(_cloudPanel);
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
@@ -608,6 +630,10 @@ sealed class SettingsWindow : Window
         _otherHost.Text = _draft.RemoteHost ?? "";
         _otherPort.Value = _draft.RemotePort;
         _otherToken.PlaceholderText = string.IsNullOrEmpty(_draft.RemoteTokenProtected) ? "" : Loc.T("Saved; type to change it");
+        _cloudRegion.SelectedIndex = Math.Max(0, EcoFlowAccount.Regions.ToList().IndexOf(_draft.EcoFlowCloudRegion));
+        _cloudSerial.Text = _draft.EcoFlowCloudSerial ?? "";
+        _cloudAccess.PlaceholderText = string.IsNullOrEmpty(_draft.EcoFlowAccessKeyProtected) ? "" : Loc.T("Saved; type to change it");
+        _cloudSecret.PlaceholderText = string.IsNullOrEmpty(_draft.EcoFlowSecretKeyProtected) ? "" : Loc.T("Saved; type to change it");
         _port.Value = _draft.WifiPort;
         _interval.Value = _draft.Interval;
         _keepConnected.IsOn = _draft.KeepConnected;
@@ -871,8 +897,10 @@ sealed class SettingsWindow : Window
         var wifi = _connection.SelectedIndex == 1;
         var inverter = _connection.SelectedIndex == 2;
         var other = _connection.SelectedIndex == 3;
-        _bluetoothPanel.Visibility = wifi || inverter || other ? Visibility.Collapsed : Visibility.Visible;
+        var cloud = _connection.SelectedIndex == 4;
+        _bluetoothPanel.Visibility = wifi || inverter || other || cloud ? Visibility.Collapsed : Visibility.Visible;
         _otherPanel.Visibility = other ? Visibility.Visible : Visibility.Collapsed;
+        _cloudPanel.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
         _wifiPanel.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
         _inverterPanel.Visibility = inverter ? Visibility.Visible : Visibility.Collapsed;
         // Only the network has a floor worth a line; it keeps the station or logger from being overloaded.
@@ -1229,6 +1257,13 @@ sealed class SettingsWindow : Window
         var wifi = _connection.SelectedIndex == 1;
         var inverter = _connection.SelectedIndex == 2;
         var other = _connection.SelectedIndex == 3;
+        var cloud = _connection.SelectedIndex == 4;
+        if (cloud && (_cloudAccess.Password.Trim().Length == 0 && string.IsNullOrEmpty(_draft.EcoFlowAccessKeyProtected)
+                || _cloudSecret.Password.Trim().Length == 0 && string.IsNullOrEmpty(_draft.EcoFlowSecretKeyProtected)))
+        {
+            _error.Text = Loc.T("Enter EcoFlow's access key and secret key.");
+            return;
+        }
         var host = _wifiHost.Text.Trim();
         var otherHost = _otherHost.Text.Trim();
         if (other && (otherHost.Length == 0 ? Loc.T("Enter the other PC's address, such as 192.168.1.20.") : SettingsRules.CheckHost(otherHost)) is { } otherWrong)
@@ -1299,7 +1334,11 @@ sealed class SettingsWindow : Window
             TaskbarGridVoltage = _gridOnStrip.IsOn,
             TaskbarBatteryIcon = _batteryOnStrip.IsOn,
             GridRange = range,
-            Connection = other ? Connection.Remote : inverter ? Connection.Inverter : wifi ? Connection.Wifi : Connection.Bluetooth,
+            Connection = cloud ? Connection.EcoFlowCloud : other ? Connection.Remote : inverter ? Connection.Inverter : wifi ? Connection.Wifi : Connection.Bluetooth,
+            EcoFlowCloudRegion = EcoFlowAccount.Regions[Math.Max(0, _cloudRegion.SelectedIndex)],
+            EcoFlowCloudSerial = _cloudSerial.Text.Trim() is { Length: > 0 } cloudSerial ? cloudSerial : null,
+            EcoFlowAccessKeyProtected = _cloudAccess.Password.Trim() is { Length: > 0 } accessKey ? ProtectedText.Protect(accessKey) : _draft.EcoFlowAccessKeyProtected,
+            EcoFlowSecretKeyProtected = _cloudSecret.Password.Trim() is { Length: > 0 } secretKey ? ProtectedText.Protect(secretKey) : _draft.EcoFlowSecretKeyProtected,
             RemoteHost = otherHost.Length == 0 ? null : otherHost,
             RemotePort = double.IsNaN(_otherPort.Value) ? LocalApiServer.DefaultPort : (int)_otherPort.Value,
             RemoteTokenProtected = _otherToken.Password.Trim().Length > 0 ? ProtectedText.Protect(_otherToken.Password.Trim()) : _draft.RemoteTokenProtected,

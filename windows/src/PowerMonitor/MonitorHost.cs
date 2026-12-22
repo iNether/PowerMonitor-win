@@ -183,6 +183,21 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             source = remote;
             SourceText = Loc.F("Power Monitor at {0}", _settings.RemoteHost.Trim());
         }
+        else if (_settings.Connection == Connection.EcoFlowCloud)
+        {
+            var access = _settings.EcoFlowAccessKeyProtected is { } a ? ProtectedText.Unprotect(a) : null;
+            var secret = _settings.EcoFlowSecretKeyProtected is { } s ? ProtectedText.Unprotect(s) : null;
+            if (string.IsNullOrEmpty(access) || string.IsNullOrEmpty(secret))
+            {
+                Problem = _settings.EcoFlowAccessKeyProtected is null || _settings.EcoFlowSecretKeyProtected is null
+                    ? Loc.T("No access key or secret key set for EcoFlow")
+                    : Loc.T("The saved EcoFlow keys can't be read on this PC; enter them again in Settings.");
+                Post();
+                return;
+            }
+            source = new EcoFlowCloudSource(new EcoFlowCloudAccount(_settings.EcoFlowCloudRegion, access, secret, _settings.EcoFlowCloudSerial));
+            SourceText = Loc.T("EcoFlow over the internet");
+        }
         else if (_settings.Connection == Connection.Inverter)
         {
             if (_settings.Inverter is not { } inverter)
@@ -218,6 +233,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                 Connection.Wifi => Math.Max(_settings.Interval, ModbusTcpSource.PollFloor.TotalSeconds),
                 Connection.Inverter => Math.Max(_settings.Interval, InverterSource.PollFloor.TotalSeconds),
                 Connection.Remote => Math.Max(_settings.Interval, RemoteSource.PollFloor.TotalSeconds),
+                Connection.EcoFlowCloud => Math.Max(_settings.Interval, EcoFlowCloudSource.PollFloor.TotalSeconds),
                 _ => _settings.Interval,
             },
             KeepConnected = _settings.KeepConnected,
