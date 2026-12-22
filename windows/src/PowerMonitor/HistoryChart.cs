@@ -26,9 +26,10 @@ namespace PowerMonitor;
 /// </summary>
 /// <param name="ShadeAlpha">How strong the shading under the mouse is, 0 to 255.</param>
 /// <param name="BarAlpha">How strong the bar that is always shown is, 0 for none.</param>
+/// <param name="Strip">The colour behind the time labels under its time, as on the schedule bar; none when null.</param>
 /// <param name="Colour">A colour that isn't fully opaque has its hover text in the text colour;
 /// a fully transparent one isn't shaded either.</param>
-readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30, byte BarAlpha = 0);
+readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30, byte BarAlpha = 0, Color? Strip = null);
 
 sealed class HistoryChart
 {
@@ -305,7 +306,16 @@ sealed class HistoryChart
         foreach (var b in _bands)
         {
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
-            if (x2 - x1 < 0.5 || b.BarAlpha == 0) continue;
+            if (x2 - x1 < 0.5) continue;
+            if (b.Strip is { } s)
+            {
+                // Behind the time labels, the plan in the schedule bar's colours.
+                var strip = new Rectangle { Width = x2 - x1, Height = TimeAxis, IsHitTestVisible = false, Fill = new SolidColorBrush(s) };
+                Canvas.SetLeft(strip, x1);
+                Canvas.SetTop(strip, PlotHeight);
+                _canvas.Children.Add(strip);
+            }
+            if (b.BarAlpha == 0) continue;
             var bar = new Rectangle { Width = x2 - x1, Height = PlotHeight, IsHitTestVisible = false,
                 Fill = new SolidColorBrush(Color.FromArgb(b.BarAlpha, b.Colour.R, b.Colour.G, b.Colour.B)) };
             Canvas.SetLeft(bar, x1);

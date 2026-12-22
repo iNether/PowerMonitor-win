@@ -425,6 +425,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var off = Colour(colours.Off) ?? Windows.UI.Color.FromArgb(254, ink.R, ink.G, ink.B);
         // Yellow for a possible outage on the chart, unless the schedule has a colour of its own for it.
         var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
+        // The schedule bar shows a possible outage in orange unless Settings has a colour for it.
+        var stripMaybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00);
         var plans = OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
             DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)));
         // Before the saved plans (kept as long as the minutes), the plan kept in the history's 15-minute steps.
@@ -440,8 +442,17 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Slot.Maybe => Loc.T("Planned: possible outage"),
                     _ => Loc.T("Planned: power on"),
                 }, s.Slot == Slot.Off && colours.Off is null ? (byte)0x14 : (byte)0x30,
-                s.Slot switch { Slot.Off => colours.Off is null ? (byte)0x1C : (byte)0x30, Slot.Maybe => (byte)0x1C, _ => (byte)0 }));
+                s.Slot switch { Slot.Off => colours.Off is null ? (byte)0x1C : (byte)0x30, Slot.Maybe => (byte)0x1C, _ => (byte)0 },
+                // Behind the time labels, the schedule bar's own colours, toned down so the labels stay readable.
+                s.Slot switch
+                {
+                    Slot.Off => colours.Off is null ? Fade(ink, 0x40) : Fade(off, 0x60),
+                    Slot.Maybe => Fade(stripMaybe, 0x60),
+                    _ => Fade(on, 0x60),
+                }));
     };
+
+    static Windows.UI.Color Fade(Windows.UI.Color c, byte alpha) => Windows.UI.Color.FromArgb(alpha, c.R, c.G, c.B);
 
     static Windows.UI.Color? Colour(string? text) =>
         OutageColour.Parse(text) is { } c ? Windows.UI.Color.FromArgb(255, c.R, c.G, c.B) : null;
