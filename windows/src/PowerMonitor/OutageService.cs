@@ -37,7 +37,8 @@ sealed class OutageService : IDisposable
     /// last published plan, kept as long as Settings' "Keep the history for".
     /// </summary>
     public IReadOnlyList<DaySchedule> PlanDays { get; private set; } = [];
-    TimeSpan _keep = TimeSpan.FromDays(7);
+    /// <summary>The plans are kept two years, for the guess at tomorrow and the history chart.</summary>
+    readonly TimeSpan _keep = TimeSpan.FromDays(OutageGuess.MaxAgeDays + 2);
     public IReadOnlyList<OffPeriod> Periods { get; private set; } = [];
     public DateTimeOffset? Updated { get; private set; }
     public string? Error { get; private set; }
@@ -66,7 +67,6 @@ sealed class OutageService : IDisposable
         var restart = s.OutagesOn != On || region.Id != _region;
         On = s.OutagesOn;
         Queue = s.OutageQueue;
-        _keep = TimeSpan.FromMinutes(s.HistoryKeepMinutes);
         if (region.Id != _region)
         {
             _region = region.Id;
@@ -92,7 +92,7 @@ sealed class OutageService : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>Adds the current days to the kept plans and drops those older than the history; saves when that changes them.</summary>
+    /// <summary>Adds the current days to the kept plans and drops those older than two years; saves when that changes them.</summary>
     void RememberPlans(OutageRegion region)
     {
         var plans = OutageSchedule.Remember(PlanDays, Days, DateTimeOffset.Now, _keep);

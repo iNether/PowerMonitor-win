@@ -133,15 +133,16 @@ sealed class ScheduleCard
     /// <summary>The history line's colour: a lighter blue that shows over the band on the bar and the ring.</summary>
     static readonly Color HistoryBlue = Color.FromArgb(255, 0x64, 0xD2, 0xFF);
 
-    /// <summary>The guessed outages as runs of half hours, start and end.</summary>
-    static IEnumerable<(int From, int To)> GuessRuns(OutageGuess guess)
+    /// <summary>The guess as runs of half hours with the same shade (to the nearest tenth): start, end and opacity.</summary>
+    static IEnumerable<(int From, int To, double Opacity)> GuessRuns(OutageGuess guess)
     {
         for (var i = 0; i < 48; i++)
         {
-            if (!guess.Off[i]) continue;
+            var shade = Math.Round(guess.Opacity(i), 1);
+            if (shade <= 0) continue;
             var start = i;
-            while (i + 1 < 48 && guess.Off[i + 1]) i++;
-            yield return (start, i + 1);
+            while (i + 1 < 48 && Math.Round(guess.Opacity(i + 1), 1) == shade) i++;
+            yield return (start, i + 1, shade);
         }
     }
 
@@ -192,7 +193,7 @@ sealed class ScheduleCard
         if (_info is not { } i) return "";
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
-            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, BandsAlways, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Guess.Off.Select(o => o ? '1' : '0')),
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, BandsAlways, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Enumerable.Range(0, 48).Select(i => (char)('0' + (int)Math.Round(Guess.Opacity(i) * 10)))),
             Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
@@ -412,7 +413,7 @@ sealed class ScheduleCard
 
         // Not published yet: the guess as faded arcs.
         if (slots is null && dayStart >= 48 && Guess is { } guess)
-            foreach (var (gFrom, gTo) in GuessRuns(guess))
+            foreach (var (gFrom, gTo, shade) in GuessRuns(guess))
             {
                 var start = gFrom * step + 0.5;
                 var end = gTo * step - 0.5;
@@ -427,7 +428,7 @@ sealed class ScheduleCard
                 geometry.Figures.Add(figure);
                 canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
                 {
-                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(GuessOrange) { Opacity = 0.35 },
+                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(GuessOrange) { Opacity = shade },
                     IsHitTestVisible = false,
                 });
             }
@@ -854,9 +855,10 @@ sealed class ScheduleCard
         {
             var guessed = new Grid { IsHitTestVisible = false };
             for (var i = 0; i < 48; i++) guessed.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            foreach (var (gFrom, gTo) in GuessRuns(guess))
+            foreach (var (gFrom, gTo, shade) in GuessRuns(guess))
             {
-                var cell = new Rectangle { Fill = new SolidColorBrush(GuessOrange) { Opacity = 0.35 }, Margin = new Thickness(1, 0, 1, 0) };
+                // Darker the likelier; neighbours with the same shade join up.
+                var cell = new Rectangle { Fill = new SolidColorBrush(GuessOrange) { Opacity = shade }, Margin = new Thickness(gFrom == 0 ? 1 : 0, 0, gTo == 48 ? 1 : 0, 0) };
                 Grid.SetColumn(cell, gFrom);
                 Grid.SetColumnSpan(cell, gTo - gFrom);
                 guessed.Children.Add(cell);
