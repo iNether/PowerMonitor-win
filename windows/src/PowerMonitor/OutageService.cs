@@ -34,11 +34,18 @@ sealed class OutageService : IDisposable
 
     /// <summary>
     /// The plans of past days as well as today's and tomorrow's, for the history chart: each day's
-    /// last published plan, kept as long as Settings' "Keep the history for".
+    /// last published plan, kept as long as Settings' "Keep every minute for".
     /// </summary>
     public IReadOnlyList<DaySchedule> PlanDays { get; private set; } = [];
-    /// <summary>The plans are kept two years, for the guess at tomorrow and the history chart.</summary>
-    readonly TimeSpan _keep = TimeSpan.FromDays(OutageGuess.MaxAgeDays + 2);
+    /// <summary>
+    /// The whole plans are kept as long as Settings' "Keep every minute for" (and a day), for the
+    /// guess at tomorrow and the chart; older days are in the history's 15-minute steps, which keep
+    /// the queue's plan for two years and more.
+    /// </summary>
+    TimeSpan _keep = TimeSpan.FromDays(AppSettings.DefaultKeepMinutes / 1440 + 1);
+
+    /// <summary>The days of whole plans kept for a "Keep every minute for" of so many minutes.</summary>
+    public static TimeSpan PlanKeep(int keepMinutes) => TimeSpan.FromDays(Math.Max(1, Math.Ceiling(keepMinutes / 1440.0)) + 1);
     public IReadOnlyList<OffPeriod> Periods { get; private set; } = [];
     public DateTimeOffset? Updated { get; private set; }
     public string? Error { get; private set; }
@@ -78,6 +85,7 @@ sealed class OutageService : IDisposable
             Emergency = null;
         }
         Periods = Outages.OffPeriods(Days, Queue);
+        _keep = PlanKeep(s.HistoryKeepMinutes);
         RememberPlans(region);
         WatchAddress(region, s);
         if (restart)
@@ -92,7 +100,7 @@ sealed class OutageService : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>Adds the current days to the kept plans and drops those older than two years; saves when that changes them.</summary>
+    /// <summary>Adds the current days to the kept plans and drops those older than the minutes are kept; saves when that changes them.</summary>
     void RememberPlans(OutageRegion region)
     {
         var plans = OutageSchedule.Remember(PlanDays, Days, DateTimeOffset.Now, _keep);

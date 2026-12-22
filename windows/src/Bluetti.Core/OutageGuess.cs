@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A guess at tomorrow's outages while the operator hasn't published them yet, from the plans
-// kept for the history chart (schedule-history-<region>.json, two years): for each half hour,
+// kept as long as the minutes (schedule-history-<region>.json) and, before that, the plan kept in the
+// history's 15-minute steps (two years, the queue chosen at the time, where gathered): for each half hour,
 // how often the queue's plan had a definite outage then, the recent days counting most (half as
 // much every two weeks), the same weekday in the last four weeks twice, and the days around this
 // date in earlier years a little. A possible outage isn't counted, only named in the tooltip.
-// Days the plan file no longer has (it was kept only as long as the minutes before 1.3.1) come
-// from the plan kept in the history's 15-minute steps, the queue chosen at the time, where gathered.
 // Outages build only. Shown as faded bars, darker the likelier, and named a guess; notifications
 // and the forecast never use it, and it goes as soon as the real plan is out.
 
@@ -30,7 +29,7 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
 
     /// <summary>The days the tooltip counts, and the actual line looks back over.</summary>
     public const int LookBack = 7;
-    /// <summary>How far back the plans go: two years.</summary>
+    /// <summary>How far back the history's steps are read: two years.</summary>
     public const int MaxAgeDays = 730;
     /// <summary>A day's plan counts half as much every this many days.</summary>
     public const double HalfLifeDays = 14;
@@ -40,6 +39,8 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
     public const int MinDays = 3;
     /// <summary>Below this a half hour isn't shaded.</summary>
     public const double MinShare = 0.1;
+    /// <summary>When every half hour comes out within this of the others, the day is all one shade and tells nothing: no guess.</summary>
+    public const double Flat = 0.1;
 
     public bool Any => Share.Any(s => s >= MinShare);
 
@@ -93,7 +94,9 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
             }
         }
         if (all < MinDays) return null;
-        return new OutageGuess(offWeight.Select((w, i) => totals[i] > 0 ? w / totals[i] : 0).ToArray(), offDays, maybeDays, recent);
+        var share = offWeight.Select((w, i) => totals[i] > 0 ? w / totals[i] : 0).ToArray();
+        if (share.Max() - share.Min() < Flat) return null;
+        return new OutageGuess(share, offDays, maybeDays, recent);
     }
 
     /// <summary>

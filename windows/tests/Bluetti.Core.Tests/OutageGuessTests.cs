@@ -41,6 +41,19 @@ public class OutageGuessTests
     }
 
     [Fact]
+    public void AFlatDayGivesNoGuess()
+    {
+        // Every half hour off on 2 of 4 days: one shade all day, which tells nothing.
+        var all = Enumerable.Range(0, 48).ToArray();
+        Assert.Null(OutageGuess.For(new[] { Day(1, all), Day(2, all), Day(3), Day(4) }, "4.2", Tomorrow));
+        // Off a little more often in one half hour, but under 10 points apart: still nothing.
+        var plans = new[] { Day(1, all), Day(2, all), Day(3), Day(4), Day(5), Day(6), Day(7), Day(8), Day(9), Day(10), Day(11, 36) };
+        Assert.Null(OutageGuess.For(plans, "4.2", Tomorrow));
+        // Never off at all is flat too.
+        Assert.Null(OutageGuess.For(new[] { Day(1), Day(2), Day(3) }, "4.2", Tomorrow));
+    }
+
+    [Fact]
     public void RecentDaysAndTheSameWeekdayCountMost()
     {
         // Half as much every two weeks; the same weekday in the last four weeks twice.
@@ -71,7 +84,7 @@ public class OutageGuessTests
         Assert.Equal(3, g.MaybeDays[10]);
         Assert.Equal("Guess, not published: likely on\nPlanned off on 0 of the last 3 days, possible on 3", g.Text(10));
         // Nothing definite at all: no guess shown.
-        Assert.False(OutageGuess.For([Day(1, [], everything), Day(2, [], everything), Day(3, [], everything)], "4.2", Tomorrow)!.Any);
+        Assert.Null(OutageGuess.For([Day(1, [], everything), Day(2, [], everything), Day(3, [], everything)], "4.2", Tomorrow));
     }
 
     [Fact]
