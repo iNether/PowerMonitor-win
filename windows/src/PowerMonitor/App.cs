@@ -442,13 +442,15 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Slot.Maybe => Loc.T("Planned: possible outage"),
                     _ => Loc.T("Planned: power on"),
                 }, s.Slot == Slot.Off && colours.Off is null ? (byte)0x14 : (byte)0x30,
-                // Under the time labels, a thin line in the schedule bar's own colours.
+                // Under the time labels, in the schedule bar's own colours.
                 s.Slot switch
                 {
-                    Slot.Off => colours.Off is null ? Fade(ink, 0x50) : Fade(off, 0x90),
+                    Slot.Off => colours.Off is null ? Fade(ink, 0x28) : Fade(off, 0x40),
                     Slot.Maybe => Fade(stripMaybe, 0x90),
                     _ => Fade(on, 0x90),
-                }));
+                },
+                // A planned outage fills the time labels' row; power on and possible outages stay a thin line.
+                StripFull: s.Slot == Slot.Off));
     };
 
     static Windows.UI.Color Fade(Windows.UI.Color c, byte alpha) => Windows.UI.Color.FromArgb(alpha, c.R, c.G, c.B);

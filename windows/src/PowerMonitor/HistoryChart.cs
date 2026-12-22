@@ -26,9 +26,10 @@ namespace PowerMonitor;
 /// </summary>
 /// <param name="ShadeAlpha">How strong the shading under the mouse is, 0 to 255.</param>
 /// <param name="Strip">The colour of the line under the time labels over its time, as on the schedule bar; none when null.</param>
+/// <param name="StripFull">The colour fills the time labels' row behind the text instead of a thin line under it.</param>
 /// <param name="Colour">A colour that isn't fully opaque has its hover text in the text colour;
 /// a fully transparent one isn't shaded either.</param>
-readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30, Color? Strip = null);
+readonly record struct ChartBand(double From, double To, Color Colour, string Label, byte ShadeAlpha = 0x30, Color? Strip = null, bool StripFull = false);
 
 sealed class HistoryChart
 {
@@ -307,11 +308,12 @@ sealed class HistoryChart
             double x1 = X(Math.Max(b.From, _from)), x2 = X(Math.Min(b.To, _to));
             if (x2 - x1 < 0.5) continue;
             if (b.Strip is not { } s) continue;
-            // A thin line along the bottom of the time labels, in the schedule bar's colours, so the
-            // labels stay readable over it.
-            var strip = new Rectangle { Width = x2 - x1, Height = PlanLine, IsHitTestVisible = false, Fill = new SolidColorBrush(s) };
+            // A thin line along the bottom of the time labels in the schedule bar's colours, so the
+            // labels stay readable over it; a planned outage fills the row behind them.
+            var height = b.StripFull ? TimeAxis : PlanLine;
+            var strip = new Rectangle { Width = x2 - x1, Height = height, IsHitTestVisible = false, Fill = new SolidColorBrush(s) };
             Canvas.SetLeft(strip, x1);
-            Canvas.SetTop(strip, PlotHeight + TimeAxis - PlanLine);
+            Canvas.SetTop(strip, PlotHeight + TimeAxis - height);
             _canvas.Children.Add(strip);
         }
 
