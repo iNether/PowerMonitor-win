@@ -37,15 +37,17 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
     public const double SeasonWeight = 0.25;
     /// <summary>Fewer days with a plan than this, and there's no guess.</summary>
     public const int MinDays = 3;
-    /// <summary>Below this a half hour isn't shaded.</summary>
+    /// <summary>Below this the tooltip says "likely on".</summary>
     public const double MinShare = 0.1;
+    /// <summary>A half hour is shaded only above this share: a coin toss tells nothing, so it isn't drawn.</summary>
+    public const double ShownAbove = 0.5;
     /// <summary>When every half hour comes out within this of the others, the day is all one shade and tells nothing: no guess.</summary>
     public const double Flat = 0.1;
 
-    public bool Any => Share.Any(s => s >= MinShare);
+    public bool Any => Share.Any(s => s > ShownAbove);
 
-    /// <summary>How dark a half hour's faded bar is, 0 for none.</summary>
-    public double Opacity(int slot) => Share[slot] < MinShare ? 0 : 0.06 + 0.3 * Share[slot];
+    /// <summary>How dark a half hour's faded bar is, 0 for none: nothing up to 50%, then steeply from 0.05 to 0.45 at 100%.</summary>
+    public double Opacity(int slot) => Share[slot] <= ShownAbove ? 0 : 0.05 + 0.8 * (Share[slot] - ShownAbove);
 
     /// <summary>What a day's plan counts for <paramref name="day"/>, <paramref name="age"/> days later.</summary>
     public static double Weight(double age, bool sameWeekday)
@@ -186,7 +188,7 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
     public string Text(int slot)
     {
         var percent = (int)Math.Round(Share[slot] * 100);
-        var plan = Share[slot] >= 0.5 ? Loc.F("Guess, not published: likely off ({0}%)", percent)
+        var plan = Share[slot] > ShownAbove ? Loc.F("Guess, not published: likely off ({0}%)", percent)
             : Share[slot] >= MinShare ? Loc.F("Guess, not published: may be off ({0}%)", percent)
             : Loc.T("Guess, not published: likely on");
         if (Days > 0)
