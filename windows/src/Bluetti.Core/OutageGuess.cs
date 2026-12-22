@@ -45,7 +45,7 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
     public bool Any => Share.Any(s => s >= MinShare);
 
     /// <summary>How dark a half hour's faded bar is, 0 for none.</summary>
-    public double Opacity(int slot) => Share[slot] < MinShare ? 0 : 0.12 + 0.5 * Share[slot];
+    public double Opacity(int slot) => Share[slot] < MinShare ? 0 : 0.06 + 0.3 * Share[slot];
 
     /// <summary>What a day's plan counts for <paramref name="day"/>, <paramref name="age"/> days later.</summary>
     public static double Weight(double age, bool sameWeekday)

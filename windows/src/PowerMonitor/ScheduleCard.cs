@@ -134,14 +134,17 @@ sealed class ScheduleCard
     static readonly Color HistoryBlue = Color.FromArgb(255, 0x64, 0xD2, 0xFF);
 
     /// <summary>The guess as runs of half hours with the same shade (to the nearest tenth): start, end and opacity.</summary>
+    /// <summary>The guess's shade in steps of 0.05, so neighbouring half hours of nearly the same share draw as one run.</summary>
+    static double Shade(double opacity) => Math.Round(opacity * 20) / 20;
+
     static IEnumerable<(int From, int To, double Opacity)> GuessRuns(OutageGuess guess)
     {
         for (var i = 0; i < 48; i++)
         {
-            var shade = Math.Round(guess.Opacity(i), 1);
+            var shade = Shade(guess.Opacity(i));
             if (shade <= 0) continue;
             var start = i;
-            while (i + 1 < 48 && Math.Round(guess.Opacity(i + 1), 1) == shade) i++;
+            while (i + 1 < 48 && Shade(guess.Opacity(i + 1)) == shade) i++;
             yield return (start, i + 1, shade);
         }
     }
@@ -193,7 +196,7 @@ sealed class ScheduleCard
         if (_info is not { } i) return "";
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
-            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, BandsAlways, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Enumerable.Range(0, 48).Select(i => (char)('0' + (int)Math.Round(Guess.Opacity(i) * 10)))),
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, BandsAlways, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Enumerable.Range(0, 48).Select(i => (char)('0' + (int)Math.Round(Guess.Opacity(i) * 20)))),
             Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
