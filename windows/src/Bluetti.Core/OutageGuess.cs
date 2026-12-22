@@ -4,6 +4,8 @@
 // how often the queue's plan had a definite outage then, the recent days counting most (half as
 // much every two weeks), the same weekday in the last four weeks twice, and the days around this
 // date in earlier years a little. A possible outage isn't counted, only named in the tooltip.
+// Days the plan file no longer has (it was kept only as long as the minutes before 1.3.1) come
+// from the plan kept in the history's 15-minute steps, the queue chosen at the time, where gathered.
 // Outages build only. Shown as faded bars, darker the likelier, and named a guess; notifications
 // and the forecast never use it, and it goes as soon as the real plan is out.
 
@@ -54,34 +56,66 @@ public sealed record OutageGuess(double[] Share, int[] OffDays, int[] MaybeDays,
         return w;
     }
 
-    /// <summary>The guess for <paramref name="day"/> (a Kyiv midnight) from the kept plans of <paramref name="queue"/>; null with too few days.</summary>
-    public static OutageGuess? For(IEnumerable<DaySchedule> plans, string queue, DateTimeOffset day)
+    /// <summary>
+    /// The guess for <paramref name="day"/> (a Kyiv midnight) from the kept plans of <paramref name="queue"/>,
+    /// and for days they don't have, from the plan in the history's 15-minute <paramref name="steps"/>; null with too few days.
+    /// </summary>
+    public static OutageGuess? For(IEnumerable<DaySchedule> plans, string queue, DateTimeOffset day, IEnumerable<Quarter>? steps = null)
     {
         var list = plans.Where(d => d.Day < day && (day - d.Day).TotalDays <= MaxAgeDays + 1).ToList();
+        var days = new Dictionary<DateTimeOffset, Slot?[]>();
+        foreach (var past in list.Select(d => d.Day).Distinct())
+            if (OutageSchedule.SlotsFor(list, past, queue) is { Length: 48 } slots) days[past] = slots.Select(x => (Slot?)x).ToArray();
+        foreach (var (past, slots) in StepDays(steps ?? [], day))
+            days.TryAdd(past, slots);
+
         var offWeight = new double[48];
+        var totals = new double[48];
         var offDays = new int[48];
         var maybeDays = new int[48];
-        double total = 0;
         int all = 0, recent = 0;
-        foreach (var past in list.Select(d => d.Day).Distinct())
+        foreach (var (past, slots) in days)
         {
-            if (OutageSchedule.SlotsFor(list, past, queue) is not { Length: 48 } slots) continue;
             var age = Math.Round((day - past).TotalDays);
             var weight = Weight(age, Outages.InKyiv(past.AddHours(12)).DayOfWeek == Outages.InKyiv(day.AddHours(12)).DayOfWeek);
             all++;
-            total += weight;
             var counted = age <= LookBack;
             if (counted) recent++;
             for (var i = 0; i < 48; i++)
             {
-                if (slots[i] == Slot.Off) offWeight[i] += weight;
+                // A step day may miss the half hours nothing was gathered in: those don't count either way.
+                if (slots[i] is not { } slot) continue;
+                totals[i] += weight;
+                if (slot == Slot.Off) offWeight[i] += weight;
                 if (!counted) continue;
-                if (slots[i] == Slot.Off) offDays[i]++;
-                else if (slots[i] == Slot.Maybe) maybeDays[i]++;
+                if (slot == Slot.Off) offDays[i]++;
+                else if (slot == Slot.Maybe) maybeDays[i]++;
             }
         }
-        if (all < MinDays || total <= 0) return null;
-        return new OutageGuess(offWeight.Select(w => w / total).ToArray(), offDays, maybeDays, recent);
+        if (all < MinDays) return null;
+        return new OutageGuess(offWeight.Select((w, i) => totals[i] > 0 ? w / totals[i] : 0).ToArray(), offDays, maybeDays, recent);
+    }
+
+    /// <summary>
+    /// The plan of each Kyiv day before <paramref name="day"/> (two years at most) as the 15-minute steps kept it:
+    /// a half hour off if either quarter was, else possible, else on; unknown where neither knew.
+    /// </summary>
+    static IEnumerable<(DateTimeOffset Day, Slot?[] Slots)> StepDays(IEnumerable<Quarter> steps, DateTimeOffset day)
+    {
+        var byDay = new Dictionary<DateTimeOffset, Slot?[]>();
+        foreach (var q in steps)
+        {
+            if (q.Plan is not (1 or 2 or 3)) continue;
+            var at = DateTimeOffset.FromUnixTimeMilliseconds((long)((q.Start + Quarter.Seconds / 2) * 1000));
+            var start = Outages.KyivDay(at);
+            if (start >= day || (day - start).TotalDays > MaxAgeDays + 1) continue;
+            var i = Math.Clamp((int)((at - start).TotalMinutes / 30), 0, 47);
+            var slots = byDay.TryGetValue(start, out var s) ? s : byDay[start] = new Slot?[48];
+            var slot = q.Plan switch { 2 => Slot.Off, 3 => Slot.Maybe, _ => Slot.On };
+            slots[i] = slots[i] is not { } was ? slot : was == Slot.Off || slot == Slot.Off ? Slot.Off
+                : was == Slot.Maybe || slot == Slot.Maybe ? Slot.Maybe : Slot.On;
+        }
+        return byDay.Select(kv => (kv.Key, kv.Value));
     }
 
     /// <summary>

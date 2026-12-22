@@ -557,7 +557,7 @@ sealed class FlyoutWindow : Window
         if (_guessKey == key && ReferenceEquals(_guessPlans, plans)) return _guess;
         _guessKey = key;
         _guessPlans = plans;
-        if (OutageGuess.For(plans, _host.Outages.Queue, tomorrow) is { Any: true } g)
+        if (OutageGuess.For(plans, _host.Outages.Queue, tomorrow, _host.PlanSteps()) is { Any: true } g)
         {
             var (minutes, steps, pastYears) = _host.GuessHistory((OutageGuess.LookBack + 1) * 86400.0, tomorrow);
             _guess = g.WithActual(minutes, tomorrow, steps).WithPastYears(pastYears);

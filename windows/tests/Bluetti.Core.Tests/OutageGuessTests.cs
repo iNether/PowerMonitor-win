@@ -75,6 +75,36 @@ public class OutageGuessTests
     }
 
     [Fact]
+    public void DaysThePlanFileLostComeFromTheHistorysSteps()
+    {
+        // Two days in the plan file, two more only in the 15-minute steps: 18:00 off in the steps on both.
+        var plans = new[] { Day(1, 36), Day(2, 36) };
+        var steps = new List<Quarter>();
+        foreach (var back in new[] { 20, 21 })
+        {
+            var start = Tomorrow.AddDays(-back);
+            for (var q = 0; q < 96; q++)
+            {
+                var t = start.AddMinutes(q * 15).ToUnixTimeSeconds();
+                var slot = q / 2;
+                // Half the day not gathered: those half hours don't count.
+                if (slot < 24) continue;
+                byte plan = slot == 36 ? (byte)2 : slot == 40 && q % 2 == 1 ? (byte)3 : (byte)1;
+                steps.Add(new Quarter(t, 0, 100, 100, 0, 50, 50, plan));
+            }
+        }
+        Assert.Null(OutageGuess.For(plans, "4.2", Tomorrow));
+        var g = OutageGuess.For(plans, "4.2", Tomorrow, steps)!;
+        Assert.Equal(1, g.Share[36], 6);
+        Assert.Equal(0, g.Share[40], 6);   // a possible quarter isn't an outage
+        Assert.Equal(0, g.Share[10], 6);   // known only from the plan file's two days
+        Assert.Equal(2, g.Days);           // the steps' days are older than the last week
+        // A day in both: the plan file wins.
+        var same = OutageGuess.For([Day(20), Day(1, 36), Day(2, 36)], "4.2", Tomorrow, steps)!;
+        Assert.True(same.Share[36] < 1);
+    }
+
+    [Fact]
     public void NoGuessFromTooFewDaysOrAnotherQueue()
     {
         Assert.Null(OutageGuess.For([Day(1, 36), Day(2, 36)], "4.2", Tomorrow));
