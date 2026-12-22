@@ -34,7 +34,7 @@ sealed class HistoryWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var hint = new TextBlock
         {
-            Text = Loc.T("Drag across the chart to zoom in, or use the mouse wheel. Shift and the wheel move along; double-click shows it all."),
+            Text = Loc.T("Drag across the chart to zoom in, or use the mouse wheel. Drag with the right button, or Shift and the wheel, to move along; double-click shows it all."),
             Style = Application.Current.Resources.TryGetValue("CaptionTextBlockStyle", out var s) ? s as Style : null,
             TextWrapping = TextWrapping.Wrap,
         };

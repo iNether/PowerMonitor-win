@@ -17,6 +17,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -377,7 +378,8 @@ sealed class SettingsWindow : Window
         _cloudPanel.Children.Add(_cloudSecret);
         _cloudPanel.Children.Add(_cloudNote);
         _cloudSerial.PlaceholderText = Loc.T("The first station on the account");
-        _cloudNote.Text = Loc.T("Make the access key and secret key on EcoFlow's developer site (developer.ecoflow.com, or developer-eu.ecoflow.com in Europe), signed in with the account your station is in; EcoFlow may take a few days to approve them. Readings come every 10 seconds at most, and the outputs can't be switched this way.");
+        Linked(_cloudNote, Loc.T("Make the access key and secret key on EcoFlow's developer site (developer.ecoflow.com, or developer-eu.ecoflow.com in Europe), signed in with the account your station is in; EcoFlow may take a few days to approve them. Readings come every 10 seconds at most, and the outputs can't be switched this way."),
+            "developer.ecoflow.com", "developer-eu.ecoflow.com");
         Tip(_cloudAccess, Loc.T("Kept encrypted for your Windows account on this PC."));
         Tip(_cloudSecret, Loc.T("Kept encrypted for your Windows account on this PC."));
 
@@ -1124,6 +1126,19 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>The days in the box as minutes; a keep under a day from an earlier build stays while the box still shows 1.</summary>
+    /// <summary>Fills <paramref name="block"/> with <paramref name="text"/>, the given addresses in it as links that open in the browser.</summary>
+    static void Linked(TextBlock block, string text, params string[] hosts)
+    {
+        block.Inlines.Clear();
+        foreach (var (part, url) in TextLinks.Split(text, hosts))
+        {
+            if (url is null) { block.Inlines.Add(new Run { Text = part }); continue; }
+            var link = new Hyperlink { NavigateUri = new Uri(url) };
+            link.Inlines.Add(new Run { Text = part });
+            block.Inlines.Add(link);
+        }
+    }
+
     int KeepMinutes()
     {
         if (double.IsNaN(_keep.Value)) return AppSettings.DefaultKeepMinutes;

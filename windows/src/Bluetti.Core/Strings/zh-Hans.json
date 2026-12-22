@@ -80,7 +80,7 @@
  "Deye single-phase hybrid": "Deye 单相混合逆变器",
  "Deye three-phase hybrid": "Deye 三相混合逆变器",
  "Don't know it? Sign in once and the app finds it. The password is not kept.": "不知道？登录一次，应用即可找到。密码不会被保存。",
- "Drag across the chart to zoom in, or use the mouse wheel. Shift and the wheel move along; double-click shows it all.": "在图表上拖动可放大，也可使用鼠标滚轮。按住 Shift 滚动可平移；双击显示全部。",
+ "Drag across the chart to zoom in, or use the mouse wheel. Drag with the right button, or Shift and the wheel, to move along; double-click shows it all.": "在图表上拖动可放大，也可使用鼠标滚轮。按住右键拖动或按住 Shift 滚动可平移；双击显示全部。",
  "EcoFlow needs your EcoFlow account user ID": "EcoFlow 需要你的 EcoFlow 账号用户 ID",
  "EcoFlow over the internet": "通过互联网连接 EcoFlow",
  "EcoFlow over the internet (experimental)": "通过互联网连接 EcoFlow（实验性）",
