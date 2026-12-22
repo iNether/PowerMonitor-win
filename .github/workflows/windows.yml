@@ -183,7 +183,7 @@ jobs:
             echo "$TAG already has a release; nothing to do."
             exit 0
           fi
-          if [ -n "$CHANNEL" ]; then title="PowerMonitor $VERSION (outages)"; else title="PowerMonitor $VERSION"; fi
+          if [ -n "$CHANNEL" ]; then title="PowerMonitor $VERSION (Ukraine)"; else title="PowerMonitor $VERSION"; fi
           # The notes come from windows/release-notes/<version><channel>.md when there is one.
           notes="windows/release-notes/$VERSION$CHANNEL.md"
           if [ -f "$notes" ]; then
