@@ -373,8 +373,7 @@ public class OutageTests
         Assert.StartsWith("at current 50 W: until tomorrow 21:52 ~", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 50)!.Until(At(9)));
         Assert.StartsWith("at current 35 W: until Mon 13:40 ~", OutageText.IfGridOffNow(Input(At(9), R(229, 600), null), 35)!.Until(At(9)));
 
-        // Already off, no reading, or outage-only mode: nothing to project.
-        Assert.Null(OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300));
+        // No reading, or outage-only mode: nothing to project.
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), null, null), 300));
         Assert.Null(OutageText.IfGridOffNow(Input(At(9), R(229, 600), null) with { StationOff = true }, 300));
 
@@ -382,6 +381,34 @@ public class OutageTests
         // input, as an AC500 can say over Wi-Fi with the grid there) still shows it.
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(0, 0), At(8, 30)), 300)!.Minutes);
         Assert.Equal(369, OutageText.IfGridOffNow(Input(At(9), R(0, 0), null), 300)!.Minutes);
+        Assert.False(OutageText.IfGridOffNow(Input(At(9), R(0, 0), At(8, 30)), 300)!.OnBattery);
+        Assert.False(p.OnBattery);
+    }
+
+    [Fact]
+    public void OnBatteryTheTimeStaysInView()
+    {
+        var days = new List<DaySchedule> { new(At(0), new Dictionary<string, Slot[]> { ["6.2"] = Slots(Q62) }) };
+        var periods = Outages.OffPeriods(days, "6.2");
+        OutageInput Input(DateTimeOffset now, Reading? r, DateTimeOffset? since) => new("6.2", days, periods, null, null, r, since, now);
+
+        // In the outage, with the grid off: the same time, marked as on battery, under its own heading.
+        var p = OutageText.IfGridOffNow(Input(At(12), R(0, 0), At(10, 31)), 300)!;
+        Assert.True(p.OnBattery);
+        Assert.True(OutageText.OnBattery(Input(At(12), R(0, 0), At(10, 31))));
+        Assert.Equal(369, p.Minutes);
+        Assert.Equal("On battery now:\n\u2003at current 300 W: until 18:09 ~6 h 9 min", GridOffProjection.Block(At(12), p, null));
+        // Solar coming in slows the drain: 1843 Wh at 300 - 100 W.
+        Assert.Equal(553, OutageText.IfGridOffNow(Input(At(12), R(0, 0) with { DcIn = 100 }, At(10, 31)), 300)!.Minutes);
+        // More coming in than going out: no end.
+        var covered = OutageText.IfGridOffNow(Input(At(12), R(0, 0) with { DcIn = 400 }, At(10, 31)), 300)!;
+        Assert.Null(covered.Minutes);
+        Assert.Equal("at current 300 W: what comes in covers it", covered.Until(At(12)));
+        // The grid back early in the outage: a projection again, not on battery.
+        Assert.False(OutageText.IfGridOffNow(Input(At(12), R(229, 600), null), 300)!.OnBattery);
+        Assert.False(OutageText.OnBattery(Input(At(12), R(229, 600), null)));
+        // Outage-only mode reads no station.
+        Assert.False(OutageText.OnBattery(Input(At(12), R(0, 0), At(10, 31)) with { StationOff = true }));
     }
 
     [Fact]

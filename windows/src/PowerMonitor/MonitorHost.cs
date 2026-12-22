@@ -472,7 +472,10 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     public GridOffProjection? IfGridOffNow(OutageInput input)
     {
         double? load;
-        lock (_recent) load = _recent.Last(5, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
+        var now = DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
+        // On battery the time stays in view, so it goes by the last 10 minutes, steadier than the last seconds.
+        var onBattery = OutageText.OnBattery(input);
+        lock (_recent) load = onBattery ? _recent.Average(now - 600) ?? _recent.Last(5, now) : _recent.Last(5, now);
         return OutageText.IfGridOffNow(input, load);
     }
 

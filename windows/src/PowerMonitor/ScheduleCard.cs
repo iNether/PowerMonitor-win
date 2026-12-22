@@ -122,8 +122,13 @@ sealed class ScheduleCard
 
     void ShowBands(bool on)
     {
-        foreach (var host in _bandHosts) host.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var host in _bandHosts) host.Visibility = on || BandsAlways ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>On battery: the band stays shown, not only under the mouse.</summary>
+    bool BandsAlways => IfGridOffNow is { OnBattery: true };
+
+    Visibility BandStart => BandsAlways ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The history line's colour: a lighter blue that shows over the band on the bar and the ring.</summary>
     static readonly Color HistoryBlue = Color.FromArgb(255, 0x64, 0xD2, 0xFF);
@@ -187,7 +192,7 @@ sealed class ScheduleCard
         if (_info is not { } i) return "";
         static string Day(Slot[]? d) => d is null ? "-" : string.Concat(d.Select(x => (char)('0' + (int)x)));
         return string.Join("|", _style(), _collapsed(), _tomorrow, _status, i.Title, i.Text, i.Detail, i.Verdict, i.Emergency,
-            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Guess.Off.Select(o => o ? '1' : '0')),
+            Countdown?.Text, Countdown?.Overdue, Countdown?.Early, Timer?.Text, Timer?.GridOff, TimerLine, BoltLook, IfGridOffNow is null, BandsAlways, Day(i.Today), Day(i.Tomorrow), i.DayStart, Guess is null ? "" : string.Concat(Guess.Off.Select(o => o ? '1' : '0')),
             Math.Floor(OutageCard.NowSlot(i) * 30), _stack.ActualTheme, _colours());
     }
 
@@ -474,7 +479,7 @@ sealed class ScheduleCard
         Canvas? bandLayer = null;
         if (_bandNow is { } bandNow && IfGridOffNow is not null)
         {
-            bandLayer = new Canvas { Width = size, Height = size, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            bandLayer = new Canvas { Width = size, Height = size, IsHitTestVisible = false, Visibility = BandStart };
             double lapWidth = mini ? 5 : 7, lapRadius = r - width / 2 - 1 - lapWidth / 2;
             var laps = dayStart == 0 ? 2 : 1;
             void Arc(double startSlot, double endSlot, Color colour, bool line = false)
@@ -875,10 +880,10 @@ sealed class ScheduleCard
         Grid.SetColumnSpan(lines, Math.Max(1, bar.ColumnDefinitions.Count));
         bar.Children.Add(lines);
 
-        // How long the battery would last if the grid went off now, shown while hovered.
+        // How long the battery would last if the grid went off now, shown while hovered; on battery, all the time.
         if (_bandNow is { } bandNow && IfGridOffNow is not null)
         {
-            band = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            band = new Grid { IsHitTestVisible = false, Visibility = BandStart };
             for (var i = 0; i < 3; i++) band.ColumnDefinitions.Add(new ColumnDefinition());
             var fill = new Rectangle();
             Grid.SetColumn(fill, 1);
@@ -898,7 +903,7 @@ sealed class ScheduleCard
             Grid? nextLineRow = null;
             if (overflow)
             {
-                nextDay = new Grid { Height = 8, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+                nextDay = new Grid { Height = 8, IsHitTestVisible = false, Visibility = BandStart };
                 for (var i = 0; i < 3; i++) nextDay.ColumnDefinitions.Add(new ColumnDefinition());
                 nextFill = new Rectangle { RadiusX = 3, RadiusY = 3 };
                 Grid.SetColumn(nextFill, 1);
