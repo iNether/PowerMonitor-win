@@ -442,7 +442,7 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Slot.Maybe => Loc.T("Planned: possible outage"),
                     _ => Loc.T("Planned: power on"),
                 }, s.Slot == Slot.Off && colours.Off is null ? (byte)0x14 : (byte)0x30,
-                s.Slot switch { Slot.Off => colours.Off is null ? (byte)0x1C : (byte)0x30, Slot.Maybe => (byte)0x1C, _ => (byte)0 },
+                s.Slot switch { Slot.Off => colours.Off is null ? (byte)0x0E : (byte)0x18, Slot.Maybe => (byte)0x1C, _ => (byte)0 },
                 // Behind the time labels, the schedule bar's own colours, toned down so the labels stay readable.
                 s.Slot switch
                 {
