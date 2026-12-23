@@ -268,8 +268,12 @@ function render(v) {
   $("statusText").title = v.statusTip || "";
   $("statusTip").textContent = v.statusTip || "";
   if (!v.statusTip) $("statusTip").hidden = true;
-  spans(v.chart);
+  // Outage-only mode in the outages build: no station, so only the schedule, as in the window.
+  const station = v.station !== false;
+  for (const id of ["ring", "eta", "average", "rows"]) $(id).hidden = !station;
   schedule(v.outage);
+  if (!station) { $("chartCard").hidden = true; return; }
+  spans(v.chart);
   chartSoon();
 }
 $("statusText").onclick = () => { if (view && view.statusTip) $("statusTip").hidden = !$("statusTip").hidden; };
@@ -356,6 +360,7 @@ function chartSoon() {
   if (Date.now() - chartAt >= wait) loadChart();
 }
 async function loadChart() {
+  if (!view || view.station === false) return;
   chartAt = Date.now();
   try {
     const width = Math.max(100, Math.round($("chart").clientWidth));
@@ -544,11 +549,16 @@ function schedule(o) {
   head.append(el("h1", null, o.title));
   if (o.timer) {
     const t = el("div", "timer");
-    if (o.timer.bolt) t.append(svg(o.timer.bolt === "off" ? BOLT_OFF : BOLT));
-    t.append(el("span", null, o.timer.text));
-    if (o.timer.tone === "early") t.style.color = maybe;
-    else if (o.timer.tone === "overdue") t.style.color = "var(--danger)";
-    else if (o.timer.colour) t.style.color = o.timer.colour;
+    if (o.timer.bolt) {
+      const bolt = svg(o.timer.bolt === "off" ? BOLT_OFF : BOLT);
+      if (o.timer.boltColour) bolt.style.color = o.timer.boltColour;
+      t.append(bolt);
+    }
+    const text = el("span", null, o.timer.text);
+    if (o.timer.tone === "early") text.style.color = maybe;
+    else if (o.timer.tone === "overdue") text.style.color = "var(--danger)";
+    else if (o.timer.colour) text.style.color = o.timer.colour;
+    t.append(text);
     t.title = o.timer.tip || "";
     t.setAttribute("aria-label", o.timer.words || o.timer.text);
     head.append(t);

@@ -10,7 +10,7 @@ using System.Text.Json;
 namespace Bluetti.Core.LocalApi;
 
 /// <summary>A stretch of the planned outage schedule: "on", "off" or "maybe", in Unix seconds.</summary>
-public sealed record PlanSpan(double From, double To, string State);
+public sealed record PagePlan(double From, double To, string State);
 
 /// <summary>
 /// The window's top part for the page: the title and source, the battery, the time until full or empty,
@@ -20,12 +20,13 @@ public sealed record PlanSpan(double From, double To, string State);
 /// <param name="Earliest">The oldest kept reading, Unix seconds.</param>
 /// <param name="HomeSpan">The chart span the window opens with, in seconds.</param>
 /// <param name="OutageJson">The outages build's schedule card as a JSON object; null in the main build.</param>
+/// <param name="ShowStation">False in the outages build's outage-only mode: no station, so the window shows only the schedule.</param>
 public sealed record PageView(
     string Title, string Source, double? Percent, string Eta, string Average,
     string Status, string? StatusTip, IReadOnlyList<WindowRow> Rows,
     bool Connected, bool Switching, bool RemoteControl, Reading? Latest,
     double? ChartTop, double? CapacityWh, double Earliest, double HomeSpan,
-    string? OutageJson = null);
+    string? OutageJson = null, bool ShowStation = true);
 
 public static class PageJson
 {
@@ -45,6 +46,7 @@ public static class PageJson
         w.WriteNumber("schema", ApiJson.Schema);
         w.WriteString("time", now);
         w.WriteString("title", v.Title);
+        w.WriteBoolean("station", v.ShowStation);
         w.WriteString("source", v.Source);
         ApiJson.Number(w, "percent", v.Percent);
         w.WriteString("eta", v.Eta);
@@ -108,7 +110,7 @@ public static class PageJson
     /// </summary>
     /// <param name="offset">The PC's offset from UTC at <paramref name="to"/>, in seconds.</param>
     public static string Chart(IReadOnlyList<HistoryPoint> all, double from, double to, double offset, double? custom, double? capacityWh,
-        int width, Func<double, string?>? other, IReadOnlyList<PlanSpan> plan, CultureInfo culture) => ApiJson.Write(w =>
+        int width, Func<double, string?>? other, IReadOnlyList<PagePlan> plan, CultureInfo culture) => ApiJson.Write(w =>
     {
         var points = all.Where(p => p.T >= from && p.T <= to).ToList();
         var top = ChartScale.Top(custom, capacityWh, points.Count == 0 ? 0 : points.Max(p => Math.Max(p.Input, p.Output)));

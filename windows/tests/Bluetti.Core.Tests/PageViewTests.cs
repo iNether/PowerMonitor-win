@@ -44,7 +44,7 @@ public class PageViewTests
         var points = Enumerable.Range(0, 61).Select(i => from + i * 60).Where(t => t < from + 1200 || t > from + 2400)
             .Select(t => new HistoryPoint(t, 300, 150, 60)).ToList();
         points.Add(new HistoryPoint(from - 600, 5000, 5000, 60)); // before the span: not drawn, not counted
-        var plan = new List<PlanSpan> { new(from - 7200, from + 1800, "off"), new(from + 1800, to + 7200, "on"), new(to + 7200, to + 9000, "maybe") };
+        var plan = new List<PagePlan> { new(from - 7200, from + 1800, "off"), new(from + 1800, to + 7200, "on"), new(to + 7200, to + 9000, "maybe") };
         var json = JsonDocument.Parse(PageJson.Chart(points, from, to, 7200, null, 3072, 300,
             t => t < from + 600 ? "AC300" : null, plan, CultureInfo.InvariantCulture)).RootElement;
         Assert.Equal(3072, json.GetProperty("top").GetDouble());

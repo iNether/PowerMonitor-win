@@ -57,7 +57,7 @@ public interface IApiData
     PageView? View() => null;
 
     /// <summary>The planned outage schedule between two times (Unix seconds), for the web page's chart; none in the main build.</summary>
-    IReadOnlyList<PlanSpan> PlanSpans(double from, double to) => [];
+    IReadOnlyList<PagePlan> PlanSpans(double from, double to) => [];
 
     /// <summary>The station the history at a time came from, when it isn't the one connected now; null when it is.</summary>
     string? OtherStation(double t) => null;
