@@ -91,6 +91,10 @@ sealed class SettingsWindow : Window
     readonly NumberBox _apiPort = new() { Header = Loc.T("Port"), Minimum = LocalApiServer.MinPort, Maximum = 65535, Width = 120,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
     readonly ToggleSwitch _apiLan = new();
+    readonly ToggleSwitch _apiWeb = new();
+    readonly TextBlock _webLink = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+    readonly Button _webCopy = new() { Content = Loc.T("Copy link") };
+    string _webAddress = "";
     readonly TextBox _apiToken = new() { Header = Loc.T("Token"), IsReadOnly = true, Width = 380, HorizontalAlignment = HorizontalAlignment.Left,
         FontFamily = new FontFamily("Consolas") };
     readonly Button _apiCopy = new() { Content = Loc.T("Copy"), VerticalAlignment = VerticalAlignment.Bottom };
@@ -250,6 +254,16 @@ sealed class SettingsWindow : Window
         Describe(_apiLan, Loc.T("Answer on the home network"),
             Loc.T("Other devices need the token. Windows may ask to let Power Monitor through the firewall."),
             Loc.T("Off: only apps on this PC can reach it."));
+        Describe(_apiWeb, Loc.T("Web page"),
+            Loc.T("The readings, the outputs and the chart in a browser, on your phone or another computer. Open the link below once; the browser keeps the token."),
+            Loc.T("Off: only the API answers."));
+        _apiWeb.Toggled += (_, _) => ShowApi();
+        _webCopy.Click += (_, _) =>
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(_webAddress);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        };
         Tip(_apiToken, Loc.T("Send it as \"Authorization: Bearer\" and the token. Other devices on the network need it."));
         Tip(_apiNewToken, Loc.T("Apps that use the old token need the new one."));
         _api.Toggled += (_, _) =>
@@ -278,6 +292,11 @@ sealed class SettingsWindow : Window
         _apiPanel.Children.Add(_apiLan);
         _apiPanel.Children.Add(tokenRow);
         _apiPanel.Children.Add(_apiNote);
+        _apiPanel.Children.Add(_apiWeb);
+        var webRow = new StackPanel { Spacing = 6 };
+        webRow.Children.Add(_webLink);
+        webRow.Children.Add(_webCopy);
+        _apiPanel.Children.Add(webRow);
         Describe(_mqtt, Loc.T("Home Assistant over MQTT"), null,
             Loc.T("Sends what Power Monitor reads to an MQTT broker, where Home Assistant finds the station by itself. Only reads."));
         Describe(_mqttTls, Loc.T("Encrypt with TLS"), null, Loc.T("The broker needs a certificate Windows trusts."));
@@ -664,6 +683,7 @@ sealed class SettingsWindow : Window
         _usualMedian.IsOn = _draft.UsualLoadMedian;
         _api.IsOn = _draft.LocalApi;
         _apiLan.IsOn = _draft.LocalApiLan;
+        _apiWeb.IsOn = _draft.LocalApiWebPage;
         _apiPort.Value = _draft.LocalApiPort;
         ShowApi();
         _remote.IsOn = _draft.RemoteControl;
@@ -1242,6 +1262,47 @@ sealed class SettingsWindow : Window
         // Only while it's the running setup: a changed port isn't tried until Save.
         if (_host.ApiProblem is { } problem && _host.Settings.LocalApiPort == port) lines.Add(problem);
         _apiNote.Text = string.Join("\n", lines);
+
+        // The web page's link: with the token in it, so the phone needs nothing typed. A phone rarely
+        // knows the PC's name, so the link uses its address on the home network.
+        var web = _apiWeb.IsOn;
+        _webCopy.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        _webLink.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        if (!web) return;
+        var token = Uri.EscapeDataString(_draft.LocalApiToken ?? "");
+        if (_apiLan.IsOn)
+        {
+            _webAddress = $"http://{HomeAddress() ?? Environment.MachineName.ToLowerInvariant()}:{port}/?token={token}";
+            _webLink.Text = Loc.F("On your phone or another computer: {0}", _webAddress) + "\n" +
+                Loc.T("The link has the token in it, so keep it to your own devices. After a new token, open the new link.");
+        }
+        else
+        {
+            _webAddress = $"http://localhost:{port}/?token={token}";
+            _webLink.Text = Loc.F("In a browser on this PC: {0}", _webAddress) + "\n" +
+                Loc.T("To open it on your phone, turn on Answer on the home network.");
+        }
+    }
+
+    /// <summary>This PC's IPv4 address on the home network: the first working adapter with a gateway; null when there's none.</summary>
+    static string? HomeAddress()
+    {
+        try
+        {
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up
+                    || nic.NetworkInterfaceType is System.Net.NetworkInformation.NetworkInterfaceType.Loopback or System.Net.NetworkInformation.NetworkInterfaceType.Tunnel)
+                    continue;
+                var props = nic.GetIPProperties();
+                if (!props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any)))
+                    continue;
+                var v4 = props.UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+                if (v4 is not null) return v4.Address.ToString();
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { }
+        return null;
     }
 
     static void OpenFolder(string path)
@@ -1376,6 +1437,7 @@ sealed class SettingsWindow : Window
             UsualLoadMedian = _usualMedian.IsOn,
             LocalApi = _api.IsOn,
             LocalApiLan = _apiLan.IsOn,
+            LocalApiWebPage = _apiWeb.IsOn,
             LocalApiPort = double.IsNaN(_apiPort.Value) ? LocalApiServer.DefaultPort
                 : (int)Math.Clamp(Math.Round(_apiPort.Value), LocalApiServer.MinPort, 65535),
             RemoteControl = _remote.IsOn,

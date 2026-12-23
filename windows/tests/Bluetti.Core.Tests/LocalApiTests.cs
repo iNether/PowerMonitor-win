@@ -279,6 +279,43 @@ public sealed class LocalApiServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheWebPageComesWithoutTheTokenAndTheReadingsStillNeedIt()
+    {
+        await using var lan = LocalApiServer.Start(_data, new ApiOptions(0, true, Token, WebPage: true));
+        var page = await _http.GetAsync(Url("/", lan.Port));
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("default-src 'none'", page.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("<title>Power Monitor</title>", html);
+        Assert.DoesNotContain(Token, html);
+        // The readings, the history and the event stream still need the token on the home network.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/status", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/history", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url($"/api/v1/status?token={Token}", lan.Port))).StatusCode);
+        // The page is read only: a POST to it isn't served.
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.PostAsync(Url("/", lan.Port), new StringContent(""))).StatusCode);
+    }
+
+    [Fact]
+    public async Task WithoutTheWebPageTheTopIsTheApiIndex()
+    {
+        var top = await _http.GetAsync(Url("/"));
+        Assert.Equal("application/json", top.Content.Headers.ContentType?.MediaType);
+        await using var lan = LocalApiServer.Start(_data, new ApiOptions(0, true, Token));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/", lan.Port))).StatusCode);
+    }
+
+    [Fact]
+    public void ThePageWordsCannotEndItsScript()
+    {
+        var html = WebPage.Html(new Dictionary<string, string> { ["today"] = "</script><script>alert(1)</script>" });
+        Assert.DoesNotContain("</script><script>alert", html);
+        Assert.Contains("\\u003c/script>", html);
+    }
+
+    [Fact]
     public void ATakenPortThrows()
     {
         var ex = Assert.ThrowsAny<SocketException>(() => LocalApiServer.Start(_data, new ApiOptions(_local.Port, false, Token)));

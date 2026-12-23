@@ -654,6 +654,15 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         return new OutageNow(o.Queue, current is not null, next?.Start, (current ?? next)?.PlannedEnd);
     }
 
+    /// <summary>The web page's words for the schedule, while planned outages are on in Settings.</summary>
+    IReadOnlyDictionary<string, string>? IApiData.PageWords() => !Outages.On ? null : new Dictionary<string, string>
+    {
+        ["today"] = Loc.T("Today"),
+        ["tomorrow"] = Loc.T("Tomorrow"),
+        ["queue"] = Loc.T("Queue {0}"),
+        ["notPublished"] = Loc.T("Not published yet"),
+    };
+
     /// <summary>The schedule while it's on in Settings. Read from the server's threads, so it takes a snapshot.</summary>
     string? IApiData.OutagesJson()
     {
