@@ -234,6 +234,17 @@ on, other devices can reach it too, but then every request needs the token
 that Settings shows, and Windows may ask whether to let Power Monitor through
 the firewall. **New token** makes a new one; apps with the old one stop working.
 
+**Web page.** With **Web page** on as well (off by default), the same address
+opens a page in a browser: the battery, what comes in and goes out, the grid
+voltage, the outputs and the chart, updated as readings come in. Settings shows a
+link with the token in it; open it once on your phone or another computer (with
+**Answer on the home network** on) and the browser keeps the token, so later
+`http://<PC address>:8765/` is enough. The page itself holds no readings and needs
+no token; everything it shows comes from the API with the token. The outputs show
+only with **Allow remote control** on, and turning one off asks first. The link
+has the token in it, so keep it to your own devices; **New token** makes the old
+link stop working.
+
 Send the token as a header, `Authorization: Bearer <token>`, or for a browser's
 event stream as `?token=<token>` at the end of the address. On the same PC no
 token is needed, but the address has to use `localhost` or `127.0.0.1`.
@@ -252,7 +263,8 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): the status now and again on each new reading, as `event: status`. |
 | `/api/v1/outages` | The outages build only: the queue's planned outages. |
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |
-| `/api/v1` | The list of addresses. |
+| `/api/v1` | The list of addresses (also `/` while **Web page** is off). |
+| `/` | With **Web page** on: the web page, without the token. |
 
 `/api/v1/status` looks like this:
 

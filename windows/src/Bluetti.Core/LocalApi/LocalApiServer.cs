@@ -49,6 +49,9 @@ public interface IApiData
 
     /// <summary>Settings' Allow remote control.</summary>
     bool RemoteControl => false;
+
+    /// <summary>Words the web page shows only in some builds (the outages build's schedule); null for none.</summary>
+    IReadOnlyDictionary<string, string>? PageWords() => null;
 }
 
 /// <param name="Off">The grid is planned off now.</param>
@@ -58,7 +61,8 @@ public sealed record OutageNow(string Queue, bool Off, DateTimeOffset? NextStart
 
 /// <param name="Port">The TCP port; 0 picks a free one (tests).</param>
 /// <param name="Lan">Listen on the home network too; every request then needs the token.</param>
-public sealed record ApiOptions(int Port, bool Lan, string Token);
+/// <param name="WebPage">Serve the web page at /, for a phone's browser; the page reads the API with the token.</param>
+public sealed record ApiOptions(int Port, bool Lan, string Token, bool WebPage = false);
 
 public sealed class LocalApiServer : IAsyncDisposable
 {
@@ -220,6 +224,16 @@ public sealed class LocalApiServer : IAsyncDisposable
         if (!_options.Lan && request.Host is { } host && !IsLocalHost(host))
         {
             await RespondAsync(stream, 403, ApiJson.Error("forbidden", "Use localhost or 127.0.0.1 to reach this server."), ct);
+            return;
+        }
+        // The web page holds no readings, so it comes without the token; it asks for it and reads the rest with it.
+        if (_options.WebPage && request.Path is "/" or "/index.html" or "/favicon.ico")
+        {
+            if (!await GetOnlyAsync(stream, request, ct)) return;
+            if (request.Path == "/favicon.ico") await RespondAsync(stream, 404, "", ct, contentType: "text/plain");
+            else await RespondAsync(stream, 200, WebPage.Html(_data.PageWords()), ct,
+                $"Content-Security-Policy: {WebPage.Policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n",
+                "text/html");
             return;
         }
         if (_options.Lan && !HasToken(request))
@@ -395,10 +409,11 @@ public sealed class LocalApiServer : IAsyncDisposable
         [503] = "Service Unavailable",
     };
 
-    internal static async Task RespondAsync(Stream stream, int status, string json, CancellationToken ct, string extraHeaders = "")
+    internal static async Task RespondAsync(Stream stream, int status, string json, CancellationToken ct, string extraHeaders = "",
+        string contentType = "application/json")
     {
         var body = Encoding.UTF8.GetBytes(json);
-        var head = $"HTTP/1.1 {status} {Reasons.GetValueOrDefault(status, "Error")}\r\nContent-Type: application/json; charset=utf-8\r\n" +
+        var head = $"HTTP/1.1 {status} {Reasons.GetValueOrDefault(status, "Error")}\r\nContent-Type: {contentType}; charset=utf-8\r\n" +
                    $"Content-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n{extraHeaders}\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
         await stream.WriteAsync(body, ct);
