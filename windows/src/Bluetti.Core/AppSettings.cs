@@ -210,7 +210,7 @@ public sealed record AppSettings
     public int LocalApiPort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
     /// <summary>Also answer on the home network, not only on this PC; every request then needs the token.</summary>
     public bool LocalApiLan { get; set; }
-    /// <summary>Serve the web page at the API's address, for a phone's browser. Off by default. New in 1.3.2.</summary>
+    /// <summary>Serve the web page at the API's address, for a phone's browser. Off by default. New in 1.4.</summary>
     public bool LocalApiWebPage { get; set; }
     /// <summary>The API's token, made the first time the API is turned on; shown in Settings.</summary>
     public string? LocalApiToken { get; set; }
