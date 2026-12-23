@@ -168,6 +168,8 @@ public sealed class LocalApiServerTests : IAsyncLifetime
             lock (Switches) Switches.Add((output, on, source));
             return Task.FromResult(new SwitchResult("ok", on, true, "Switched."));
         }
+        public PageView? View() => Reading is null ? null : new PageView("AC180", "Bluetooth", Reading.Soc, "Empty in 3 h", "", "Connecting...", null,
+            WindowRows.For(Reading, new GridRange()), true, false, Control, Reading, null, 2048, 1_700_000_000, 3600);
     }
 
     const string Token = "test-token-0123456789";
@@ -296,6 +298,43 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url($"/api/v1/status?token={Token}", lan.Port))).StatusCode);
         // The page is read only: a POST to it isn't served.
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.PostAsync(Url("/", lan.Port), new StringContent(""))).StatusCode);
+    }
+
+    [Fact]
+    public async Task ThePageGetsTheWindowsWordsOnlyWhileTheWebPageIsOnAndWithTheToken()
+    {
+        _data.Reading = new Reading { Model = "AC180", Soc = 80, AcIn = 0, AcOut = 120, DcIn = 300, DcOut = 0, AcOn = true, DcOn = false, CanSwitch = new HashSet<Output> { Output.Ac } };
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(Url("/api/v1/page"))).StatusCode);
+        await using var lan = LocalApiServer.Start(_data, new ApiOptions(0, true, Token, WebPage: true));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/page", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/page/chart", lan.Port))).StatusCode);
+        var json = JsonDocument.Parse(await _http.GetStringAsync(Url($"/api/v1/page?token={Token}", lan.Port))).RootElement;
+        Assert.Equal("AC180", json.GetProperty("title").GetString());
+        Assert.Equal(80, json.GetProperty("percent").GetDouble());
+        var rows = json.GetProperty("rows").EnumerateArray().ToList();
+        // The grid row says "--" when the station sends no voltage, as in the window.
+        Assert.Equal(["Input", "Output", "Grid", "AC output", "DC output"], rows.Select(r => r.GetProperty("label").GetString()));
+        Assert.Equal("--", rows[2].GetProperty("value").GetString());
+        Assert.Contains("AC 0 W, DC 300 W", rows[0].GetProperty("value").GetString());
+        var ac = rows[3];
+        Assert.Equal("ac", ac.GetProperty("output").GetString());
+        // No switch while Settings don't allow remote control; the question before turning off is there already.
+        Assert.False(ac.GetProperty("canSwitch").GetBoolean());
+        Assert.Contains("120 W", ac.GetProperty("ask").GetProperty("text").GetString());
+        // Nothing plugged into DC: nothing to ask.
+        Assert.Equal(JsonValueKind.Null, rows[4].GetProperty("ask").ValueKind);
+        _data.Control = true;
+        json = JsonDocument.Parse(await _http.GetStringAsync(Url($"/api/v1/page?token={Token}", lan.Port))).RootElement;
+        Assert.True(json.GetProperty("rows")[3].GetProperty("canSwitch").GetBoolean());
+        // DC can't be switched on this model.
+        Assert.False(json.GetProperty("rows")[4].GetProperty("canSwitch").GetBoolean());
+        Assert.Equal(2048, json.GetProperty("chart").GetProperty("capacityWh").GetDouble());
+        Assert.Contains(json.GetProperty("chart").GetProperty("spans").EnumerateArray(), s => s.GetProperty("all").GetBoolean());
+        var chart = await _http.GetAsync(Url($"/api/v1/page/chart?seconds=3600&width=300&token={Token}", lan.Port));
+        Assert.Equal(HttpStatusCode.OK, chart.StatusCode);
+        Assert.Equal(2048, JsonDocument.Parse(await chart.Content.ReadAsStringAsync()).RootElement.GetProperty("top").GetDouble());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?seconds=1&token={Token}", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?seconds=3600&width=5&token={Token}", lan.Port))).StatusCode);
     }
 
     [Fact]

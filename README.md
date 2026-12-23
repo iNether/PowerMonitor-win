@@ -235,12 +235,17 @@ that Settings shows, and Windows may ask whether to let Power Monitor through
 the firewall. **New token** makes a new one; apps with the old one stop working.
 
 **Web page.** With **Web page** on as well (off by default), the same address
-opens a page in a browser: the battery, what comes in and goes out, the grid
-voltage, the outputs and the chart, updated as readings come in. Settings shows a
+opens the app's window in a browser: the battery ring, the time until full or
+empty, the same rows as the window (input and output with AC and DC, the grid
+voltage in yellow or red outside your limits, the AC mode), the output switches and
+the chart on the window's scale, with its spans and a tooltip under your finger,
+updated as readings come in. Settings shows a
 link with the token in it; open it once on your phone or another computer (with
 **Answer on the home network** on) and the browser keeps the token, so later
 `http://<PC address>:8765/` is enough. The page itself holds no readings and needs
-no token; everything it shows comes from the API with the token. The outputs show
+no token; everything it shows comes from the API with the token (the page reads the
+window's own words from `/api/v1/page`, which is there only for the page and may
+change between versions). The output switches show
 only with **Allow remote control** on, and turning one off asks first. The link
 has the token in it, so keep it to your own devices; **New token** makes the old
 link stop working.
@@ -265,6 +270,7 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |
 | `/api/v1` | The list of addresses (also `/` while **Web page** is off). |
 | `/` | With **Web page** on: the web page, without the token. |
+| `/api/v1/page`, `/api/v1/page/chart?seconds=` | With **Web page** on: what the page shows, in the window's words. Only for the page; it may change between versions. |
 
 `/api/v1/status` looks like this:
 
