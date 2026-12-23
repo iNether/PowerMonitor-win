@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The web page the local API serves at / when Settings' Web page is on: the readings,
-// the outputs and the chart in a phone's browser on the home network. New in 1.4.
+// The web page the local API serves at / when Settings' Web page is on: the window in a
+// phone's browser on the home network, with its rows, switches, chart and (in the outages
+// build) schedule card, in the window's own words from /api/v1/page. New in 1.4.
 // The page itself holds no readings, so it is served without the token; it reads
 // everything from the API with the token, which it takes from the link once and keeps
 // in the browser.
@@ -19,36 +20,25 @@ public static class WebPage
     public const string Policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; " +
                                  "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-    /// <summary>The words the page shows, in the app's language.</summary>
+    /// <summary>
+    /// The page's own words, in the app's language. Most of what it shows comes ready in the window's words
+    /// from /api/v1/page; these are the few the page puts together itself.
+    /// </summary>
     public static Dictionary<string, string> Words() => new()
     {
         ["battery"] = Loc.T("Battery"),
         ["in"] = Loc.T("In"),
         ["out"] = Loc.T("Out"),
-        ["grid"] = Loc.T("Grid"),
+        ["inN"] = Loc.T("In {0}"),
+        ["outN"] = Loc.T("Out {0}"),
+        ["batteryN"] = Loc.T("Battery {0}%"),
+        ["other"] = Loc.T("From {0}, not this station"),
         ["noData"] = Loc.T("No data"),
-        ["ac"] = Loc.T("AC output"),
-        ["dc"] = Loc.T("DC output"),
-        ["acOff"] = Loc.T("Turn off AC output?"),
-        ["dcOff"] = Loc.T("Turn off DC output?"),
-        ["on"] = Loc.T("On"),
-        ["off"] = Loc.T("Off"),
-        ["open"] = Loc.T("Open"),
-        ["token"] = Loc.T("Token"),
-        ["min"] = Loc.T("{0} min"),
-        ["h"] = Loc.T("{0} h"),
-        ["d"] = Loc.T("{0} d"),
-        ["hMin"] = Loc.T("{0} h {1} min"),
-        ["full"] = Loc.T("full in {0}"),
-        ["empty"] = Loc.T("empty in {0}"),
-        ["charged"] = Loc.T("charged"),
         ["w"] = Loc.T("W"),
         ["kw"] = Loc.T("kW"),
-        ["v"] = Loc.T("V"),
-        ["agoS"] = Loc.T("{0}s ago"),
-        ["agoM"] = Loc.T("{0}m ago"),
-        ["agoH"] = Loc.T("{0}h ago"),
-        ["connecting"] = Loc.T("Connecting..."),
+        ["switchFailed"] = Loc.T("Could not switch the {0} output: {1}"),
+        ["open"] = Loc.T("Open"),
+        ["token"] = Loc.T("Token"),
         ["chart"] = Loc.T("History chart"),
         ["ask"] = Loc.T("Paste the token from Power Monitor's Settings, under Local API."),
         ["refused"] = Loc.T("That token didn't work. Copy the link or the token again from Power Monitor's Settings."),
@@ -84,31 +74,72 @@ public static class WebPage
 <meta name="color-scheme" content="light dark">
 <title>Power Monitor</title>
 <style>
-:root { --bg:#f3f3f3; --card:#fff; --text:#1b1b1b; --muted:#616161; --line:#e0e0e0; --in:#34c759; --out:#ff9500; --bat:#0a84ff; --off:#8a8a8a; --maybe:#ff9500; }
-@media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#f3f3f3; --muted:#b4b4b4; --line:#3d3d3d; } }
+:root { --bg:#f3f3f3; --card:#fbfbfb; --text:#1b1b1b; --muted:#5d5d5d; --line:#e5e5e5; --track:#d6d6d6;
+  --accent:#005fb8; --green:#0f7b0f; --orange:#ff9500; --blue:#0a84ff; --sky:#64d2ff; --warning:#9d5d00; --danger:#c42b1c;
+  --tip:#f9f9f9; --sel:#f0f0f0; }
+@media (prefers-color-scheme: dark) { :root { --bg:#202020; --card:#2b2b2b; --text:#ffffff; --muted:#c5c5c5; --line:#3a3a3a; --track:#4a4a4a;
+  --accent:#60cdff; --green:#6ccb5f; --warning:#fce100; --danger:#ff99a4; --tip:#2c2c2c; --sel:#383838; } }
 * { box-sizing:border-box; }
-body { margin:0; font:15px/1.4 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
-main { max-width:560px; margin:0 auto; padding:16px; display:flex; flex-direction:column; gap:12px; }
+body { margin:0; font:14px/1.43 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); -webkit-text-size-adjust:100%; }
+main { max-width:520px; margin:0 auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
-h1 { font-size:16px; font-weight:600; margin:0; }
-.muted { color:var(--muted); font-size:13px; }
-.big { font-size:44px; font-weight:600; line-height:1.1; }
-.row { display:flex; gap:12px; flex-wrap:wrap; }
-.row > div { flex:1; min-width:90px; }
-.label { color:var(--muted); font-size:12px; }
-.value { font-size:20px; font-weight:600; }
-.switch { display:flex; justify-content:space-between; align-items:center; padding:6px 0; }
-button { font:inherit; border:1px solid var(--line); background:var(--bg); color:var(--text); border-radius:6px; padding:6px 12px; }
-button.on { background:var(--bat); border-color:var(--bat); color:#fff; }
-button.sel { border-color:var(--bat); color:var(--bat); }
-.spans { display:flex; gap:6px; margin-bottom:8px; }
-canvas { width:100%; height:180px; display:block; touch-action:pan-y; }
-.keys { display:flex; gap:12px; font-size:12px; color:var(--muted); margin-top:6px; }
+.head { display:flex; gap:12px; align-items:center; }
+.head > div:first-child { flex:1; min-width:0; }
+h1 { font-size:16px; font-weight:600; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.caption { color:var(--muted); font-size:12px; }
+.strong { font-weight:600; }
+.ring { position:relative; width:72px; height:72px; flex:none; }
+.ring svg { position:absolute; inset:0; transform:rotate(-90deg); }
+.ring b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:600; }
+.ring b small { font-size:13px; font-weight:600; }
+.rows { display:grid; grid-template-columns:auto 1fr; column-gap:12px; row-gap:6px; margin-top:12px; align-items:center; }
+.rows .l { color:var(--muted); }
+.rows .v { display:flex; align-items:center; gap:8px; min-width:0; }
+.rows .v span { flex:1; overflow-wrap:anywhere; }
+.warning { color:var(--warning); } .danger { color:var(--danger); }
+.toggle { flex:none; width:40px; height:20px; border-radius:10px; border:1px solid var(--muted); background:transparent; position:relative; padding:0; }
+.toggle::after { content:""; position:absolute; top:3px; left:3px; width:12px; height:12px; border-radius:6px; background:var(--muted); transition:left .15s; }
+.toggle.on { background:var(--accent); border-color:var(--accent); }
+.toggle.on::after { left:23px; background:var(--card); }
+.toggle:disabled { opacity:.45; }
+.status { margin-top:10px; display:flex; justify-content:flex-end; }
+.status span { cursor:default; }
+#statusTip { white-space:pre-line; margin-top:4px; }
+.seg { display:flex; gap:2px; flex-wrap:wrap; margin-bottom:8px; }
+button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:4px; padding:2px 8px 3px; }
+button.sel { background:var(--accent); border-color:var(--accent); color:var(--card); }
+.plot { position:relative; }
+canvas { width:100%; height:170px; display:block; touch-action:pan-y; }
+.tip { position:absolute; top:2px; background:var(--tip); border:1px solid var(--line); border-radius:4px; padding:4px 8px 6px; font-size:12px; font-weight:600; pointer-events:none; white-space:nowrap; }
+.keys { display:flex; gap:12px; font-size:12px; margin-top:6px; }
 .keys span::before { content:""; display:inline-block; width:8px; height:8px; border-radius:4px; margin-right:4px; background:var(--c); }
-.day { display:flex; height:22px; border-radius:4px; overflow:hidden; margin:4px 0 2px; }
-.day i { flex:1; }
-.hours { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
-input { font:inherit; width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); }
+.sched-head { display:flex; align-items:center; gap:8px; }
+.sched-head h1 { flex:1; }
+.timer { display:flex; align-items:center; gap:5px; font-size:20px; font-weight:600; }
+.timer svg { width:16px; height:16px; }
+.alert { color:var(--danger); font-weight:600; display:flex; gap:6px; align-items:center; margin-top:10px; }
+.verdict { display:flex; gap:6px; margin-top:10px; }
+.verdict i { flex:none; width:9px; height:9px; border-radius:5px; margin-top:6px; }
+hr { border:0; border-top:1px solid var(--line); margin:12px 0; }
+.strip { margin-top:8px; }
+.strip .top { display:flex; justify-content:space-between; }
+.bar { position:relative; height:38px; touch-action:pan-y; }
+.bar .in { position:absolute; inset:5px 0; border-radius:6px; overflow:hidden; }
+.bar .in > * { position:absolute; top:0; bottom:0; }
+.bar .hand { position:absolute; top:1.5px; bottom:1.5px; width:3px; margin-left:-1.5px; border-radius:1.5px; background:var(--blue); }
+.bar .note { left:0; right:0; display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--muted); }
+.axis { position:relative; height:14px; font-size:11px; color:var(--muted); }
+.axis span { position:absolute; transform:translateX(-50%); }
+.axis span:first-child { transform:none; } .axis span:last-child { transform:translateX(-100%); }
+.hover { position:absolute; bottom:100%; margin-bottom:6px; background:var(--tip); border:1px solid var(--line); border-radius:4px; padding:5px 8px 7px; font-size:12px; white-space:pre-line; z-index:5; pointer-events:none; max-width:100%; }
+.days { display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:2px; margin-top:6px; }
+.days > div { display:grid; grid-template-columns:14px 1fr auto; gap:4px; align-items:center; padding:3px 4px; border-radius:4px; }
+.days .now { background:var(--sel); }
+.days .past { opacity:.45; }
+.days .t { font-size:13px; line-height:17px; }
+.days svg { width:12px; height:12px; }
+input { font:inherit; width:100%; padding:8px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--text); }
+#ask button { font-size:14px; padding:5px 14px; margin-top:10px; }
 [hidden] { display:none !important; }
 </style>
 </head>
@@ -117,49 +148,55 @@ input { font:inherit; width:100%; padding:8px; border:1px solid var(--line); bor
 <section class="card" id="ask" hidden>
   <p id="askText"></p>
   <input id="tokenBox" autocomplete="off" spellcheck="false">
-  <p><button id="tokenOpen"></button></p>
+  <button id="tokenOpen"></button>
 </section>
-<section class="card" id="status" hidden>
-  <h1 id="title">Power Monitor</h1>
-  <div class="muted" id="problem"></div>
-  <div class="big" id="soc">--</div>
-  <div class="muted" id="eta"></div>
-  <div class="row" style="margin-top:10px">
-    <div><div class="label" id="lIn"></div><div class="value" id="vIn">--</div></div>
-    <div><div class="label" id="lOut"></div><div class="value" id="vOut">--</div></div>
-    <div id="gridBox"><div class="label" id="lGrid"></div><div class="value" id="vGrid">--</div></div>
+<section class="card" id="station" hidden>
+  <div class="head">
+    <div><h1 id="title">Power Monitor</h1><div class="caption" id="source"></div></div>
+    <div class="ring" id="ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32" fill="none" stroke="var(--track)" stroke-width="4"/>
+      <circle id="arc" cx="36" cy="36" r="32" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 999"/></svg><b id="percent">—</b></div>
   </div>
-  <div class="muted" id="updated" style="margin-top:6px"></div>
+  <div class="strong" id="eta"></div>
+  <div class="caption" id="average"></div>
+  <div class="rows" id="rows"></div>
+  <div class="status caption"><span id="statusText"></span></div>
+  <div class="caption" id="statusTip" hidden></div>
 </section>
-<section class="card" id="outputs" hidden></section>
 <section class="card" id="schedule" hidden></section>
 <section class="card" id="chartCard" hidden>
-  <div class="spans" id="spans"></div>
-  <canvas id="chart" aria-label=""></canvas>
-  <div class="keys"><span id="kIn" style="--c:var(--in)"></span><span id="kOut" style="--c:var(--out)"></span><span id="kBat" style="--c:var(--bat)"></span></div>
+  <div class="seg" id="spans"></div>
+  <div class="plot"><canvas id="chart"></canvas><div class="tip" id="tip" hidden></div></div>
+  <div class="keys"><span id="kIn" style="--c:var(--green)"></span><span id="kOut" style="--c:var(--orange)"></span><span id="kBat" style="--c:var(--blue)"></span></div>
 </section>
-<section class="card muted" id="lost" hidden></section>
+<section class="card caption" id="lost" hidden></section>
 </main>
 <script>
 "use strict";
 const W = __WORDS__;
+const LANG = document.documentElement.lang;
 const $ = id => document.getElementById(id);
 const fmt = (s, ...a) => s.replace(/\{(\d)\}/g, (_, i) => a[+i]);
-const KEY = "powermonitor.token";
-let token = null, events = null, last = null, span = 3 * 3600, lostTimer = null;
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const KEY = "powermonitor.token", SPAN = "powermonitor.span";
+let token = null, events = null, view = null, chart = null, span = null, lostTimer = null;
 
-function watts(v) {
-  if (v == null) return "--";
+// The app's way of writing power: "450 W", "2.3 kW", "12 kW".
+function power(v) {
+  if (v == null) return "—";
   return Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + " " + W.kw : Math.round(v) + " " + W.w;
 }
-function minutes(m) {
-  if (m < 60) return fmt(W.min, m);
-  const h = Math.floor(m / 60), r = m % 60;
-  return r ? fmt(W.hMin, h, r) : fmt(W.h, h);
-}
-function ago(t) {
-  const s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000));
-  return s < 60 ? fmt(W.agoS, s) : s < 3600 ? fmt(W.agoM, Math.floor(s / 60)) : fmt(W.agoH, Math.floor(s / 3600));
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+// A colour from the page's palette or Settings, with an alpha from 0 to 1.
+function alpha(colour, a) {
+  const probe = el("i"); probe.style.color = colour; document.body.append(probe);
+  const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g) || [128, 128, 128];
+  probe.remove();
+  return `rgba(${m[0]},${m[1]},${m[2]},${a})`;
 }
 
 // The token comes once in the link (?token=…), then stays in this browser; the address bar drops it.
@@ -175,7 +212,7 @@ function ask(refused) {
   if (events) { events.close(); events = null; }
   $("askText").textContent = refused ? W.refused : W.ask;
   $("ask").hidden = false;
-  for (const id of ["status", "outputs", "schedule", "chartCard", "lost"]) $(id).hidden = true;
+  for (const id of ["station", "schedule", "chartCard", "lost"]) $(id).hidden = true;
 }
 $("tokenOpen").textContent = W.open;
 $("tokenBox").placeholder = W.token;
@@ -193,200 +230,489 @@ async function api(path, options = {}) {
   if (r.status === 401) { localStorage.removeItem(KEY); ask(true); throw new Error("refused"); }
   return r;
 }
-
 function lost(on) {
   $("lost").textContent = W.lost;
   $("lost").hidden = !on;
 }
 
-function show(s) {
-  last = s;
-  lost(false);
-  $("status").hidden = false;
-  const d = s.device || {};
-  $("title").textContent = d.name || d.model || "Power Monitor";
-  document.title = $("title").textContent;
-  $("problem").textContent = s.connected ? "" : (s.problem || W.connecting);
-  const b = s.battery || {};
-  $("soc").textContent = b.percent == null ? "--" : Math.round(b.percent) + "%";
-  $("eta").textContent = b.estimate === "toFull" && b.estimateMinutes != null ? fmt(W.full, minutes(b.estimateMinutes))
-    : b.estimate === "toEmpty" && b.estimateMinutes != null ? fmt(W.empty, minutes(b.estimateMinutes))
-    : b.estimate === "charged" ? W.charged : "";
-  $("lIn").textContent = W.in; $("lOut").textContent = W.out; $("lGrid").textContent = W.grid;
-  $("vIn").textContent = watts(s.input && s.input.totalWatts);
-  $("vOut").textContent = watts(s.output && s.output.totalWatts);
-  const g = s.grid || {};
-  $("gridBox").hidden = g.volts == null;
-  $("vGrid").textContent = g.volts == null ? "--" : Math.round(g.volts) + " " + W.v;
-  $("updated").textContent = s.updated ? ago(s.updated) : "";
-  outputs(s);
-}
-
-// The switches show only when Power Monitor's Settings allow remote control.
-function outputs(s) {
-  const box = $("outputs");
-  const list = s.remoteControl && s.outputs ? ["ac", "dc"].filter(k => s.outputs[k] && s.outputs[k].switchable) : [];
-  box.hidden = list.length === 0;
-  box.replaceChildren(...list.map(k => {
-    const row = document.createElement("div");
-    row.className = "switch";
-    const name = document.createElement("span");
-    name.textContent = W[k];
-    const on = s.outputs[k].on === true;
-    const button = document.createElement("button");
-    button.textContent = on ? W.on : W.off;
-    if (on) button.className = "on";
-    button.onclick = async () => {
-      if (on && !confirm(W[k + "Off"])) return;
-      button.disabled = true;
-      try {
-        await api("/api/v1/outputs/" + k, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !on }) });
-        refresh();
-      } catch (e) { } finally { button.disabled = false; }
-    };
-    row.append(name, button);
-    return row;
-  }));
-}
-
-// The planned outages, in the build that has them: today and tomorrow, half hour by half hour.
-async function schedule() {
-  if (!W.today) return;
+// ---- The window's top part, in its own words ----
+let busy = false, again = false;
+async function refresh() {
+  if (busy) { again = true; return; }
+  busy = true;
   try {
-    const r = await api("/api/v1/outages");
-    if (!r.ok) { $("schedule").hidden = true; return; }
-    const o = await r.json();
-    const box = $("schedule");
-    const parts = [];
-    const head = document.createElement("h1");
-    head.textContent = fmt(W.queue, o.queue);
-    parts.push(head);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    for (const [i, label] of [[0, W.today], [1, W.tomorrow]]) {
-      const date = new Date(today.getTime() + i * 86400000);
-      const key = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
-      const day = (o.days || []).find(d => d.date === key);
-      const title = document.createElement("div");
-      title.className = "label";
-      title.textContent = label;
-      parts.push(title);
-      if (!day || !day.halfHours) {
-        const none = document.createElement("div");
-        none.className = "muted";
-        none.textContent = W.notPublished;
-        parts.push(none);
-        continue;
-      }
-      const bar = document.createElement("div");
-      bar.className = "day";
-      const now = new Date();
-      const nowSlot = i === 0 ? now.getHours() * 2 + (now.getMinutes() >= 30 ? 1 : 0) : -1;
-      day.halfHours.forEach((h, n) => {
-        const cell = document.createElement("i");
-        cell.style.background = h === "off" ? "var(--off)" : h === "maybe" ? "var(--maybe)" : "var(--in)";
-        if (n < nowSlot) cell.style.opacity = "0.35";
-        bar.append(cell);
-      });
-      parts.push(bar);
-      const hours = document.createElement("div");
-      hours.className = "hours";
-      for (const t of ["0", "6", "12", "18", "24"]) { const s = document.createElement("span"); s.textContent = t; hours.append(s); }
-      parts.push(hours);
-    }
-    box.replaceChildren(...parts);
-    box.hidden = false;
-  } catch (e) { }
+    const r = await api("/api/v1/page");
+    if (r.ok) { render(await r.json()); lost(false); }
+  } catch (e) { if (e.message !== "refused") lost(true); }
+  finally {
+    busy = false;
+    if (again) { again = false; refresh(); }
+  }
 }
 
-// The chart: input and output in watts, the battery in percent, over the span picked.
-const SPANS = [[3 * 3600, fmt(W.h, 3)], [24 * 3600, fmt(W.h, 24)], [7 * 86400, fmt(W.d, 7)]];
-function spans() {
-  $("spans").replaceChildren(...SPANS.map(([s, label]) => {
-    const b = document.createElement("button");
-    b.textContent = label;
-    if (s === span) b.className = "sel";
-    b.onclick = () => { span = s; spans(); history_(); };
+function render(v) {
+  view = v;
+  $("station").hidden = false;
+  $("title").textContent = v.title;
+  document.title = v.title;
+  $("source").textContent = v.source || "";
+  const p = v.percent;
+  const arc = 2 * Math.PI * 32;
+  $("arc").setAttribute("stroke-dasharray", p == null ? "0 999" : `${arc * Math.min(100, Math.max(0, p)) / 100} 999`);
+  $("percent").replaceChildren(...(p == null ? ["—"] : [String(Math.round(p)), el("small", null, "%")]));
+  $("ring").setAttribute("aria-label", p == null ? "" : Math.round(p) + "%");
+  $("eta").textContent = v.eta;
+  $("average").textContent = v.average;
+  rows(v);
+  $("statusText").textContent = v.status;
+  $("statusText").title = v.statusTip || "";
+  $("statusTip").textContent = v.statusTip || "";
+  if (!v.statusTip) $("statusTip").hidden = true;
+  // Outage-only mode in the outages build: no station, so only the schedule, as in the window.
+  const station = v.station !== false;
+  for (const id of ["ring", "eta", "average", "rows"]) $(id).hidden = !station;
+  schedule(v.outage);
+  if (!station) { $("chartCard").hidden = true; return; }
+  spans(v.chart);
+  chartSoon();
+}
+$("statusText").onclick = () => { if (view && view.statusTip) $("statusTip").hidden = !$("statusTip").hidden; };
+
+function rows(v) {
+  const box = $("rows");
+  box.replaceChildren();
+  for (const r of v.rows) {
+    box.append(el("div", "l", r.label));
+    const value = el("div", "v");
+    const text = el("span", r.level || null, r.value);
+    value.append(text);
+    // The switch, where the window has one: the station says the state, the model can switch it,
+    // and Settings allow remote control.
+    if (r.output && r.canSwitch) {
+      const t = el("button", "toggle" + (r.on ? " on" : ""));
+      t.setAttribute("role", "switch");
+      t.setAttribute("aria-checked", r.on ? "true" : "false");
+      t.setAttribute("aria-label", r.label);
+      t.disabled = !v.connected || v.switching;
+      t.onclick = () => flip(r, t);
+      value.append(t);
+    }
+    box.append(value);
+  }
+}
+
+async function flip(r, button) {
+  const on = !r.on;
+  // Turning off asks first, as the window does, unless nothing is plugged in.
+  if (!on && r.ask && !confirm(r.ask.title + "\n\n" + r.ask.text)) return;
+  button.disabled = true;
+  try {
+    const res = await api("/api/v1/outputs/" + r.output, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) });
+    if (!res.ok) {
+      let message = String(res.status);
+      try { const j = await res.json(); message = j.message || j.error || message; } catch (e) { }
+      alert(fmt(W.switchFailed, r.output.toUpperCase(), message));
+    }
+  } catch (e) { }
+  refresh();
+}
+
+// ---- The chart, drawn as the window draws it ----
+let spansShown = "";
+function spans(c) {
+  $("chartCard").hidden = false;
+  const list = c.spans;
+  const has = x => x === "all" ? list.some(s => s.all) : list.some(s => !s.all && s.seconds === x);
+  if (span == null) {
+    const kept = localStorage.getItem(SPAN);
+    const wanted = kept === "all" ? "all" : Number(kept);
+    span = kept && has(wanted) ? wanted : has(c.home) ? c.home : list[0].seconds;
+  }
+  if (!has(span)) span = list[0].seconds;
+  const shown = list.map(s => s.label).join("|") + "|" + span;
+  if (shown === spansShown) return;
+  spansShown = shown;
+  $("spans").replaceChildren(...list.map(s => {
+    const b = el("button", null, s.label);
+    const key = s.all ? "all" : s.seconds;
+    if (key === span) b.className = "sel";
+    b.setAttribute("aria-pressed", key === span ? "true" : "false");
+    b.onclick = () => {
+      span = key;
+      localStorage.setItem(SPAN, String(span));
+      spans(view.chart);
+      loadChart();
+    };
     return b;
   }));
 }
-let points = [];
-async function history_() {
+function seconds() {
+  if (span !== "all") return span;
+  const all = view.chart.spans.find(s => s.all);
+  return all ? all.seconds : view.chart.spans[0].seconds;
+}
+
+let chartAt = 0, chartTimer = null;
+// Short spans follow every reading, as in the window; long ones once a minute.
+function chartSoon() {
+  const s = seconds();
+  const wait = s <= 3600 ? 5000 : s <= 86400 ? 15000 : 60000;
+  if (Date.now() - chartAt >= wait) loadChart();
+}
+async function loadChart() {
+  if (!view || view.station === false) return;
+  chartAt = Date.now();
   try {
-    const r = await api("/api/v1/history?minutes=" + Math.round(span / 60));
+    const width = Math.max(100, Math.round($("chart").clientWidth));
+    const r = await api(`/api/v1/page/chart?seconds=${Math.round(seconds())}&width=${width}`);
     if (!r.ok) return;
-    const h = await r.json();
-    points = (h.points || []).map(p => ({ t: Date.parse(p.time), i: p.inputWatts, o: p.outputWatts, s: p.percent }));
-    $("chartCard").hidden = false;
+    chart = await r.json();
     draw();
   } catch (e) { }
 }
+
+const LEFT = 46, RIGHT = 6, AXIS = 16;
+const height = (w, top) => top <= 0 ? 0 : Math.sqrt(Math.min(Math.max(w, 0), top) / top);
+let pointer = null;
+
+function planColours() {
+  const o = view && view.outage, c = (o && o.colours) || {};
+  const on = c.on || css("--green"), ink = css("--text"), maybeStrip = c.maybe || css("--orange");
+  return {
+    // Under the time labels, in the schedule bar's colours.
+    strip: { on: alpha(on, 0.31), off: c.off ? alpha(c.off, 0.31) : alpha(ink, 0.19), maybe: alpha(maybeStrip, 0.31) },
+    // Over the data, only under the finger or the mouse.
+    shade: { on: alpha(on, 0.19), off: c.off ? alpha(c.off, 0.19) : alpha(ink, 0.08), maybe: alpha(c.maybe || "#ffd60a", 0.19) },
+  };
+}
+
 function draw() {
-  const c = $("chart"), dpr = window.devicePixelRatio || 1;
+  const c = $("chart");
+  if (!chart || c.clientWidth === 0) return;
+  const dpr = window.devicePixelRatio || 1;
   const w = c.clientWidth, h = c.clientHeight;
-  c.width = w * dpr; c.height = h * dpr;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
   const g = c.getContext("2d");
   g.scale(dpr, dpr);
   g.clearRect(0, 0, w, h);
-  const css = getComputedStyle(document.documentElement);
-  const col = n => css.getPropertyValue(n).trim();
-  const left = 40, bottom = 16, plotH = h - bottom, plotW = w - left - 4;
-  const now = Date.now(), from = now - span * 1000;
+  const plotW = Math.max(1, w - LEFT - RIGHT), plotH = h - AXIS;
+  const X = t => LEFT + (t - chart.from) / Math.max(1, chart.to - chart.from) * plotW;
+  const Y = f => plotH - f * plotH;
+  const muted = css("--muted"), line = css("--line"), font = "11px " + getComputedStyle(document.body).fontFamily;
+  g.font = font;
+
+  // The plan behind the time labels, in the outages build.
+  const colours = planColours();
+  for (const [a, b, state] of chart.plan) {
+    const x1 = X(Math.max(a, chart.from)), x2 = X(Math.min(b, chart.to));
+    if (x2 - x1 < 0.5) continue;
+    g.fillStyle = colours.strip[state] || "transparent";
+    g.fillRect(x1, plotH, x2 - x1, AXIS);
+  }
+  // The plan under the finger, over the data.
+  if (pointer != null) {
+    const t = chart.from + (pointer - LEFT) / plotW * (chart.to - chart.from);
+    const s = chart.plan.find(([a, b]) => t >= a && t < b);
+    if (s) {
+      const x1 = X(Math.max(s[0], chart.from)), x2 = X(Math.min(s[1], chart.to));
+      g.fillStyle = colours.shade[s[2]] || "transparent";
+      g.fillRect(x1, 0, x2 - x1, plotH);
+    }
+  }
+
+  // One set of faint lines, labelled in watts; the top is the station's capacity or Settings' value.
+  g.strokeStyle = line; g.lineWidth = 1;
+  const rule = (f, dashed) => {
+    const y = Math.round(Y(f)) + 0.5;
+    g.setLineDash(dashed ? [2, 3] : []);
+    g.beginPath(); g.moveTo(LEFT, y); g.lineTo(LEFT + plotW, y); g.stroke();
+  };
+  rule(0, false);
+  g.fillStyle = muted; g.textAlign = "right"; g.textBaseline = "middle";
+  for (const l of chart.lines) {
+    rule(l.height, true);
+    g.fillText(l.label, LEFT - 6, Math.max(6, Y(l.height)));
+  }
+  g.setLineDash([]);
+  g.fillStyle = css("--text"); g.textAlign = "center"; g.textBaseline = "alphabetic";
+  for (const t of chart.ticks) g.fillText(t.label, X(t.time), h - 3);
+
+  const points = chart.runs.flat();
   if (points.length === 0) {
-    g.fillStyle = col("--muted"); g.font = "13px system-ui"; g.textAlign = "center";
-    g.fillText(W.noData, left + plotW / 2, plotH / 2);
+    g.fillStyle = muted; g.font = "14px " + getComputedStyle(document.body).fontFamily; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(W.noData, LEFT + plotW / 2, plotH / 2);
+    hideTip();
     return;
   }
-  const cap = last && last.battery && last.battery.capacityWh;
-  const peak = Math.max(1, ...points.map(p => Math.max(p.i || 0, p.o || 0)));
-  const top = cap ? Math.max(cap, peak) : peak * 1.1;
-  const x = t => left + (t - from) / (now - from) * plotW;
-  const y = v => plotH - v / top * plotH;
-  g.strokeStyle = col("--line"); g.lineWidth = 1; g.fillStyle = col("--muted"); g.font = "10px system-ui"; g.textAlign = "right";
-  for (const f of [0, 0.5, 1]) {
-    const yy = Math.round(y(top * f)) + 0.5;
-    g.beginPath(); g.moveTo(left, yy); g.lineTo(left + plotW, yy); g.stroke();
-    g.fillText(watts(top * f), left - 4, yy + 3);
-  }
-  g.textAlign = "center";
-  for (let k = 0; k <= 4; k++) {
-    const t = from + (now - from) * k / 4;
-    const d = new Date(t);
-    const label = span > 2 * 86400 ? d.toLocaleDateString(document.documentElement.lang, { weekday: "short" })
-      : d.toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" });
-    g.fillText(label, Math.min(Math.max(x(t), left + 14), left + plotW - 14), h - 3);
-  }
-  const line = (pick, scale, colour) => {
-    g.strokeStyle = colour; g.lineWidth = 1.5; g.beginPath();
+  const series = (run, pick, colour, dashed) => {
+    g.strokeStyle = colour; g.lineWidth = 1.5; g.lineJoin = "round"; g.setLineDash(dashed ? [3, 2] : []);
+    g.beginPath();
     let pen = false;
-    for (const p of points) {
+    for (const p of run) {
       const v = pick(p);
-      if (v == null || p.t < from) { pen = false; continue; }
-      const xx = x(p.t), yy = scale(v);
-      if (pen) g.lineTo(xx, yy); else g.moveTo(xx, yy);
+      if (v == null) { pen = false; continue; }
+      if (pen) g.lineTo(X(p[0]), Y(v)); else g.moveTo(X(p[0]), Y(v));
       pen = true;
     }
+    if (run.length === 1 && pick(run[0]) != null) g.lineTo(X(run[0][0]) + 1, Y(pick(run[0])));
     g.stroke();
+    g.setLineDash([]);
   };
-  line(p => p.i, y, col("--in"));
-  line(p => p.o, y, col("--out"));
-  line(p => p.s, v => plotH - v / 100 * plotH, col("--bat"));
+  const blue = css("--blue");
+  for (const run of chart.runs) {
+    series(run, p => p[2] == null ? null : height(p[2], chart.top), css("--orange"));
+    series(run, p => p[1] == null ? null : height(p[1], chart.top), css("--green"));
+    // Another station's battery level is only history: faded and dashed.
+    for (let i = 0; i < run.length;) {
+      let j = i;
+      while (j + 1 < run.length && (run[j + 1][4] == null) === (run[i][4] == null)) j++;
+      const part = run.slice(i, Math.min(j + 2, run.length));
+      series(part, p => p[3] == null ? null : p[3] / 100, run[i][4] == null ? blue : alpha(blue, 0.5), run[i][4] != null);
+      i = j + 1;
+    }
+  }
+  if (pointer != null) tip(g, points, X, plotW, plotH);
 }
+
+// A line at the point nearest the finger or the mouse, and its values in the top corner away from it.
+function tip(g, points, X, plotW, plotH) {
+  const x = Math.min(Math.max(pointer, LEFT), LEFT + plotW);
+  const t = chart.from + (x - LEFT) / plotW * (chart.to - chart.from);
+  let p = points[0];
+  for (const q of points) if (Math.abs(q[0] - t) < Math.abs(p[0] - t)) p = q;
+  g.strokeStyle = css("--muted"); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, plotH); g.stroke();
+  const box = $("tip");
+  const lines = [[clock(t), "var(--text)"]];
+  const plan = chart.plan.find(([a, b]) => t >= a && t < b);
+  const labels = view && view.outage && view.outage.planLabels;
+  if (plan && labels) lines.push([labels[plan[2]], "var(--text)"]);
+  lines.push([fmt(W.inN, power(p[1])), "var(--green)"], [fmt(W.outN, power(p[2])), "var(--orange)"]);
+  if (p[3] != null) lines.push([fmt(W.batteryN, Math.round(p[3])), "var(--blue)"]);
+  if (p[4] != null) lines.push([fmt(W.other, p[4]), "var(--muted)"]);
+  box.replaceChildren(...lines.map(([text, colour]) => { const d = el("div", null, text); d.style.color = colour; return d; }));
+  box.hidden = false;
+  const left = x > LEFT + plotW / 2;
+  box.style.left = left ? LEFT + 4 + "px" : "";
+  box.style.right = left ? "" : RIGHT + 4 + "px";
+}
+function hideTip() { $("tip").hidden = true; }
+
+// The time in the PC's own time, as the window shows it: "14:30", with the day past 24 hours.
+function clock(t) {
+  const d = new Date((t + chart.offset) * 1000);
+  const options = { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  if (chart.days) options.weekday = "short";
+  return new Intl.DateTimeFormat(LANG, options).format(d);
+}
+
+const canvas = $("chart");
+let touch = false;
+canvas.addEventListener("pointerdown", e => { touch = e.pointerType !== "mouse"; pointer = e.offsetX; draw(); });
+canvas.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) { pointer = e.offsetX; draw(); } });
+canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { pointer = null; hideTip(); draw(); } });
+document.addEventListener("pointerdown", e => { if (touch && e.target !== canvas && pointer != null) { pointer = null; hideTip(); draw(); } });
 $("kIn").textContent = W.in; $("kOut").textContent = W.out; $("kBat").textContent = W.battery;
-$("chart").setAttribute("aria-label", W.chart);
-window.addEventListener("resize", draw);
+canvas.setAttribute("aria-label", W.chart);
+canvas.setAttribute("role", "img");
+window.addEventListener("resize", () => { draw(); schedule(view && view.outage); });
 
-async function refresh() {
-  try {
-    const r = await api("/api/v1/status");
-    if (r.ok) show(await r.json());
-  } catch (e) { if (e.message !== "refused") lost(true); }
+// ---- The outages build's schedule card ----
+const BOLT = '<svg viewBox="0 0 16 16"><path d="M9.5 1 3 9h4.5L6 15l7-8.5H8.5L9.5 1z" fill="currentColor"/></svg>';
+const BOLT_OFF = '<svg viewBox="0 0 16 16"><path d="M9.5 1 3 9h4.5L6 15l7-8.5H8.5L9.5 1z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2 2l12 12" stroke="currentColor" stroke-width="1.5"/></svg>';
+function svg(html) { const s = el("span"); s.innerHTML = html; return s.firstChild; }
+let scheduleShown = "", stripsOff = [];
+// A tap outside a bar closes its times (one listener for all bars, which are drawn anew often).
+document.addEventListener("pointerdown", e => { for (const off of stripsOff) off(e.target); });
+
+function schedule(o) {
+  const box = $("schedule");
+  if (!o) { box.hidden = true; scheduleShown = ""; return; }
+  const key = JSON.stringify(o) + "|" + box.clientWidth;
+  if (key === scheduleShown) return;
+  scheduleShown = key;
+  stripsOff = [];
+  const c = o.colours || {};
+  const on = c.on || css("--green"), maybe = c.maybe || css("--orange"), ink = css("--text");
+  const slotColour = (s, past, emergency) => {
+    let colour, a;
+    if (emergency && s) [colour, a] = [css("--danger"), 0.45];
+    else if (s === "on") [colour, a] = [on, 1];
+    else if (s === "off") [colour, a] = c.off ? [c.off, 1] : [ink, 0.5];
+    else if (s === "maybe") [colour, a] = [maybe, 1];
+    else [colour, a] = [ink, 0.08];
+    return alpha(colour, past ? a * 0.35 : a);
+  };
+  const parts = [];
+
+  const head = el("div", "sched-head");
+  head.append(el("h1", null, o.title));
+  if (o.timer) {
+    const t = el("div", "timer");
+    if (o.timer.bolt) {
+      const bolt = svg(o.timer.bolt === "off" ? BOLT_OFF : BOLT);
+      if (o.timer.boltColour) bolt.style.color = o.timer.boltColour;
+      t.append(bolt);
+    }
+    const text = el("span", null, o.timer.text);
+    if (o.timer.tone === "early") text.style.color = maybe;
+    else if (o.timer.tone === "overdue") text.style.color = "var(--danger)";
+    else if (o.timer.colour) text.style.color = o.timer.colour;
+    t.append(text);
+    t.title = o.timer.tip || "";
+    t.setAttribute("aria-label", o.timer.words || o.timer.text);
+    head.append(t);
+  }
+  parts.push(head);
+
+  for (const day of o.days) parts.push(strip(day, o, slotColour));
+
+  if (o.emergency) {
+    const a = el("div", "alert");
+    a.append(el("span", null, "⚠"), el("span", null, o.emergency.title));
+    parts.push(a, el("div", "caption", o.emergency.text));
+  }
+  const v = el("div", "verdict");
+  if (o.verdict) {
+    const dot = el("i");
+    dot.style.background = o.verdict.tone === "short" ? "var(--danger)" : o.verdict.tone === "tight" ? "var(--warning)" : "var(--green)";
+    dot.title = o.verdict.label;
+    dot.setAttribute("aria-label", o.verdict.label);
+    v.append(dot);
+  }
+  v.append(el("span", "strong", o.text));
+  parts.push(v);
+  if (o.detail) parts.push(el("div", "caption", o.detail));
+
+  parts.push(el("hr"));
+  const list = o.days[0];
+  const top = el("div", "strip");
+  const row = el("div", "top");
+  row.append(el("span", "caption", list.label), el("span", "caption", list.summary));
+  top.append(row);
+  parts.push(top);
+  if (list.stretches && list.stretches.length > 1) {
+    const days = el("div", "days");
+    for (const s of list.stretches) {
+      const cell = el("div", s.now ? "now" : s.past ? "past" : null);
+      const colour = s.state === "on" ? on : s.state === "maybe" ? maybe : (c.off || css("--muted"));
+      const icon = el("span");
+      if (s.state === "off") { const b = svg(BOLT_OFF); b.style.color = colour; icon.append(b); }
+      else if (s.state === "maybe") { icon.textContent = "?"; icon.style.color = colour; icon.className = "strong"; }
+      const times = el("div");
+      for (const t of [s.from, s.to]) { const d = el("div", "t", t); d.style.color = colour; times.append(d); }
+      cell.append(icon, times, el("span", "caption", s.length));
+      cell.setAttribute("aria-label", s.words);
+      days.append(cell);
+    }
+    parts.push(days);
+  }
+  if (o.status) { const s = el("div", "caption", o.status); s.style.whiteSpace = "pre-line"; s.style.marginTop = "8px"; parts.push(s); }
+  box.replaceChildren(...parts);
+  box.hidden = false;
 }
 
-// Live readings from the event stream; if it drops, the browser tries again on its own.
+// One day's bar: the plan half hour by half hour, the hand at now, the battery band from now,
+// and tomorrow's guess while its plan is not out yet. A finger on it shows the stretch's times.
+function strip(day, o, slotColour) {
+  const wrap = el("div", "strip");
+  const top = el("div", "top");
+  top.append(el("span", day.today ? "strong" : null, day.label), el("span", "caption", day.total));
+  wrap.append(top);
+  const bar = el("div", "bar");
+  const inner = el("div", "in");
+  const pct = x => (x / 48 * 100) + "%";
+  if (!day.slots) inner.style.background = alpha(css("--text"), 0.07);
+  for (const r of day.runs || []) {
+    const cell = el("div");
+    const gapBefore = r.gapBefore ? 1 : 0, gapAfter = r.gapAfter ? 1 : 0;
+    cell.style.left = `calc(${pct(r.from)} + ${gapBefore}px)`;
+    cell.style.width = `calc(${pct(r.to - r.from)} - ${gapBefore + gapAfter}px)`;
+    cell.style.background = slotColour(r.state, r.past, o.emergency != null);
+    inner.append(cell);
+  }
+  for (const g of day.guess || []) {
+    const cell = el("div");
+    cell.style.left = pct(g.from); cell.style.width = pct(g.to - g.from);
+    cell.style.background = alpha("#ff9624", g.opacity);
+    inner.append(cell);
+  }
+  // Faint lines every 3 hours, where no change of state puts a gap already.
+  for (let i = 1; i < 8; i++) {
+    if (day.slots && day.slots[i * 6] !== day.slots[i * 6 - 1]) continue;
+    const t = el("div");
+    t.style.left = pct(i * 6); t.style.width = "1px"; t.style.marginLeft = "-0.5px";
+    t.style.background = alpha(css("--text"), 0.18);
+    inner.append(t);
+  }
+  // The battery time if the grid went off now: a blue band fading at its end; on battery it stays shown.
+  const band = o.band;
+  const bandLayers = [];
+  if (band) {
+    for (const [p, colour, line] of [[band.now, css("--blue"), false], [band.usual, css("--sky"), true]]) {
+      if (!p) continue;
+      const end = p.slots == null ? Infinity : band.from + p.slots;
+      const a = Math.max(band.from, day.start), b = Math.min(Math.min(end, 96), day.start + 48);
+      if (b <= a) continue;
+      const fadeFrom = Math.max(band.from, end - 3);
+      const stops = [];
+      for (let k = 0; k <= 16; k++) {
+        const at = a + (b - a) * k / 16;
+        const e = at <= fadeFrom ? 0 : Math.min(1, (at - fadeFrom) / Math.max(1e-6, end - fadeFrom));
+        const strength = (line ? 235 : 150) / 255 * (1 - e) * (1 - e);
+        stops.push(`${alpha(colour, strength.toFixed(3))} ${(k / 16 * 100).toFixed(1)}%`);
+      }
+      const layer = el("div");
+      layer.style.left = pct(a - day.start); layer.style.width = pct(b - a);
+      layer.style.background = `linear-gradient(to right, ${stops.join(", ")})`;
+      if (line) { layer.style.top = "calc(50% - 1.5px)"; layer.style.bottom = "auto"; layer.style.height = "3px"; layer.style.borderRadius = "1.5px"; }
+      layer.style.display = band.always ? "" : "none";
+      inner.append(layer);
+      bandLayers.push(layer);
+    }
+  }
+  if (!day.slots) inner.append(el("div", "note", day.notPublished));
+  bar.append(inner);
+  if (day.now != null) {
+    const hand = el("div", "hand");
+    hand.style.left = pct(day.now);
+    bar.append(hand);
+  }
+  const hover = el("div", "hover");
+  hover.hidden = true;
+  bar.append(hover);
+  const at = e => {
+    const r = bar.getBoundingClientRect();
+    const slot = Math.min(47, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 48)));
+    let text = day.texts[slot];
+    if (band && band.text) text += "\n" + band.text;
+    hover.textContent = text;
+    hover.hidden = false;
+    for (const l of bandLayers) l.style.display = "";
+    const w = hover.offsetWidth;
+    hover.style.left = Math.max(0, Math.min(e.clientX - r.left - w / 2, r.width - w)) + "px";
+  };
+  const off = () => { hover.hidden = true; for (const l of bandLayers) l.style.display = band && band.always ? "" : "none"; };
+  bar.addEventListener("pointerdown", at);
+  bar.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) at(e); });
+  bar.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") off(); });
+  stripsOff.push(target => { if (!bar.contains(target)) off(); });
+  wrap.append(bar);
+  const axis = el("div", "axis");
+  for (const hour of [0, 6, 12, 18, 24]) {
+    const s = el("span", null, String(hour).padStart(2, "0") + ":00");
+    s.style.left = (hour / 24 * 100) + "%";
+    axis.append(s);
+  }
+  wrap.append(axis);
+  return wrap;
+}
+
+// ---- Live readings ----
 function listen() {
   if (events) events.close();
   events = new EventSource("/api/v1/events?token=" + encodeURIComponent(token));
-  events.addEventListener("status", e => show(JSON.parse(e.data)));
+  events.addEventListener("status", () => refresh());
   events.onerror = () => { lost(true); setTimeout(refresh, 3000); };
 }
 
@@ -394,15 +720,14 @@ async function start() {
   await refresh();
   if (!token || !$("ask").hidden) return;
   listen();
-  spans();
-  history_();
-  schedule();
+  loadChart();
 }
 
 takeToken();
 if (!token) ask(false); else start();
-setInterval(() => { if (token && $("ask").hidden) { history_(); schedule(); } }, 60000);
-setInterval(() => { if (last && last.updated) $("updated").textContent = ago(last.updated); }, 5000);
+// The "12s ago" beside the readings, and the schedule's countdown, move on between readings.
+setInterval(() => { if (token && $("ask").hidden) refresh(); }, 10000);
+setInterval(() => { if (token && $("ask").hidden && view) loadChart(); }, 60000);
 </script>
 </body>
 </html>

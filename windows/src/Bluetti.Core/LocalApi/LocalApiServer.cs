@@ -52,6 +52,15 @@ public interface IApiData
 
     /// <summary>Words the web page shows only in some builds (the outages build's schedule); null for none.</summary>
     IReadOnlyDictionary<string, string>? PageWords() => null;
+
+    /// <summary>The window's top part in its own words, for the web page; null where there is none (tests).</summary>
+    PageView? View() => null;
+
+    /// <summary>The planned outage schedule between two times (Unix seconds), for the web page's chart; none in the main build.</summary>
+    IReadOnlyList<PagePlan> PlanSpans(double from, double to) => [];
+
+    /// <summary>The station the history at a time came from, when it isn't the one connected now; null when it is.</summary>
+    string? OtherStation(double t) => null;
 }
 
 /// <param name="Off">The grid is planned off now.</param>
@@ -283,6 +292,16 @@ public sealed class LocalApiServer : IAsyncDisposable
             case "/api/v1/outputs/ac" or "/api/v1/outputs/dc":
                 await SwitchAsync(stream, request, request.Path.EndsWith("ac") ? Output.Ac : Output.Dc, ct);
                 break;
+            // Only for the web page: the window's own words and its chart, while Settings' Web page is on.
+            case "/api/v1/page" when _options.WebPage:
+                if (!await GetOnlyAsync(stream, request, ct)) break;
+                if (_data.View() is { } view) await RespondAsync(stream, 200, PageJson.View(view, DateTimeOffset.Now), ct);
+                else await RespondAsync(stream, 404, ApiJson.Error("not_found", "No such endpoint. See /api/v1."), ct);
+                break;
+            case "/api/v1/page/chart" when _options.WebPage:
+                if (!await GetOnlyAsync(stream, request, ct)) break;
+                await PageChartAsync(stream, request, ct);
+                break;
             case "/api/v1/events":
                 if (await GetOnlyAsync(stream, request, ct)) await StreamEventsAsync(stream, ct);
                 break;
@@ -290,6 +309,27 @@ public sealed class LocalApiServer : IAsyncDisposable
                 await RespondAsync(stream, 404, ApiJson.Error("not_found", "No such endpoint. See /api/v1."), ct);
                 break;
         }
+    }
+
+    /// <summary>?seconds= (the span, up to the history kept) and ?width= (about how many points across).</summary>
+    async Task PageChartAsync(Stream stream, HttpRequest request, CancellationToken ct)
+    {
+        var seconds = request.Query.TryGetValue("seconds", out var s) && double.TryParse(s, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : 3600;
+        var width = request.Query.TryGetValue("width", out var wt) && int.TryParse(wt, out var y) ? y : 400;
+        if (!double.IsFinite(seconds) || seconds is < 60 or > History.MaxKeep + 86400 || width is < 20 or > 4000)
+        {
+            await RespondAsync(stream, 400, ApiJson.Error("bad_request", "seconds must be 60 to the history kept, width 20 to 4000."), ct);
+            return;
+        }
+        var now = DateTimeOffset.Now;
+        var to = now.ToUnixTimeMilliseconds() / 1000.0;
+        var from = to - seconds;
+        var view = _data.View();
+        var points = _data.Gathering ? _data.History(seconds) : [];
+        var json = PageJson.Chart(points, from, to, now.Offset.TotalSeconds, view?.ChartTop, view?.CapacityWh, width,
+            _data.OtherStation, _data.PlanSpans(from, to), Loc.Culture);
+        await RespondAsync(stream, 200, json, ct);
     }
 
     /// <summary>

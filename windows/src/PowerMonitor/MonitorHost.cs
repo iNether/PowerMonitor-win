@@ -638,6 +638,107 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
 
     ApiState IApiData.State() => new(Latest, Station, StationName, Connected, Problem, Estimate, DateTimeOffset.Now, _settings.RemoteControl);
 
+    /// <summary>The window's title: the station's name, else its model.</summary>
+    public string Title => _settings.OutageOnly ? Loc.T("Planned outages") : StationName ?? Latest?.Model ?? Loc.T("Power station");
+
+    /// <summary>The few words beside Refresh: the problem, how long ago the last reading came, or that it's connecting.</summary>
+    public string StatusText(DateTimeOffset now) =>
+        // Outage-only mode: the schedule card says when the schedule was downloaded.
+        _settings.OutageOnly ? ""
+        : Problem is { } p ? Format.Problem(p)
+        : LastReading is { } t ? Format.Ago(now - t) ?? ""
+        : Format.Connecting(now - (ConnectingSince ?? now));
+
+    /// <summary>Their tooltip: the whole problem, a sentence a line, or when the last reading came.</summary>
+    public string? StatusTip => _settings.OutageOnly ? null : Problem is { } full ? Format.ProblemLines(full)
+        : LastReading is { } at ? Loc.F("Last reading at {0}", at.ToString("HH:mm:ss")) : null;
+
+    /// <summary>The time until full or empty, with a capital: "Empty in 3 h 20 min".</summary>
+    public string EtaText => Format.Eta(Estimate) is { } eta ? char.ToUpper(eta[0], Loc.Culture) + eta[1..] : "";
+
+    /// <summary>"5-min average +120 W", or nothing before there is one.</summary>
+    public string AverageText => Average?.Net is { } net ? Loc.F("5-min average {0} W", net.ToString("+0;-0")) : "";
+
+    // The last capacity known stays while the station is away, so the chart doesn't jump.
+    double? _pageCapacity;
+
+    PageView? IApiData.View()
+    {
+        var only = _settings.OutageOnly;
+        var r = only ? null : Latest;
+        if (r?.CapacityWhNow is { } capacity) _pageCapacity = capacity;
+        return new PageView(Title, SourceText, r?.Soc, only ? "" : EtaText, only ? "" : AverageText, StatusText(DateTimeOffset.Now), StatusTip,
+            r is null ? [] : WindowRows.For(r, _settings.GridRange), Connected, Switching, _settings.RemoteControl, r,
+            _settings.ChartTopWatts, _pageCapacity, HistoryEarliest(), _settings.ChartRangeKept, PageOutageJson(), ShowStation: !only);
+    }
+
+    /// <summary>The schedule card for the web page, as the window's: null while the schedule is off.</summary>
+    string? PageOutageJson()
+    {
+        if (OutageNow() is not { } input) return null;
+        var status = Outages.Status;
+        if (Outages.Region.Attribution is { } credit) status += "\n" + Loc.T(credit.Text);
+        var countdown = OutageText.Countdown(input);
+        var timer = countdown is null ? Bluetti.Core.Outages.Timer(input.Periods, input.Now) : null;
+        var s = _settings;
+        var crossed = OutageText.BoltCrossed(input) == true;
+        var tint = s.OutageColours ? (crossed ? s.OutageSoonColour : s.OutageBackColour) : null;
+        var now = IfGridOffNow(input);
+        var info = OutageText.Info(input);
+        return PageOutage.Json(new PageOutageInput(input, status, countdown, timer, timer is null ? null : OutageText.ScheduleLine(input, timer),
+            s.OutageIcon, tint, s.OutageTimerColour || !s.OutageIcon ? tint : null, now, now is null ? null : IfGridOffByHistory(input),
+            info.Tomorrow is null ? Guess(info) : null, s.ScheduleColours));
+    }
+
+    // The guess is worked out at the start and again only for new plans, another queue or another day.
+    readonly object _guessLock = new();
+    (DateTimeOffset Tomorrow, string Queue)? _guessKey;
+    object? _guessPlans;
+    OutageGuess? _guess;
+
+    /// <summary>Tomorrow's guess from the kept plans while its plan is not published, for the window and the web page.</summary>
+    public OutageGuess? Guess(OutageInfo info)
+    {
+        var tomorrow = Bluetti.Core.Outages.KyivDay(info.DayStart.AddHours(36));
+        lock (_guessLock)
+        {
+            // The kept plans are a new list only when a download changed them.
+            var plans = Outages.PlanDays;
+            var key = (tomorrow, Outages.Queue);
+            if (_guessKey == key && ReferenceEquals(_guessPlans, plans)) return _guess;
+            _guessKey = key;
+            _guessPlans = plans;
+            if (OutageGuess.For(plans, Outages.Queue, tomorrow, PlanSteps()) is { Any: true } g)
+            {
+                var (minutes, steps, pastYears) = GuessHistory((OutageGuess.LookBack + 1) * 86400.0, tomorrow);
+                _guess = g.WithActual(minutes, tomorrow, steps).WithPastYears(pastYears);
+            }
+            else _guess = null;
+            return _guess;
+        }
+    }
+
+    /// <summary>
+    /// The plan of the chosen queue for the history charts, past days included: the saved plans, and before them
+    /// the plan kept in the history's 15-minute steps.
+    /// </summary>
+    public List<PlanSpan> ChartPlan(double from, double to)
+    {
+        if (!Outages.On) return [];
+        var plans = OutageSchedule.Spans(Outages.PlanDays, Outages.Queue,
+            DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)));
+        var firstPlan = Outages.PlanDays.Count > 0 ? Outages.PlanDays.Min(d => d.Day).ToUnixTimeMilliseconds() / 1000.0 : to;
+        if (from < firstPlan)
+            plans = [.. PlanFromHistory(from, Math.Min(to, firstPlan)).Where(s => s.From.ToUnixTimeMilliseconds() / 1000.0 < firstPlan), .. plans];
+        return plans;
+    }
+
+    IReadOnlyList<PagePlan> IApiData.PlanSpans(double from, double to) =>
+        ChartPlan(from, to).Select(p => new PagePlan(p.From.ToUnixTimeMilliseconds() / 1000.0, p.To.ToUnixTimeMilliseconds() / 1000.0,
+            p.Slot switch { Slot.Off => "off", Slot.Maybe => "maybe", _ => "on" })).ToList();
+
+    string? IApiData.OtherStation(double t) => OtherStationAt(t);
+
     IReadOnlyList<HistoryPoint> IApiData.History(double seconds) => _settings.GatherData ? HistoryPoints(seconds) : [];
 
     bool IApiData.Gathering => _settings.GatherData;
@@ -655,14 +756,6 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     }
 
     /// <summary>The web page's words for the schedule, while planned outages are on in Settings.</summary>
-    IReadOnlyDictionary<string, string>? IApiData.PageWords() => !Outages.On ? null : new Dictionary<string, string>
-    {
-        ["today"] = Loc.T("Today"),
-        ["tomorrow"] = Loc.T("Tomorrow"),
-        ["queue"] = Loc.T("Queue {0}"),
-        ["notPublished"] = Loc.T("Not published yet"),
-    };
-
     /// <summary>The schedule while it's on in Settings. Read from the server's threads, so it takes a snapshot.</summary>
     string? IApiData.OutagesJson()
     {
