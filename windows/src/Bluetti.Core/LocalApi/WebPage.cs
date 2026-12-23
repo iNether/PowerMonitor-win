@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The web page the local API serves at / when Settings' Web page is on: the readings,
-// the outputs and the chart in a phone's browser on the home network. New in 1.3.2.
+// the outputs and the chart in a phone's browser on the home network. New in 1.4.
 // The page itself holds no readings, so it is served without the token; it reads
 // everything from the API with the token, which it takes from the link once and keeps
 // in the browser.
