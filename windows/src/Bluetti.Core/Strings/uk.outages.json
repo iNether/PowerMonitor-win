@@ -116,7 +116,7 @@
   "Poltava region": "Полтавська область",
   "Poltavaoblenergo": "Полтаваобленерго",
   "Possible outage": "Можливе відключення",
-  "Possible outages, in the schedule. Default: dark orange, #C47300.": "Можливі відключення в графіку. Типово: темно-помаранчевий, #C47300.",
+  "Possible outages, in the schedule. Default: orange, #F28E00.": "Можливі відключення в графіку. Типово: помаранчевий, #F28E00.",
   "Power actually went off on {0} of {1} days": "Насправді світла не було в {0} з {1} днів",
   "Power back": "Світло повернеться",
   "Power off": "Світла немає",

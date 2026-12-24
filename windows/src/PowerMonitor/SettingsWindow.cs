@@ -369,7 +369,7 @@ sealed class SettingsWindow : Window
             () => _onColour, v => _onColour = v, null, () => Parsed(_onColour ?? OutageColour.OnDefault) ?? ThemeColour("SystemFillColorSuccessBrush")));
         scheduleButtons.Children.Add(ColourButton(Loc.T("Outage"), Loc.T("Outages, in the schedule. Default: dark grey, #595959."),
             () => _offColour, v => _offColour = v, null, () => Parsed(_offColour ?? OutageColour.OffDefault) ?? Colors.Gray));
-        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: dark orange, #C47300."),
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: orange, #F28E00."),
             () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour ?? OutageColour.MaybeDefault) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
         _scheduleColours.Children.Add(new TextBlock { Text = Loc.T("Schedule colours") });
         _scheduleColours.Children.Add(scheduleButtons);
