@@ -208,7 +208,7 @@ public static class ApiJson
         w.WriteString("message", message);
     });
 
-    static string Write(Action<Utf8JsonWriter> body)
+    internal static string Write(Action<Utf8JsonWriter> body)
     {
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -220,14 +220,14 @@ public static class ApiJson
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    static void Text(Utf8JsonWriter w, string name, string? value)
+    internal static void Text(Utf8JsonWriter w, string name, string? value)
     {
         if (value is null) w.WriteNull(name);
         else w.WriteString(name, value);
     }
 
     /// <summary>A number to two decimals, or null; never NaN or infinity, which JSON has no word for.</summary>
-    static void Number(Utf8JsonWriter w, string name, double? value)
+    internal static void Number(Utf8JsonWriter w, string name, double? value)
     {
         if (value is not { } v || !double.IsFinite(v)) w.WriteNull(name);
         else w.WriteNumber(name, Math.Round(v, 2));

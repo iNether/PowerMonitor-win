@@ -79,6 +79,13 @@ public sealed record AppSettings
 
     /// <summary>The taskbar text strip: off, on the left (where the weather goes), or next to the tray icons.</summary>
     public TaskbarText TaskbarText { get; set; } = TaskbarText.Off;
+    /// <summary>
+    /// The screen whose taskbar shows the strip: null for the main screen, <see cref="StripScreens.All"/> for every
+    /// screen, or a monitor's device path. New in 1.4.
+    /// </summary>
+    public string? TaskbarScreen { get; set; }
+    /// <summary>The chosen screen's name, for Settings to show while it isn't plugged in.</summary>
+    public string? TaskbarScreenName { get; set; }
 
     /// <summary>While the station charges from the grid, the taskbar text shows the grid voltage instead of power out.</summary>
     public bool TaskbarGridVoltage { get; set; } = true;
@@ -210,13 +217,15 @@ public sealed record AppSettings
     public int LocalApiPort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
     /// <summary>Also answer on the home network, not only on this PC; every request then needs the token.</summary>
     public bool LocalApiLan { get; set; }
+    /// <summary>Serve the web page at the API's address, for a phone's browser. Off by default. New in 1.4.</summary>
+    public bool LocalApiWebPage { get; set; }
     /// <summary>The API's token, made the first time the API is turned on; shown in Settings.</summary>
     public string? LocalApiToken { get; set; }
 
     /// <summary>The API's options, or null while it is off or has no token yet.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Bluetti.Core.LocalApi.ApiOptions? LocalApiOptions =>
-        LocalApi && !string.IsNullOrEmpty(LocalApiToken) ? new(LocalApiPort, LocalApiLan, LocalApiToken) : null;
+        LocalApi && !string.IsNullOrEmpty(LocalApiToken) ? new(LocalApiPort, LocalApiLan, LocalApiToken, LocalApiWebPage) : null;
 
     /// <summary>
     /// Allow remote control: apps with the API's token and Home Assistant may switch the AC
@@ -260,6 +269,11 @@ public sealed record AppSettings
     /// loads instead of one average of all the kept history. Off by default.
     /// </summary>
     public bool UsualLoadMedian { get; set; }
+    /// <summary>
+    /// Ukrainian build: while tomorrow's schedule isn't published, its bar shows the guessed outage hours
+    /// from the kept plans. On by default, as before; off leaves the bar empty. New in 1.4.
+    /// </summary>
+    public bool OutageGuess { get; set; } = true;
     /// <summary>The region, an <see cref="OutageSources.Regions"/> id.</summary>
     public string OutageRegion { get; set; } = OutageSources.DefaultRegion;
     /// <summary>The sub-queue, "1.1" to "6.2" (some operators have more).</summary>
@@ -288,15 +302,18 @@ public sealed record AppSettings
     public string OutageSoonColour { get; set; } = OutageColour.SoonDefault;
     /// <summary>The plain bolt, while the timer counts down to the power coming back.</summary>
     public string OutageBackColour { get; set; } = OutageColour.BackDefault;
-    /// <summary>The schedule's power-on colour, "#RRGGBB"; null for the theme's green.</summary>
+    /// <summary>The schedule's power-on colour, "#RRGGBB"; null for <see cref="OutageColour.OnDefault"/> (#4F9445, from 1.4; the theme's green before).</summary>
     public string? ScheduleOnColour { get; set; }
-    /// <summary>The schedule's outage colour; null for the secondary text colour.</summary>
+    /// <summary>The schedule's outage colour; null for <see cref="OutageColour.OffDefault"/> (#595959, from 1.4; the secondary text colour before).</summary>
     public string? ScheduleOffColour { get; set; }
-    /// <summary>The schedule's possible-outage colour; null for orange.</summary>
+    /// <summary>The schedule's possible-outage colour; null for <see cref="OutageColour.MaybeDefault"/> (#C47300, from 1.4; orange before).</summary>
     public string? ScheduleMaybeColour { get; set; }
-    /// <summary>The three schedule colours together.</summary>
+    /// <summary>Tomorrow's guessed outage hours; null for <see cref="OutageColour.GuessDefault"/>. New in 1.4.</summary>
+    public string? ScheduleGuessColour { get; set; }
+    /// <summary>The schedule colours together, with the outage's default filled in.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public ScheduleColours ScheduleColours => new(ScheduleOnColour, ScheduleOffColour, ScheduleMaybeColour);
+    public ScheduleColours ScheduleColours => new(ScheduleOnColour ?? OutageColour.OnDefault, ScheduleOffColour ?? OutageColour.OffDefault,
+        ScheduleMaybeColour ?? OutageColour.MaybeDefault, ScheduleGuessColour);
     /// <summary>Outage-only mode is on: planned outages on and the station off.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OutageOnly => OutagesOn && !StationOn;
@@ -348,6 +365,7 @@ public sealed record AppSettings
             if (s is not null && OutageColour.Parse(s.OutageBackColour) is null) s = s with { OutageBackColour = OutageColour.BackDefault };
             if (s is not null && s.ScheduleOnColour is not null && OutageColour.Parse(s.ScheduleOnColour) is null) s = s with { ScheduleOnColour = null };
             if (s is not null && s.ScheduleOffColour is not null && OutageColour.Parse(s.ScheduleOffColour) is null) s = s with { ScheduleOffColour = null };
+            if (s is not null && s.ScheduleGuessColour is not null && OutageColour.Parse(s.ScheduleGuessColour) is null) s = s with { ScheduleGuessColour = null };
             if (s is not null && s.ScheduleMaybeColour is not null && OutageColour.Parse(s.ScheduleMaybeColour) is null) s = s with { ScheduleMaybeColour = null };
             // A chart span the window doesn't offer goes back to an hour.
             if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };

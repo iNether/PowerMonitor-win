@@ -91,6 +91,10 @@ sealed class SettingsWindow : Window
     readonly NumberBox _apiPort = new() { Header = Loc.T("Port"), Minimum = LocalApiServer.MinPort, Maximum = 65535, Width = 120,
         HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
     readonly ToggleSwitch _apiLan = new();
+    readonly ToggleSwitch _apiWeb = new();
+    readonly TextBlock _webLink = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+    readonly Button _webCopy = new() { Content = Loc.T("Copy link") };
+    string _webAddress = "";
     readonly TextBox _apiToken = new() { Header = Loc.T("Token"), IsReadOnly = true, Width = 380, HorizontalAlignment = HorizontalAlignment.Left,
         FontFamily = new FontFamily("Consolas") };
     readonly Button _apiCopy = new() { Content = Loc.T("Copy"), VerticalAlignment = VerticalAlignment.Bottom };
@@ -136,6 +140,7 @@ sealed class SettingsWindow : Window
         SmallChange = 5, LargeChange = 15, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _notifyWontLast = new();
     readonly ToggleSwitch _usualMedian = new();
+    readonly ToggleSwitch _outageGuess = new();
     readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
     readonly NumberBox _keep = new() { Header = Loc.T("Keep every minute for (days)"), Minimum = 1, Maximum = AppSettings.MaxKeepDays,
@@ -160,9 +165,16 @@ sealed class SettingsWindow : Window
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _startup = new() { Header = Loc.T("Start with Windows") };
     readonly ComboBox _strip = new() { Header = Loc.T("Battery text on the taskbar"), Width = 260 };
+    // Search: each card's rows sit in hosts that show while the row is shown and matches what's typed.
+    readonly AutoSuggestBox _search = new() { PlaceholderText = Loc.T("Search settings"), QueryIcon = new SymbolIcon(Symbol.Find), Width = 240, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _noMatch = new() { Text = Loc.T("No settings found"), Visibility = Visibility.Collapsed };
+    readonly List<(StackPanel Group, string Title, List<(Border Host, UIElement Row)> Rows)> _groups = [];
+    string _query = "";
     readonly ComboBox _language = new() { Header = Loc.T("Language"), Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new();
     readonly ToggleSwitch _batteryOnStrip = new();
+    // The screen whose taskbar shows the strip; each item's Tag is Settings' value (null: the main screen).
+    readonly ComboBox _stripScreen = new() { Header = Loc.T("Taskbar text on"), Width = 260 };
     readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = Loc.T("Use the defaults") };
     readonly TextBlock _gridWifiNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -193,7 +205,7 @@ sealed class SettingsWindow : Window
     readonly StackPanel _onlyPanel = new() { Spacing = 16 };
     readonly StackPanel _colourRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     string _soonColour = OutageColour.SoonDefault, _backColour = OutageColour.BackDefault;
-    string? _onColour, _offColour, _maybeColour;
+    string? _onColour, _offColour, _maybeColour, _guessColour;
     readonly List<(Border Swatch, Func<Windows.UI.Color> Shown)> _swatches = [];
     readonly StackPanel _scheduleColours = new() { Spacing = 8 };
 
@@ -250,6 +262,16 @@ sealed class SettingsWindow : Window
         Describe(_apiLan, Loc.T("Answer on the home network"),
             Loc.T("Other devices need the token. Windows may ask to let Power Monitor through the firewall."),
             Loc.T("Off: only apps on this PC can reach it."));
+        Describe(_apiWeb, Loc.T("Web page"),
+            Loc.T("The readings, the outputs and the chart in a browser, on your phone or another computer. Open the link below once; the browser keeps the token."),
+            Loc.T("Off: only the API answers."));
+        _apiWeb.Toggled += (_, _) => ShowApi();
+        _webCopy.Click += (_, _) =>
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(_webAddress);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        };
         Tip(_apiToken, Loc.T("Send it as \"Authorization: Bearer\" and the token. Other devices on the network need it."));
         Tip(_apiNewToken, Loc.T("Apps that use the old token need the new one."));
         _api.Toggled += (_, _) =>
@@ -278,6 +300,11 @@ sealed class SettingsWindow : Window
         _apiPanel.Children.Add(_apiLan);
         _apiPanel.Children.Add(tokenRow);
         _apiPanel.Children.Add(_apiNote);
+        _apiPanel.Children.Add(_apiWeb);
+        var webRow = new StackPanel { Spacing = 6 };
+        webRow.Children.Add(_webLink);
+        webRow.Children.Add(_webCopy);
+        _apiPanel.Children.Add(webRow);
         Describe(_mqtt, Loc.T("Home Assistant over MQTT"), null,
             Loc.T("Sends what Power Monitor reads to an MQTT broker, where Home Assistant finds the station by itself. Only reads."));
         Describe(_mqttTls, Loc.T("Encrypt with TLS"), null, Loc.T("The broker needs a certificate Windows trusts."));
@@ -318,6 +345,8 @@ sealed class SettingsWindow : Window
         _strip.Items.Add(Loc.T("Left side of the taskbar"));
         _strip.Items.Add(Loc.T("Next to the tray icons"));
         Tip(_strip, Loc.T("Battery, time left and power, e.g. 62%   3:20, beside the weather. With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way."));
+        Tip(_stripScreen, Loc.T("Which screen's taskbar shows the text. A screen that isn't plugged in, or has no taskbar, gives the main screen's until it's back. Other screens have a taskbar with Show my taskbar on all displays on, in Windows' taskbar settings."));
+        _strip.SelectionChanged += (_, _) => _stripScreen.Visibility = _strip.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         Describe(_stationOn, Loc.T("Power station"), null,
             Loc.T("Off: no Bluetooth or Wi-Fi. The taskbar and the window show only the planned outage timer."));
@@ -336,12 +365,12 @@ sealed class SettingsWindow : Window
             () => Parsed(_backColour) ?? Colors.Transparent));
         // The schedule's colours: the ring, the bars and the day list in the window.
         var scheduleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        scheduleButtons.Children.Add(ColourButton(Loc.T("Power on"), Loc.T("Power on, in the schedule. Default: green."),
-            () => _onColour, v => _onColour = v, null, () => Parsed(_onColour) ?? ThemeColour("SystemFillColorSuccessBrush")));
-        scheduleButtons.Children.Add(ColourButton(Loc.T("Outage"), Loc.T("Outages, in the schedule. Default: the text colour."),
-            () => _offColour, v => _offColour = v, null, () => Parsed(_offColour) ?? ThemeColour("TextFillColorSecondaryBrush")));
-        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: orange."),
-            () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Power on"), Loc.T("Power on, in the schedule. Default: green, #4F9445."),
+            () => _onColour, v => _onColour = v, null, () => Parsed(_onColour ?? OutageColour.OnDefault) ?? ThemeColour("SystemFillColorSuccessBrush")));
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Outage"), Loc.T("Outages, in the schedule. Default: dark grey, #595959."),
+            () => _offColour, v => _offColour = v, null, () => Parsed(_offColour ?? OutageColour.OffDefault) ?? Colors.Gray));
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: dark orange, #C47300."),
+            () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour ?? OutageColour.MaybeDefault) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
         _scheduleColours.Children.Add(new TextBlock { Text = Loc.T("Schedule colours") });
         _scheduleColours.Children.Add(scheduleButtons);
         Describe(_timerColour, Loc.T("Colour the outage timer too"), null,
@@ -378,6 +407,8 @@ sealed class SettingsWindow : Window
         _notifyOutageSoon.Toggled += (_, _) => _outageSoonMinutes.Visibility = _notifyOutageSoon.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_notifyWontLast, Loc.T("Battery won't last the outage"), null,
             Loc.T("Once for each outage, when the forecast says the battery runs out before the grid is back."));
+        Describe(_outageGuess, Loc.T("Guess outages before the schedule is out"), null,
+            Loc.T("While tomorrow's schedule isn't published, its bar shows the likely outage hours from the past plans, darker the likelier. Off: the bar stays empty until the schedule is out. The battery times stay as they are."));
         Describe(_usualMedian, Loc.T("Usual load from the median day"), null,
             Loc.T("For the lighter line on the schedule: each day's average load, then the middle one of those, so one unusual day doesn't move the line. Off: one average of all the kept history. Needs Gather Data (Local)."));
         _notifyLow.Toggled += (_, _) => _lowPercent.Visibility = _notifyLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
@@ -560,7 +591,18 @@ sealed class SettingsWindow : Window
 
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
-        root.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle") });
+        // The title, with the search box at the right of its line. Type a setting's name in the app's
+        // language or in English; Ctrl+F goes there.
+        var title = new Grid { ColumnSpacing = 16 };
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        title.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center });
+        AutomationProperties.SetName(_search, Loc.T("Search settings"));
+        _search.TextChanged += (_, _) => Filter(_search.Text);
+        Grid.SetColumn(_search, 1);
+        title.Children.Add(_search);
+        root.Children.Add(title);
+        root.Children.Add(_noMatch);
         _stationPanel.Children.Add(Pair(_name, _nameNote));
         _stationPanel.Children.Add(Pair(_model, _capacityNote));
         _stationPanel.Children.Add(_capacity);
@@ -573,12 +615,20 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _stripScreen, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip, _stationNotices }) _stationOnly.Add(e);
         // Above the source credit, which stays last.
         _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _usualMedian);
+        // The guess's switch with its colour beside it.
+        var guessRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        guessRow.Children.Add(_outageGuess);
+        var guessColour = ColourButton(Loc.T("Guess colour"), Loc.T("Tomorrow's guessed outage hours, darker the likelier. Default: orange, #FF9624."),
+            () => _guessColour, v => _guessColour = v, null, () => Parsed(_guessColour ?? OutageColour.GuessDefault) ?? Colors.Orange);
+        guessColour.VerticalAlignment = VerticalAlignment.Bottom;
+        guessRow.Children.Add(guessColour);
+        _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), guessRow);
         _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _scheduleColours);
         _outagePanel.Children.Add(_onlyPanel);
         root.Children.Add(Group(Loc.T("Planned outages"), _outagesOn, _outagePanel));
@@ -596,6 +646,13 @@ sealed class SettingsWindow : Window
         page.Children.Add(scroll);
         Grid.SetRow(footer, 1);
         page.Children.Add(footer);
+        var find = new KeyboardAccelerator { Key = Windows.System.VirtualKey.F, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        find.Invoked += (_, e) =>
+        {
+            _search.Focus(FocusState.Keyboard);
+            e.Handled = true;
+        };
+        page.KeyboardAccelerators.Add(find);
         Content = page;
         // Light or dark mode switched while Settings is open.
         _theme.Watch(page);
@@ -662,8 +719,10 @@ sealed class SettingsWindow : Window
         DescribeOutageSoon(_draft.OutageSoonMinutes);
         _notifyWontLast.IsOn = _draft.NotifyWontLast;
         _usualMedian.IsOn = _draft.UsualLoadMedian;
+        _outageGuess.IsOn = _draft.OutageGuess;
         _api.IsOn = _draft.LocalApi;
         _apiLan.IsOn = _draft.LocalApiLan;
+        _apiWeb.IsOn = _draft.LocalApiWebPage;
         _apiPort.Value = _draft.LocalApiPort;
         ShowApi();
         _remote.IsOn = _draft.RemoteControl;
@@ -687,6 +746,8 @@ sealed class SettingsWindow : Window
         _keep.IsEnabled = _gather.IsOn;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
+        ShowScreens(_draft.TaskbarScreen, _draft.TaskbarScreenName);
+        _stripScreen.Visibility = _strip.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
         _language.SelectedIndex = Loc.Languages.ToList().IndexOf(_draft.Language) + 1;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
         _batteryOnStrip.IsOn = _draft.TaskbarBatteryIcon;
@@ -700,6 +761,7 @@ sealed class SettingsWindow : Window
         _backColour = _draft.OutageBackColour;
         _onColour = _draft.ScheduleOnColour;
         _offColour = _draft.ScheduleOffColour;
+        _guessColour = _draft.ScheduleGuessColour;
         _maybeColour = _draft.ScheduleMaybeColour;
         Paint();
         _keepAddress.IsOn = _draft.KeepOutageAddress;
@@ -1242,6 +1304,47 @@ sealed class SettingsWindow : Window
         // Only while it's the running setup: a changed port isn't tried until Save.
         if (_host.ApiProblem is { } problem && _host.Settings.LocalApiPort == port) lines.Add(problem);
         _apiNote.Text = string.Join("\n", lines);
+
+        // The web page's link: with the token in it, so the phone needs nothing typed. A phone rarely
+        // knows the PC's name, so the link uses its address on the home network.
+        var web = _apiWeb.IsOn;
+        _webCopy.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        _webLink.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        if (!web) return;
+        var token = Uri.EscapeDataString(_draft.LocalApiToken ?? "");
+        if (_apiLan.IsOn)
+        {
+            _webAddress = $"http://{HomeAddress() ?? Environment.MachineName.ToLowerInvariant()}:{port}/?token={token}";
+            _webLink.Text = Loc.F("On your phone or another computer: {0}", _webAddress) + "\n" +
+                Loc.T("The link has the token in it, so keep it to your own devices. After a new token, open the new link.");
+        }
+        else
+        {
+            _webAddress = $"http://localhost:{port}/?token={token}";
+            _webLink.Text = Loc.F("In a browser on this PC: {0}", _webAddress) + "\n" +
+                Loc.T("To open it on your phone, turn on Answer on the home network.");
+        }
+    }
+
+    /// <summary>This PC's IPv4 address on the home network: the first working adapter with a gateway; null when there's none.</summary>
+    static string? HomeAddress()
+    {
+        try
+        {
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up
+                    || nic.NetworkInterfaceType is System.Net.NetworkInformation.NetworkInterfaceType.Loopback or System.Net.NetworkInformation.NetworkInterfaceType.Tunnel)
+                    continue;
+                var props = nic.GetIPProperties();
+                if (!props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any)))
+                    continue;
+                var v4 = props.UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+                if (v4 is not null) return v4.Address.ToString();
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { }
+        return null;
     }
 
     static void OpenFolder(string path)
@@ -1319,6 +1422,7 @@ sealed class SettingsWindow : Window
             OutageBackColour = _backColour,
             ScheduleOnColour = _onColour,
             ScheduleOffColour = _offColour,
+            ScheduleGuessColour = _guessColour,
             ScheduleMaybeColour = _maybeColour,
             OutagesOn = _outagesOn.IsOn,
             OutageRegion = ChosenRegion?.Id ?? OutageSources.DefaultRegion,
@@ -1374,8 +1478,10 @@ sealed class SettingsWindow : Window
             OutageSoonMinutes = OutageSoonMinutes(),
             NotifyWontLast = _notifyWontLast.IsOn,
             UsualLoadMedian = _usualMedian.IsOn,
+            OutageGuess = _outageGuess.IsOn,
             LocalApi = _api.IsOn,
             LocalApiLan = _apiLan.IsOn,
+            LocalApiWebPage = _apiWeb.IsOn,
             LocalApiPort = double.IsNaN(_apiPort.Value) ? LocalApiServer.DefaultPort
                 : (int)Math.Clamp(Math.Round(_apiPort.Value), LocalApiServer.MinPort, 65535),
             RemoteControl = _remote.IsOn,
@@ -1398,6 +1504,9 @@ sealed class SettingsWindow : Window
             InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
                 : (int)Math.Clamp(Math.Round(_efficiency.Value), AppSettings.MinEfficiency, AppSettings.MaxEfficiency),
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
+            TaskbarScreen = (_stripScreen.SelectedItem as ComboBoxItem)?.Tag as string,
+            TaskbarScreenName = (_stripScreen.SelectedItem as ComboBoxItem)?.Tag is string and not StripScreens.All
+                ? ScreenName(_stripScreen.SelectedItem as ComboBoxItem) : null,
             Language = _language.SelectedIndex > 0 ? Loc.Languages[_language.SelectedIndex - 1] : "",
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
@@ -1579,7 +1688,15 @@ sealed class SettingsWindow : Window
     StackPanel Group(string title, params UIElement[] items)
     {
         var body = new StackPanel { Spacing = 16 };
-        foreach (var i in items) body.Children.Add(i);
+        var rows = new List<(Border, UIElement)>();
+        foreach (var i in items)
+        {
+            // The host follows the row: hidden while the row is (by the rest of Settings) or doesn't match the search.
+            var host = new Border { Child = i };
+            rows.Add((host, i));
+            i.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => ShowRow(title, host, i));
+            body.Children.Add(host);
+        }
         var group = new StackPanel { Spacing = 8 };
         group.Children.Add(new TextBlock { Text = title, Style = Style("BodyStrongTextBlockStyle") });
         var card = new Border
@@ -1592,7 +1709,96 @@ sealed class SettingsWindow : Window
         _theme.Set(card, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         _theme.Set(card, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         group.Children.Add(card);
+        _groups.Add((group, title, rows));
+        foreach (var (host, row) in rows) ShowRow(title, host, row);
         return group;
+    }
+
+    void ShowRow(string title, Border host, UIElement row) =>
+        host.Visibility = row.Visibility == Visibility.Visible && (_query.Length == 0 || SettingsSearch.Matches(_query, new[] { title }) || Matches(row))
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    bool Matches(UIElement row)
+    {
+        var texts = new List<string>();
+        Texts(row, texts, 0);
+        return SettingsSearch.Matches(_query, texts);
+    }
+
+    /// <summary>Shows only the settings that match what's typed, in the language in use or in English; each card keeps its title.</summary>
+    void Filter(string query)
+    {
+        _query = query.Trim();
+        var any = false;
+        foreach (var (group, title, rows) in _groups)
+        {
+            foreach (var (host, row) in rows) ShowRow(title, host, row);
+            var shown = rows.Any(r => r.Host.Visibility == Visibility.Visible);
+            // A card some other setting hides (the station's, with the station off) stays hidden; Tag keeps how it was.
+            if (_query.Length == 0)
+            {
+                if (group.Tag is Visibility before) group.Visibility = before;
+                group.Tag = null;
+            }
+            else
+            {
+                group.Tag ??= group.Visibility;
+                group.Visibility = shown && (Visibility)group.Tag == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            }
+            any |= group.Visibility == Visibility.Visible;
+        }
+        _noMatch.Visibility = _query.Length > 0 && !any ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Every text a setting shows: its name, its caption, its choices, its tooltip and its name for screen readers.</summary>
+    static void Texts(object? element, List<string> texts, int depth)
+    {
+        if (element is null || depth > 12) return;
+        switch (element)
+        {
+            case string text:
+                texts.Add(text);
+                return;
+            case TextBlock block:
+                texts.Add(block.Text);
+                break;
+            case ToggleSwitch toggle:
+                Texts(toggle.Header, texts, depth + 1);
+                break;
+            case ComboBox combo:
+                Texts(combo.Header, texts, depth + 1);
+                foreach (var item in combo.Items) Texts(item is ComboBoxItem ci ? ci.Content : item, texts, depth + 1);
+                break;
+            case TextBox box:
+                Texts(box.Header, texts, depth + 1);
+                break;
+            case PasswordBox password:
+                Texts(password.Header, texts, depth + 1);
+                break;
+            case NumberBox number:
+                Texts(number.Header, texts, depth + 1);
+                break;
+            case Slider slider:
+                Texts(slider.Header, texts, depth + 1);
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children) Texts(child, texts, depth + 1);
+                break;
+            case Border border:
+                Texts(border.Child, texts, depth + 1);
+                break;
+            case UserControl user:
+                Texts(user.Content, texts, depth + 1);
+                break;
+            case ContentControl content:
+                Texts(content.Content, texts, depth + 1);
+                break;
+        }
+        if (element is DependencyObject d)
+        {
+            if (ToolTipService.GetToolTip(d) is { } tip) Texts(tip is ToolTip t ? t.Content : tip, texts, depth + 1);
+            if (AutomationProperties.GetName(d) is { Length: > 0 } name) texts.Add(name);
+        }
     }
 
     /// <summary>A setting with its note close under it.</summary>
@@ -1637,6 +1843,45 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>A tooltip on hover, also read out by screen readers.</summary>
+    /// <summary>
+    /// The screens with a taskbar now: the main screen, each other screen by its number and the monitor's name,
+    /// every screen when there's more than one, and the chosen one marked as not connected while it's away.
+    /// </summary>
+    void ShowScreens(string? chosen, string? chosenName)
+    {
+        _stripScreen.Items.Clear();
+        _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.T("Main screen"), Tag = null });
+        var taskbars = Screens.Taskbars();
+        var others = taskbars.Where(t => !t.Screen.Main).ToList();
+        for (var i = 0; i < others.Count; i++)
+        {
+            var t = others[i];
+            // DataContext keeps the monitor's name, saved with the choice for when it isn't plugged in.
+            var item = new ComboBoxItem { Content = Loc.F("Screen {0}: {1}", i + 2, t.Name), Tag = t.Screen.Id, DataContext = t.Name };
+            _stripScreen.Items.Add(item);
+            // The monitor's own name ("DELL U2720Q") comes a moment later from Windows.
+            var number = i + 2;
+            _ = Screens.FriendlyNameAsync(t.Screen.Id).ContinueWith(task =>
+            {
+                if (task.Result is { } name) DispatcherQueue.TryEnqueue(() =>
+                {
+                    item.Content = Loc.F("Screen {0}: {1}", number, name);
+                    item.DataContext = name;
+                });
+            }, TaskScheduler.Default);
+        }
+        if (taskbars.Count > 1) _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.T("Every screen"), Tag = StripScreens.All });
+        if (chosen is not null && chosen != StripScreens.All && others.All(t => !string.Equals(t.Screen.Id, chosen, StringComparison.OrdinalIgnoreCase)))
+            _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.F("{0} (not connected)", chosenName ?? "?"), Tag = chosen, DataContext = chosenName });
+        if (chosen == StripScreens.All && taskbars.Count <= 1)
+            _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.T("Every screen"), Tag = StripScreens.All });
+        _stripScreen.SelectedItem = _stripScreen.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(x => string.Equals(x.Tag as string, chosen, StringComparison.OrdinalIgnoreCase)) ?? _stripScreen.Items[0];
+    }
+
+    /// <summary>The chosen screen's monitor name, kept for when it isn't plugged in.</summary>
+    static string? ScreenName(ComboBoxItem? item) => item?.DataContext as string;
+
     static void Tip(FrameworkElement target, string text)
     {
         ToolTipService.SetToolTip(target, text);

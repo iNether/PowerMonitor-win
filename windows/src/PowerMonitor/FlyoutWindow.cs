@@ -482,7 +482,7 @@ sealed class FlyoutWindow : Window
         _battery.Visibility = _rows.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
         _chart.View.Visibility = only || !_host.Settings.ChartShown ? Visibility.Collapsed : Visibility.Visible;
         var r = only ? null : _host.Latest;
-        _title.Text = only ? Loc.T("Planned outages") : _host.StationName ?? r?.Model ?? Loc.T("Power station");
+        _title.Text = _host.Title;
         // No serial number on the window: it would be in every screenshot (it's in Settings).
         _source.Text = _host.SourceText;
         _percent.Inlines.Clear();
@@ -494,19 +494,19 @@ sealed class FlyoutWindow : Window
         else _percent.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "—" });
         AutomationProperties.SetName(_percent, r?.Soc is { } charge ? Loc.F("Battery {0} percent", charge.ToString("0")) : Loc.T("Battery level unknown"));
         _level.Value = r?.Soc ?? 0;
-        var eta = Format.Eta(_host.Estimate);
         // The outage countdown stays by the queue in the schedule card, not here.
-        _eta.Text = eta is null ? "" : char.ToUpper(eta[0], Loc.Culture) + eta[1..];
-        _average.Text = _host.Average?.Net is { } net ? Loc.F("5-min average {0} W", net.ToString("+0;-0")) : "";
+        _eta.Text = _host.EtaText;
+        _average.Text = _host.AverageText;
 
         _rows.Children.Clear();
         _rows.RowDefinitions.Clear();
         if (r is not null)
-        {
-            if (r.IsInverter) InverterRows(r);
-            else if (r.IsBattery) BatteryRows(r);
-            else StationRows(r);
-        }
+            foreach (var row in WindowRows.For(r, _host.Settings.GridRange))
+            {
+                if (row.Output is { } output)
+                    SwitchRow(row.Label, row.Value, output == Output.Ac ? _acSwitch : _dcSwitch, row.On, row.CanSwitch);
+                else Row(row.Label, row.Value, LevelBrush(row.Level));
+            }
 
         // The station's history; outage-only mode reads no station, so it has none. The chart's
         // top follows the station's capacity with the packs it has; the last one known stays
@@ -539,84 +539,12 @@ sealed class FlyoutWindow : Window
         _outage.IfGridOffByHistory = _outage.IfGridOffNow is null ? null : _host.IfGridOffByHistory(input);
         var info = OutageText.Info(input);
         // Tomorrow not published yet: a guess from the kept plans, drawn faded.
-        _outage.Guess = info.Tomorrow is null ? Guess(info) : null;
+        _outage.Guess = info.Tomorrow is null && _host.Settings.OutageGuess ? _host.Guess(info) : null;
         _outage.Show(info, status);
     }
 
-    // The guess is worked out at the start and again only for new plans, another queue or another day.
-    (DateTimeOffset Tomorrow, string Queue)? _guessKey;
-    object? _guessPlans;
-    OutageGuess? _guess;
-
-    OutageGuess? Guess(OutageInfo info)
-    {
-        var tomorrow = Outages.KyivDay(info.DayStart.AddHours(36));
-        // The kept plans are a new list only when a download changed them.
-        var plans = _host.Outages.PlanDays;
-        var key = (tomorrow, _host.Outages.Queue);
-        if (_guessKey == key && ReferenceEquals(_guessPlans, plans)) return _guess;
-        _guessKey = key;
-        _guessPlans = plans;
-        if (OutageGuess.For(plans, _host.Outages.Queue, tomorrow, _host.PlanSteps()) is { Any: true } g)
-        {
-            var (minutes, steps, pastYears) = _host.GuessHistory((OutageGuess.LookBack + 1) * 86400.0, tomorrow);
-            _guess = g.WithActual(minutes, tomorrow, steps).WithPastYears(pastYears);
-        }
-        else _guess = null;
-        return _guess;
-    }
-
-    void StationRows(Reading r)
-    {
-        // "--" means the station sent no value. Whatever it does send is shown, so a
-        // newer firmware or another model that sends more fills these in by itself.
-        Row(Loc.T("Input"), $"{Watts(r.TotalIn)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcIn), Watts(r.DcIn))})");
-        Row(Loc.T("Output"), $"{Watts(r.TotalOut)}   ({Loc.F("AC {0}, DC {1}", Watts(r.AcOut), Watts(r.DcOut))})");
-        // No row at all when the station is on the grid but reports 0 V (an AC500 over Wi-Fi).
-        if (!r.GridVoltageHidden)
-            Row(Loc.T("Grid"), r.GridVoltage is { } v ? Format.Voltage(v) : NoData, GridBrush(r));
-        SwitchRow(Loc.T("AC output"), Format.AcMode(r.AcMode), _acSwitch, r.AcOn, r.CanSwitch.Contains(Output.Ac));
-        SwitchRow(Loc.T("DC output"), null, _dcSwitch, r.DcOn, r.CanSwitch.Contains(Output.Dc));
-    }
-
-    /// <summary>
-    /// A home inverter: where the power comes from and goes, as its own app shows it. It has
-    /// no outputs to switch, and the app only reads it.
-    /// </summary>
-    void InverterRows(Reading r)
-    {
-        Row(Loc.T("Solar"), Watts(r.DcIn));
-        var flow = r.GridWatts switch
-        {
-            > PowerAverage.IdleWatts and var w => Loc.F("buying {0}", Format.Power(w)),
-            < -PowerAverage.IdleWatts and var w => Loc.F("selling {0}", Format.Power(-w)),
-            null => null,
-            _ => Loc.T("idle"),
-        };
-        var volts = r.GridVoltage is { } v ? Format.Voltage(v) : null;
-        Row(Loc.T("Grid"), volts is null && flow is null ? NoData : string.Join(", ", new[] { volts, flow }.Where(x => x is not null)), GridBrush(r));
-        Row(Loc.T("Home"), Watts(r.AcOut));
-        Row(Loc.T("Battery"), BatteryFlow(r));
-    }
-
-    /// <summary>A battery's own BMS: which way the power flows, and the pack's voltage and current.</summary>
-    void BatteryRows(Reading r)
-    {
-        Row(Loc.T("Battery"), BatteryFlow(r));
-        Row(Loc.T("Voltage"), r.BatteryVolts is { } v ? Format.PackVoltage(v) : NoData);
-        Row(Loc.T("Current"), r.BatteryAmps is { } a ? Format.Current(a) : NoData);
-    }
-
-    static string BatteryFlow(Reading r) => r.BatteryWatts switch
-    {
-        > PowerAverage.IdleWatts and var w => Loc.F("charging {0}", Format.Power(w)),
-        < -PowerAverage.IdleWatts and var w => Loc.F("discharging {0}", Format.Power(-w)),
-        null => NoData,
-        _ => Loc.T("idle"),
-    };
-
-    Brush? GridBrush(Reading r) =>
-        (r.GridVoltage is { } gv ? _host.Settings.GridRange.Level(gv) : VoltageLevel.Normal) switch
+    static Brush? LevelBrush(VoltageLevel level) =>
+        level switch
         {
             VoltageLevel.Warning => Brush("SystemFillColorCautionBrush"),
             VoltageLevel.Danger => Brush("SystemFillColorCriticalBrush"),
@@ -627,21 +555,9 @@ sealed class FlyoutWindow : Window
 
     void UpdateStatus()
     {
-        var now = DateTimeOffset.Now;
-        if (_host.Settings.OutageOnly)
-        {
-            // The schedule card says when the schedule was downloaded.
-            _status.Text = "";
-            ToolTipService.SetToolTip(_status, null);
-            _statusTip = null;
-            return;
-        }
         // A few words beside Refresh; the whole error is in the tooltip, a sentence a line.
-        _status.Text = _host.Problem is { } p ? Format.Problem(p)
-            : _host.LastReading is { } t ? Format.Ago(now - t) ?? ""
-            : Format.Connecting(now - (_host.ConnectingSince ?? now));
-        var tip = _host.Problem is { } full ? Format.ProblemLines(full)
-            : _host.LastReading is { } at ? Loc.F("Last reading at {0}", at.ToString("HH:mm:ss")) : null;
+        _status.Text = _host.StatusText(DateTimeOffset.Now);
+        var tip = _host.StatusTip;
         if (tip == _statusTip) return;
         _statusTip = tip;
         ToolTipService.SetToolTip(_status, tip is null ? null
@@ -652,7 +568,6 @@ sealed class FlyoutWindow : Window
 
     static string Watts(double? w) => w is null ? NoData : Format.Power(w);
 
-    static string OnOff(bool? on) => on switch { true => Loc.T("On"), false => Loc.T("Off"), null => NoData };
 
     void Row(string label, string value, Brush? color = null)
     {
@@ -672,9 +587,8 @@ sealed class FlyoutWindow : Window
     /// An output's row: its state in words, and a switch on the right edge when the
     /// station reports the state and the model can switch it, as in the Mac app.
     /// </summary>
-    void SwitchRow(string label, string? detail, ToggleSwitch toggle, bool? on, bool canSwitch)
+    void SwitchRow(string label, string text, ToggleSwitch toggle, bool? on, bool canSwitch)
     {
-        var text = OnOff(on) + (detail is { } d ? $", {d}" : "");
         if (on is not { } isOn || !canSwitch)
         {
             Row(label, text);
@@ -801,7 +715,7 @@ sealed class FlyoutWindow : Window
     }
 
     /// <summary>A borderless 32x32 icon button, like the ones in Windows' own flyouts.</summary>
-    public const string ProjectPage = "https://github.com/iNether/PowerMonitor-win";
+    public const string ProjectPage = Bluetti.Core.LocalApi.WebPage.ProjectPage;
 
     static Button AppIconButton()
     {

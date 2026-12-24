@@ -29,7 +29,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     SettingsWindow? _settingsWindow;
     HistoryWindow? _historyWindow;
     MenuWindow? _menu;
-    TaskbarStrip? _strip;
+    TaskbarStrips? _strip;
     DispatcherQueue? _ui;
     MemoryTrim? _trim;
     Notifier? _notifier;
@@ -99,14 +99,14 @@ sealed partial class App : Application, IXamlMetadataProvider
         {
             if (_notifier.RemoteSwitch(source, output, on, _host.StationName) is { } notice) Notify(notice);
         };
-        _strip = new TaskbarStrip(ui);
+        _strip = new TaskbarStrips(ui, () => _host?.Settings.TaskbarScreen);
         _strip.Clicked += ToggleFlyout;
         _strip.MenuRequested += ShowMenu;
         // Save in Settings starts over, as a relaunch would: choose the strip's place again.
         _host.SettingsApplied += () => _strip?.Resnap();
         // The only other times the taskbar can move: Explorer restarted, or the screens changed.
-        _tray.TaskbarCreatedAgain += () => _strip?.Resnap();
-        _tray.DisplayChanged += () => _strip?.Resnap();
+        _tray.TaskbarCreatedAgain += () => _strip?.ScreensChanged();
+        _tray.DisplayChanged += () => _strip?.ScreensChanged();
         // Signing out or shutting down: write the history, as Quit does.
         _tray.SessionEnding += () => _host?.SaveNow();
 
@@ -187,14 +187,17 @@ sealed partial class App : Application, IXamlMetadataProvider
     void CheckNotices()
     {
         if (_host is not { } host || _notifier is null || _quitting) return;
+        // The first seconds after a connection the station's values are still coming in: nothing it says is notified yet.
+        var settling = Notifier.Settling(host.Connected, host.ConnectedAt, DateTimeOffset.Now);
         // Outage-only mode reads no station: only the schedule's notifications.
-        if (!host.Settings.OutageOnly)
+        if (!host.Settings.OutageOnly && !settling)
         {
             var input = new NoticeInput(DateTimeOffset.Now, host.Connected ? host.Latest : null, host.Connected, host.ConnectingSince, host.StationName);
             foreach (var notice in _notifier.Check(input)) Notify(notice);
         }
+        // While settling, the outage notifications go by the schedule alone: no forecast from half-read values.
         if (_outageNotifier is not null && host.OutageNow() is { } outages)
-            foreach (var notice in _outageNotifier.Check(outages, host.StationName)) Notify(notice);
+            foreach (var notice in _outageNotifier.Check(settling ? outages with { Reading = null } : outages, host.StationName)) Notify(notice);
         if (!host.Settings.OutageOnly && _shutdown is { } shutdown && _shutdownWindow is null
             && shutdown.Check(host.Connected ? host.Latest : null, host.Connected) && host.Latest?.Soc is { } soc)
             StartShutdown(host, shutdown, soc);
@@ -427,12 +430,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         var maybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0xD6, 0x0A);
         // The schedule bar shows a possible outage in orange unless Settings has a colour for it.
         var stripMaybe = Colour(colours.Maybe) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00);
-        var plans = OutageSchedule.Spans(host.Outages.PlanDays, host.Outages.Queue,
-            DateTimeOffset.FromUnixTimeMilliseconds((long)(from * 1000)), DateTimeOffset.FromUnixTimeMilliseconds((long)(to * 1000)));
-        // Before the saved plans (kept as long as the minutes), the plan kept in the history's 15-minute steps.
-        var firstPlan = host.Outages.PlanDays.Count > 0 ? host.Outages.PlanDays.Min(d => d.Day).ToUnixTimeMilliseconds() / 1000.0 : to;
-        if (from < firstPlan)
-            plans = [.. host.PlanFromHistory(from, Math.Min(to, firstPlan)).Where(s => s.From.ToUnixTimeMilliseconds() / 1000.0 < firstPlan), .. plans];
+        // The saved plans, and before them the plan kept in the history's 15-minute steps.
+        var plans = host.ChartPlan(from, to);
         return plans
             .Select(s => new ChartBand(s.From.ToUnixTimeMilliseconds() / 1000.0, s.To.ToUnixTimeMilliseconds() / 1000.0,
                 s.Slot switch { Slot.Off => off, Slot.Maybe => maybe, _ => on },
