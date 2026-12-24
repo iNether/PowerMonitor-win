@@ -129,7 +129,8 @@ sealed partial class App : Application, IXamlMetadataProvider
         // Once the first readings are in, give back what starting up took.
         ui.TryEnqueue(DispatcherQueuePriority.Low, () => _trim.Soon());
         // Once per launch, never again until the next one.
-        if (_host.Settings.CheckUpdates) _ = CheckForUpdateAsync();
+        // The Store package is updated by the Store.
+        if (_host.Settings.CheckUpdates && !Packaged.IsPackaged) _ = CheckForUpdateAsync();
     }
 
     /// <summary>Asks GitHub whether a newer release of this build is out, and says so once per release.</summary>
