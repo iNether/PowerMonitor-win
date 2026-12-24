@@ -145,6 +145,15 @@ jobs:
           }
           $msix = Get-ChildItem out/store -Recurse -Filter *.msix
           if ($msix.Count -ne 2) { $msix.FullName; Write-Error "Expected two .msix files, found $($msix.Count)"; exit 1 }
+          # Partner Center shows the languages each package's manifest lists.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          foreach ($m in $msix) {
+            $zip = [IO.Compression.ZipFile]::OpenRead($m.FullName)
+            try { [xml]$manifest = (New-Object IO.StreamReader($zip.GetEntry('AppxManifest.xml').Open())).ReadToEnd() } finally { $zip.Dispose() }
+            $languages = @($manifest.Package.Resources.Resource | ForEach-Object { $_.Language })
+            "$($m.Name) languages: $($languages -join ', ')"
+            if ($languages.Count -ne 10) { Write-Error "Expected 10 languages in $($m.Name), found $($languages.Count)"; exit 1 }
+          }
           $kits = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/10.*/x64/makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
           $tools = $kits.DirectoryName
           "tools=$tools" >> $env:GITHUB_OUTPUT
