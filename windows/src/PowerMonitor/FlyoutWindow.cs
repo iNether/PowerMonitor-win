@@ -715,7 +715,7 @@ sealed class FlyoutWindow : Window
     }
 
     /// <summary>A borderless 32x32 icon button, like the ones in Windows' own flyouts.</summary>
-    public const string ProjectPage = "https://github.com/iNether/PowerMonitor-win";
+    public const string ProjectPage = Bluetti.Core.LocalApi.WebPage.ProjectPage;
 
     static Button AppIconButton()
     {

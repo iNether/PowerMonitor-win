@@ -108,7 +108,7 @@ public static class PageJson
     /// The chart from <paramref name="from"/> to <paramref name="to"/> (Unix seconds), drawn as the window
     /// draws it: the watt axis's top and gridlines on its square-root scale, and the readings broken at gaps
     /// and thinned to about <paramref name="width"/> points, with one point past each edge so the lines reach
-    /// them. Each point is [time, in, out, battery %, other station or null]. The page puts the time marks
+    /// them. Each point is [time, in, out, battery %, other station or null, grid volts or null]. The page puts the time marks
     /// itself, since it zooms and moves the chart between fetches.
     /// </summary>
     /// <param name="offset">The PC's offset from UTC at <paramref name="to"/>, in seconds.</param>
@@ -145,6 +145,7 @@ public static class PageJson
                 Value(w, double.IsNaN(p.Soc) || p.Soc < 0 ? null : p.Soc);
                 if (other?.Invoke(p.T) is { } station) w.WriteStringValue(station);
                 else w.WriteNullValue();
+                Value(w, p.Volts);
                 w.WriteEndArray();
             }
             w.WriteEndArray();

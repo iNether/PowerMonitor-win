@@ -488,6 +488,8 @@ sealed class HistoryChart
         _tipLines.Children.Add(Tip(Loc.F("In {0}", Format.Power(p.Input)), Brush("SystemFillColorSuccessBrush")));
         _tipLines.Children.Add(Tip(Loc.F("Out {0}", Format.Power(p.Output)), new SolidColorBrush(Orange)));
         _tipLines.Children.Add(Tip(Loc.F("Battery {0}%", p.Soc.ToString("0")), new SolidColorBrush(Blue)));
+        // The grid voltage only here, on hover, and only where the station sent one.
+        if (double.IsFinite(p.Volts)) _tipLines.Children.Add(Tip(Loc.F("Grid {0}", Format.Voltage(p.Volts)), Brush("TextFillColorSecondaryBrush")));
         if (OtherStation?.Invoke(p.T) is { } station)
             _tipLines.Children.Add(Tip(Loc.F("From {0}, not this station", station), Brush("TextFillColorSecondaryBrush")));
         _tip.Visibility = Visibility.Visible;

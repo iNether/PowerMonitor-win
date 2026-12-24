@@ -131,6 +131,7 @@
  "Grid voltage in the red": "Напруга мережі в червоній зоні",
  "Grid voltage limits must be between 50 and 400 V.": "Межі напруги мережі мають бути від 50 до 400 В.",
  "Grid voltage out of range: {0}": "Напруга мережі поза межами: {0}",
+ "Grid {0}": "Мережа {0}",
  "Growatt SPF on a COM port": "Growatt SPF на COM-порту",
  "HYD-EP and HYD-KTL models, through the Solarman Wi-Fi stick.": "Моделі HYD-EP і HYD-KTL, через Wi-Fi-стик Solarman.",
  "History chart": "Графік історії",

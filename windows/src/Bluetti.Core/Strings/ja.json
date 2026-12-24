@@ -131,6 +131,7 @@
  "Grid voltage in the red": "系統電圧が赤の範囲",
  "Grid voltage limits must be between 50 and 400 V.": "商用電源の電圧の範囲は 50 から 400 V の間で指定してください。",
  "Grid voltage out of range: {0}": "系統電圧が範囲外：{0}",
+ "Grid {0}": "商用電源 {0}",
  "Growatt SPF on a COM port": "COM ポートの Growatt SPF",
  "HYD-EP and HYD-KTL models, through the Solarman Wi-Fi stick.": "HYD-EP と HYD-KTL モデル。Solarman の Wi-Fi スティック経由。",
  "History chart": "履歴グラフ",
