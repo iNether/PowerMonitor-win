@@ -470,3 +470,11 @@ FOSSiBOT from [brightems_ble](https://github.com/aogden24-byte/brightems_ble) (M
 [ha-dji-power-ble](https://github.com/zuyan9/ha-dji-power-ble) (0BSD); Jackery from
 [jackerymon](https://github.com/charlieh0tel/jackerymon) (MIT or Apache-2.0) and
 [private_jack](https://github.com/porcupin26/private_jack) (MIT).
+
+All their notices, and the libraries' licences, are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which also comes with every download.
+The app collects nothing about you: see the [privacy policy](PRIVACY.md).
+
+Power Monitor is an unofficial app, not affiliated with, endorsed by or sponsored by
+BLUETTI or any other maker named here, or by any grid operator. Their names are used
+only to say which devices the app works with, and are the trademarks of their owners.
