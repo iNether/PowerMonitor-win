@@ -26,7 +26,18 @@
   </Dependencies>
 
   <Resources>
-    <Resource Language="x-generate" />
+    <!-- The app's own languages (Strings/*.json, English first as the default); the Store
+         lists the package's languages from here, as the app has no .pri strings of its own. -->
+    <Resource Language="en-US" />
+    <Resource Language="uk-UA" />
+    <Resource Language="de-DE" />
+    <Resource Language="fr-FR" />
+    <Resource Language="es-ES" />
+    <Resource Language="it-IT" />
+    <Resource Language="pl-PL" />
+    <Resource Language="pt-BR" />
+    <Resource Language="ja-JP" />
+    <Resource Language="zh-Hans" />
   </Resources>
 
   <Applications>

@@ -28,6 +28,19 @@ public class StorePackageTests
     }
 
     [Fact]
+    public void ThePackageListsEveryLanguageOfTheApp()
+    {
+        // Partner Center shows the languages the manifest lists: English first, then one for each Strings/<lang>.json.
+        var listed = Manifest().Element(Foundation + "Resources")!.Elements(Foundation + "Resource")
+            .Select(r => r.Attribute("Language")!.Value).ToList();
+        var strings = Directory.GetFiles(Path.Combine(Windows(), "src", "Bluetti.Core", "Strings"), "*.json")
+            .Select(Path.GetFileNameWithoutExtension).Where(n => !n!.Contains('.')).ToList();
+        Assert.Equal("en-US", listed[0]);
+        Assert.Equal(strings.Count + 1, listed.Count);
+        Assert.All(strings, lang => Assert.Contains(listed, l => l == lang || l.StartsWith(lang + "-", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void TheIdentityIsPartnerCentersOwn()
     {
         var manifest = Manifest();
