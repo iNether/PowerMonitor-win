@@ -77,3 +77,30 @@ public class PageViewTests
         Assert.Equal(10 * 86400, week[^1].Seconds);
     }
 }
+
+public class StripScreenTests
+{
+    static readonly ScreenTaskbar Main = new(@"\\?\DISPLAY#AAA0001#1", true), Left = new(@"\\?\DISPLAY#BBB0002#2", false), Right = new(@"\\?\DISPLAY#CCC0003#3", false);
+    static readonly ScreenTaskbar[] All = [Main, Left, Right];
+
+    [Fact]
+    public void TheStripGoesWhereSettingsSayAndBackToTheMainScreenWhenThatScreenIsAway()
+    {
+        Assert.Equal([Main], StripScreens.Pick(null, All, s => s));
+        Assert.Equal([Right], StripScreens.Pick(Right.Id, All, s => s));
+        // The device path is matched whatever its case.
+        Assert.Equal([Right], StripScreens.Pick(Right.Id.ToLowerInvariant(), All, s => s));
+        Assert.Equal(All, StripScreens.Pick(StripScreens.All, All, s => s));
+        // Unplugged, or no taskbar there: the main screen's, until it's back.
+        Assert.Equal([Main], StripScreens.Pick(Right.Id, [Main, Left], s => s));
+        Assert.Empty(StripScreens.Pick(null, Array.Empty<ScreenTaskbar>(), s => s));
+    }
+
+    [Fact]
+    public void AnotherScreensTaskbarLeavesLessRoomForTheClock()
+    {
+        var bar = new PixelRect(1920, 1032, 3840, 1080);
+        Assert.Equal(3840 - 200 - 100 - 8, TaskbarLayout.X(TaskbarText.Right, bar, null, null, true, 100, 1, 200));
+        Assert.Equal(3840 - 320 - 100 - 8, TaskbarLayout.X(TaskbarText.Right, bar, null, null, true, 100, 1));
+    }
+}

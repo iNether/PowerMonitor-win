@@ -61,7 +61,11 @@ Windows Settings; the app needs no pairing.
 
 - **Taskbar:** battery level, time left and power in or out as a line of text
   beside the weather or the tray icons, plus a tray icon. The grid voltage shows
-  there while charging, yellow or red outside the limits set in Settings.
+  there while charging, yellow or red outside the limits set in Settings. With more
+  than one screen, **Taskbar text on** puts the text on the main screen's taskbar
+  (the default), another screen's or every screen's; other screens have a taskbar
+  with Windows' **Show my taskbar on all displays** on. A chosen screen that isn't
+  plugged in gives the main screen's taskbar until it's back.
 - **Window** (click the tray icon or the text): the battery ring, power in and
   out, time until empty or full from the last 5 minutes, the AC and DC output
   switches, and the station's name or model. The time until empty counts the

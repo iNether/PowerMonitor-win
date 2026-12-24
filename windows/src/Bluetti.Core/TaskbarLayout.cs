@@ -22,8 +22,10 @@ public static class TaskbarLayout
     /// tray (left-aligned icons move it there); when the notification area can't be
     /// measured, a guess that leaves room for the tray icons and the clock.
     /// </summary>
+    /// <param name="trayRoom">The room left for the tray and the clock when the notification area can't be measured,
+    /// in DIPs: less on another screen's taskbar, which has only the clock.</param>
     public static int X(TaskbarText place, PixelRect taskbar, PixelRect? notifyArea, PixelRect? weather, bool iconsCentred,
-        int width, double scale)
+        int width, double scale, double trayRoom = 320)
     {
         var margin = (int)Math.Round(8 * scale);
         var middle = taskbar.Left + taskbar.Width / 2;
@@ -35,8 +37,31 @@ public static class TaskbarLayout
 
         var right = notifyArea is { IsEmpty: false } n && n.Left > taskbar.Left
             ? n.Left
-            : taskbar.Right - (int)Math.Round(320 * scale);
+            : taskbar.Right - (int)Math.Round(trayRoom * scale);
         if (weatherRight is { } wr && wr.Left < right) right = wr.Left;
         return Math.Max(taskbar.Left + margin, right - width - margin);
+    }
+}
+
+/// <summary>A screen that has a taskbar: its lasting id (the monitor's device path) and whether it is the main screen.</summary>
+public sealed record ScreenTaskbar(string Id, bool Main);
+
+/// <summary>
+/// Which taskbars get the strip (Settings' "Taskbar text on"): the main screen's (the default), one other
+/// screen's, or every screen's. A chosen screen that isn't plugged in, or whose taskbar Windows doesn't show,
+/// gives the main screen's until it's back.
+/// </summary>
+public static class StripScreens
+{
+    /// <summary>Settings' value for every screen's taskbar.</summary>
+    public const string All = "all";
+
+    public static IReadOnlyList<T> Pick<T>(string? chosen, IReadOnlyList<T> taskbars, Func<T, ScreenTaskbar> screen)
+    {
+        if (taskbars.Count == 0) return [];
+        if (chosen == All) return taskbars;
+        if (chosen is not null && taskbars.FirstOrDefault(t => string.Equals(screen(t).Id, chosen, StringComparison.OrdinalIgnoreCase)) is { } one)
+            return [one];
+        return [taskbars.FirstOrDefault(t => screen(t).Main) ?? taskbars[0]];
     }
 }
