@@ -16,7 +16,7 @@
   <Identity Name="nthr.PowerMonitor" Publisher="CN=CF2160AA-B1F9-446F-9D33-665ED2B3C1A3" Version="1.4.0.0" />
 
   <Properties>
-    <DisplayName>Power Monitor</DisplayName>
+    <DisplayName>PowerMonitor</DisplayName>
     <PublisherDisplayName>nthr</PublisherDisplayName>
     <Logo>Images\StoreLogo.png</Logo>
   </Properties>
@@ -32,7 +32,7 @@
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Power Monitor"
+        DisplayName="PowerMonitor"
         Description="Your power station and Ukraine's planned outage schedules on the Windows taskbar."
         BackgroundColor="transparent"
         Square150x150Logo="Images\Square150x150Logo.png"
@@ -42,7 +42,7 @@
       <Extensions>
         <!-- Start with Windows: off until the user turns it on in Settings (Startup.cs). -->
         <desktop:Extension Category="windows.startupTask" Executable="PowerMonitor.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="PowerMonitorStartup" Enabled="false" DisplayName="Power Monitor" />
+          <desktop:StartupTask TaskId="PowerMonitorStartup" Enabled="false" DisplayName="PowerMonitor" />
         </desktop:Extension>
       </Extensions>
     </Application>

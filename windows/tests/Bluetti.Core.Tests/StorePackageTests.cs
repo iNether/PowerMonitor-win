@@ -35,6 +35,9 @@ public class StorePackageTests
         Assert.Equal("nthr.PowerMonitor", identity.Attribute("Name")!.Value);
         Assert.Equal("CN=CF2160AA-B1F9-446F-9D33-665ED2B3C1A3", identity.Attribute("Publisher")!.Value);
         Assert.Equal("nthr", manifest.Element(Foundation + "Properties")!.Element(Foundation + "PublisherDisplayName")!.Value);
+        // The name reserved in Partner Center, with no space; every display name in the package is it.
+        Assert.Equal("PowerMonitor", manifest.Element(Foundation + "Properties")!.Element(Foundation + "DisplayName")!.Value);
+        Assert.All(manifest.Descendants().Attributes().Where(a => a.Name.LocalName == "DisplayName"), a => Assert.Equal("PowerMonitor", a.Value));
     }
 
     [Fact]

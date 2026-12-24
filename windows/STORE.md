@@ -17,7 +17,7 @@ package on a PC before submitting: the certificate has to be added to the PC's
 replaces it later.
 
 The package's identity (`nthr.PowerMonitor`, publisher `CN=CF2160AA-B1F9-446F-9D33-665ED2B3C1A3`)
-is in `src/PowerMonitor/Store/Package.appxmanifest`, and its display name, **Power Monitor**,
+is in `src/PowerMonitor/Store/Package.appxmanifest`, and its display name, **PowerMonitor** (no space),
 must be the name reserved in Partner Center. The version follows `Directory.Build.props`.
 
 ## Submission fields
@@ -27,7 +27,7 @@ must be the name reserved in Partner Center. The version follows `Directory.Buil
 - **Additional license terms:** "Free software under the GNU General Public License,
   version 2 or later: https://github.com/iNether/PowerMonitor-win/blob/ukraine/LICENSE.
   Source: https://github.com/iNether/PowerMonitor-win."
-- **Restricted capability runFullTrust (why it's needed):** "Power Monitor is a desktop
+- **Restricted capability runFullTrust (why it's needed):** "PowerMonitor is a desktop
   app (WinUI 3) that shows the power station on the taskbar, reads it over Bluetooth,
   serial ports and the local network, and can shut down the PC on a low battery when
   the user turns that on."
@@ -39,7 +39,7 @@ must be the name reserved in Partner Center. The version follows `Directory.Buil
 > операторів систем розподілу України та спільнотних копій цих графіків, тож потрібен
 > інтернет.
 >
-> Power Monitor показує вашу зарядну станцію на панелі завдань Windows: заряд батареї,
+> PowerMonitor показує вашу зарядну станцію на панелі завдань Windows: заряд батареї,
 > потужність на вході й виході, скільки часу до повного заряду чи розряду, а також
 > графік планових відключень вашої черги з прогнозом, чи вистачить батареї. Станції
 > BLUETTI через Bluetooth або Wi-Fi у вашій мережі, а також інші бренди. Без облікового
@@ -55,7 +55,7 @@ must be the name reserved in Partner Center. The version follows `Directory.Buil
 > Planned outage schedules come from the websites and services of Ukraine's grid
 > operators and from community copies of them, so the app needs the internet.
 >
-> Power Monitor shows your power station on the Windows taskbar: battery charge, power
+> PowerMonitor shows your power station on the Windows taskbar: battery charge, power
 > in and out, the time until full or empty, and your queue's planned outage schedule
 > with a forecast of whether the battery will last. BLUETTI stations over Bluetooth or
 > Wi-Fi on your own network, and other brands. No account, no data collection.
