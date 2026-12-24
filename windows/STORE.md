@@ -27,7 +27,7 @@ asks for a Store listing in each. The descriptions below cover all ten.
 ## Submission fields
 
 - **Pricing:** free. **Category:** Utilities & tools.
-- **Privacy policy URL:** https://github.com/iNether/PowerMonitor-win/blob/ukraine/PRIVACY.md
+- **Privacy policy URL:** https://github.com/iNether/PowerMonitor-win/blob/main/PRIVACY.md
 - **Additional license terms:** "Free software under the GNU General Public License,
   version 2 or later: https://github.com/iNether/PowerMonitor-win/blob/ukraine/LICENSE.
   Source: https://github.com/iNether/PowerMonitor-win."
@@ -39,156 +39,81 @@ asks for a Store listing in each. The descriptions below cover all ten.
 
 ## Description (Ukrainian)
 
-> Застосунок показує графіки планових відключень світла від сайтів і сервісів
-> операторів систем розподілу України та спільнотних копій цих графіків, тож потрібен
-> інтернет.
+> PowerMonitor показує вашу зарядну станцію на панелі завдань Windows: заряд, потужність на вході й виході та час до повного заряду чи розряду. Підтримує BLUETTI через Bluetooth або Wi-Fi, а також інші бренди. Без облікового запису й без збору даних.
 >
-> PowerMonitor показує вашу зарядну станцію на панелі завдань Windows: заряд батареї,
-> потужність на вході й виході, скільки часу до повного заряду чи розряду, а також
-> графік планових відключень вашої черги з прогнозом, чи вистачить батареї. Станції
-> BLUETTI через Bluetooth або Wi-Fi у вашій мережі, а також інші бренди. Без облікового
-> запису й без збору даних.
->
-> За бажанням: вебсторінка для телефона в домашній мережі, Home Assistant через MQTT,
-> вимкнення ПК за низького заряду (типово вимкнено; закриває застосунки без збереження).
+> За бажанням: графік планових відключень вашої черги з сайтів операторів мереж України (потрібен інтернет).
 >
 > Неофіційний застосунок, не пов'язаний із BLUETTI, іншими виробниками чи операторами мереж.
 
 ## Description (English)
 
-> Planned outage schedules come from the websites and services of Ukraine's grid
-> operators and from community copies of them, so the app needs the internet.
+> PowerMonitor shows your power station on the Windows taskbar: charge, power in and out, and time until full or empty. Works with BLUETTI over Bluetooth or Wi-Fi, plus other brands. No account, no data collection.
 >
-> PowerMonitor shows your power station on the Windows taskbar: battery charge, power
-> in and out, the time until full or empty, and your queue's planned outage schedule
-> with a forecast of whether the battery will last. BLUETTI stations over Bluetooth or
-> Wi-Fi on your own network, and other brands. No account, no data collection.
->
-> Optional: a web page for your phone on the home network, Home Assistant over MQTT,
-> and shutting down the PC on a low battery (off by default; it closes apps without saving).
+> Optional: your queue's planned outage schedule from the websites of Ukraine's grid operators (needs the internet).
 >
 > An unofficial app, not affiliated with BLUETTI, other makers or any grid operator.
 
 ## Description (German)
 
-> Die Pläne für geplante Stromabschaltungen stammen von den Websites und Diensten der
-> ukrainischen Netzbetreiber und von Community-Kopien davon, daher braucht die App Internet.
+> PowerMonitor zeigt Ihre Powerstation in der Windows-Taskleiste: Ladestand, Leistung rein und raus und die Zeit bis voll oder leer. Funktioniert mit BLUETTI über Bluetooth oder WLAN sowie mit weiteren Marken. Kein Konto, keine Datenerfassung.
 >
-> PowerMonitor zeigt Ihre Powerstation in der Windows-Taskleiste: Akkustand, Leistung rein
-> und raus, die Zeit bis voll oder leer und den Abschaltplan Ihrer Gruppe mit einer
-> Prognose, ob der Akku reicht. BLUETTI-Stationen über Bluetooth oder WLAN im eigenen Netz,
-> dazu weitere Marken. Kein Konto, keine Datenerfassung.
->
-> Optional: eine Webseite fürs Handy im Heimnetz, Home Assistant über MQTT und das
-> Herunterfahren des PCs bei niedrigem Akku (standardmäßig aus; schließt Apps ohne Speichern).
+> Optional: der Plan der geplanten Stromabschaltungen Ihrer Gruppe von den Websites der ukrainischen Netzbetreiber (braucht Internet).
 >
 > Eine inoffizielle App, nicht verbunden mit BLUETTI, anderen Herstellern oder Netzbetreibern.
 
 ## Description (French)
 
-> Les plannings de coupures programmées proviennent des sites et services des gestionnaires
-> de réseau ukrainiens et de copies communautaires, l'application a donc besoin d'Internet.
+> PowerMonitor affiche votre station électrique dans la barre des tâches de Windows : charge, puissance en entrée et en sortie, et temps restant avant la charge complète ou la décharge. Fonctionne avec BLUETTI en Bluetooth ou en Wi-Fi, ainsi qu'avec d'autres marques. Sans compte, sans collecte de données.
 >
-> PowerMonitor affiche votre station électrique dans la barre des tâches de Windows : charge
-> de la batterie, puissance en entrée et en sortie, temps restant avant la charge complète
-> ou la décharge, et le planning de coupures de votre groupe avec une prévision de
-> l'autonomie. Stations BLUETTI en Bluetooth ou en Wi-Fi sur votre réseau, et d'autres
-> marques. Sans compte, sans collecte de données.
->
-> En option : une page web pour votre téléphone sur le réseau domestique, Home Assistant via
-> MQTT et l'arrêt du PC quand la batterie est faible (désactivé par défaut ; ferme les
-> applications sans enregistrer).
+> En option : le planning des coupures programmées de votre groupe, depuis les sites des gestionnaires de réseau ukrainiens (nécessite Internet).
 >
 > Application non officielle, sans lien avec BLUETTI, d'autres fabricants ou un gestionnaire de réseau.
 
 ## Description (Spanish)
 
-> Los horarios de cortes programados provienen de los sitios web y servicios de los operadores
-> de red de Ucrania y de copias de la comunidad, por lo que la aplicación necesita Internet.
+> PowerMonitor muestra tu estación de energía en la barra de tareas de Windows: carga, potencia de entrada y salida, y el tiempo hasta carga completa o descarga. Funciona con BLUETTI por Bluetooth o wifi, y con otras marcas. Sin cuenta y sin recopilar datos.
 >
-> PowerMonitor muestra tu estación de energía en la barra de tareas de Windows: carga de la
-> batería, potencia de entrada y salida, el tiempo hasta carga completa o descarga, y el
-> horario de cortes de tu grupo con una previsión de si la batería aguantará. Estaciones
-> BLUETTI por Bluetooth o wifi en tu propia red, y otras marcas. Sin cuenta y sin recopilar datos.
->
-> Opcional: una página web para el móvil en la red de casa, Home Assistant por MQTT y apagar
-> el PC con la batería baja (desactivado por defecto; cierra las aplicaciones sin guardar).
+> Opcional: el horario de cortes programados de tu grupo, de los sitios web de los operadores de red de Ucrania (necesita Internet).
 >
 > Aplicación no oficial, sin relación con BLUETTI, otros fabricantes ni operadores de red.
 
 ## Description (Italian)
 
-> Gli orari delle interruzioni programmate provengono dai siti e dai servizi dei gestori di
-> rete ucraini e da copie della comunità, quindi l'app ha bisogno di Internet.
+> PowerMonitor mostra la tua power station nella barra delle applicazioni di Windows: carica, potenza in ingresso e in uscita e tempo alla carica completa o alla scarica. Funziona con BLUETTI via Bluetooth o Wi-Fi e con altri marchi. Nessun account, nessuna raccolta di dati.
 >
-> PowerMonitor mostra la tua power station nella barra delle applicazioni di Windows: carica
-> della batteria, potenza in ingresso e in uscita, il tempo alla carica completa o alla
-> scarica e il piano delle interruzioni del tuo gruppo con una previsione sulla durata della
-> batteria. Stazioni BLUETTI via Bluetooth o Wi-Fi sulla tua rete, e altri marchi. Nessun
-> account, nessuna raccolta di dati.
->
-> Facoltativo: una pagina web per il telefono sulla rete di casa, Home Assistant via MQTT e
-> lo spegnimento del PC con batteria scarica (disattivato per impostazione predefinita;
-> chiude le app senza salvare).
+> Facoltativo: il piano delle interruzioni programmate del tuo gruppo, dai siti dei gestori di rete ucraini (richiede Internet).
 >
 > App non ufficiale, non affiliata a BLUETTI, ad altri produttori o a gestori di rete.
 
 ## Description (Polish)
 
-> Harmonogramy planowanych wyłączeń pochodzą ze stron i usług ukraińskich operatorów sieci
-> oraz z ich kopii prowadzonych przez społeczność, więc aplikacja potrzebuje internetu.
+> PowerMonitor pokazuje Twoją stację zasilania na pasku zadań Windows: naładowanie, moc na wejściu i wyjściu oraz czas do pełnego naładowania lub rozładowania. Działa z BLUETTI przez Bluetooth lub Wi-Fi, a także z innymi markami. Bez konta i bez zbierania danych.
 >
-> PowerMonitor pokazuje Twoją stację zasilania na pasku zadań Windows: naładowanie baterii,
-> moc na wejściu i wyjściu, czas do pełnego naładowania lub rozładowania oraz harmonogram
-> wyłączeń Twojej grupy z prognozą, czy bateria wystarczy. Stacje BLUETTI przez Bluetooth
-> lub Wi-Fi we własnej sieci, a także inne marki. Bez konta i bez zbierania danych.
->
-> Opcjonalnie: strona internetowa na telefon w sieci domowej, Home Assistant przez MQTT oraz
-> wyłączanie komputera przy niskiej baterii (domyślnie wyłączone; zamyka aplikacje bez zapisywania).
+> Opcjonalnie: harmonogram planowanych wyłączeń Twojej grupy ze stron ukraińskich operatorów sieci (wymaga internetu).
 >
 > Nieoficjalna aplikacja, niezwiązana z BLUETTI, innymi producentami ani operatorami sieci.
 
 ## Description (Portuguese (Brazil))
 
-> Os horários de cortes programados vêm dos sites e serviços das operadoras de rede da
-> Ucrânia e de cópias da comunidade, por isso o app precisa de internet.
+> O PowerMonitor mostra sua estação de energia na barra de tarefas do Windows: carga, potência de entrada e saída e o tempo até carregar ou descarregar. Funciona com BLUETTI por Bluetooth ou Wi-Fi, além de outras marcas. Sem conta e sem coleta de dados.
 >
-> O PowerMonitor mostra sua estação de energia na barra de tarefas do Windows: carga da
-> bateria, potência de entrada e saída, o tempo até carregar ou descarregar e o horário de
-> cortes do seu grupo com uma previsão de se a bateria vai durar. Estações BLUETTI por
-> Bluetooth ou Wi-Fi na sua rede, e outras marcas. Sem conta e sem coleta de dados.
->
-> Opcional: uma página web para o celular na rede de casa, Home Assistant via MQTT e
-> desligar o PC com bateria baixa (desativado por padrão; fecha os apps sem salvar).
+> Opcional: o horário de cortes programados do seu grupo, dos sites das operadoras de rede da Ucrânia (precisa de internet).
 >
 > App não oficial, sem vínculo com a BLUETTI, outros fabricantes ou operadoras de rede.
 
 ## Description (Japanese)
 
-> 計画停電のスケジュールは、ウクライナの配電事業者のウェブサイトやサービス、およびその
-> コミュニティによるコピーから取得するため、インターネット接続が必要です。
+> PowerMonitor は、ポータブル電源を Windows のタスクバーに表示します。残量、入力と出力の電力、満充電または空になるまでの時間がわかります。BLUETTI には Bluetooth または Wi-Fi で接続でき、他のブランドにも対応しています。アカウント不要、データ収集なし。
 >
-> PowerMonitor は、ポータブル電源を Windows のタスクバーに表示します。バッテリー残量、
-> 入力と出力の電力、満充電または空になるまでの時間、さらにお住まいのグループの計画停電
-> スケジュールと、バッテリーが持つかどうかの予測を表示します。BLUETTI の電源には
-> Bluetooth または自宅ネットワークの Wi-Fi で接続でき、他のブランドにも対応しています。
-> アカウント不要、データ収集なし。
->
-> オプション: 自宅ネットワーク内のスマートフォン用ウェブページ、MQTT 経由の Home Assistant、
-> バッテリー低下時の PC シャットダウン(既定ではオフ。保存せずにアプリを閉じます)。
+> オプション: ウクライナの配電事業者のウェブサイトから、お住まいのグループの計画停電スケジュールを表示します(インターネット接続が必要です)。
 >
 > 非公式アプリであり、BLUETTI、その他のメーカー、配電事業者とは関係ありません。
 
 ## Description (Chinese (Simplified))
 
-> 计划停电时间表来自乌克兰配电运营商的网站和服务以及社区维护的副本，因此应用需要联网。
+> PowerMonitor 在 Windows 任务栏上显示你的便携电源：电量、输入和输出功率，以及充满或用完所需的时间。支持通过蓝牙或 Wi-Fi 连接 BLUETTI，也支持其他品牌。无需账户，不收集数据。
 >
-> PowerMonitor 在 Windows 任务栏上显示你的便携电源：电池电量、输入和输出功率、充满或用完
-> 所需的时间，以及你所在分组的计划停电时间表和电池能否撑住的预测。BLUETTI 电源可通过蓝牙
-> 或家庭网络中的 Wi-Fi 连接，也支持其他品牌。无需账户，不收集数据。
->
-> 可选：家庭网络中的手机网页、通过 MQTT 接入 Home Assistant，以及电量低时关闭电脑
-> (默认关闭；会关闭应用且不保存)。
+> 可选：从乌克兰配电运营商的网站获取你所在分组的计划停电时间表（需要联网）。
 >
 > 非官方应用，与 BLUETTI、其他制造商或任何配电运营商均无关联。
 
