@@ -301,9 +301,12 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
         Assert.Equal("image/png", icon.Content.Headers.ContentType?.MediaType);
         Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, (await icon.Content.ReadAsByteArrayAsync())[..4]);
-        Assert.Contains("<svg", await _http.GetStringAsync(Url("/icon.svg", lan.Port)));
+        var svg = await _http.GetStringAsync(Url("/icon.svg", lan.Port));
+        Assert.Contains("<svg", svg);
+        Assert.DoesNotContain("<filter", svg); // Safari draws a filter in an <img> blurry
         var manifest = JsonDocument.Parse(await _http.GetStringAsync(Url("/manifest.webmanifest", lan.Port))).RootElement;
         Assert.Equal("Power Monitor", manifest.GetProperty("name").GetString());
+        Assert.Equal("any maskable", manifest.GetProperty("icons")[0].GetProperty("purpose").GetString());
         Assert.Contains("apple-touch-icon", html);
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/favicon.ico", lan.Port))).StatusCode);
         // The page is read only: a POST to it isn't served.
