@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package of the outages build (only built with -p:StoreBuild=true;
+  see PowerMonitor.csproj and the Windows workflow). The identity is the one Partner
+  Center gives the app; the Store signs the package. Version: windows/Directory.Build.props
+  with a fourth part of 0 (a test checks they match).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop desktop2 rescap">
+
+  <Identity Name="nthr.PowerMonitor" Publisher="CN=CF2160AA-B1F9-446F-9D33-665ED2B3C1A3" Version="1.4.0.0" />
+
+  <Properties>
+    <DisplayName>Power Monitor</DisplayName>
+    <PublisherDisplayName>nthr</PublisherDisplayName>
+    <Logo>Images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="Power Monitor"
+        Description="Your power station and Ukraine's planned outage schedules on the Windows taskbar."
+        BackgroundColor="transparent"
+        Square150x150Logo="Images\Square150x150Logo.png"
+        Square44x44Logo="Images\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Start with Windows: off until the user turns it on in Settings (Startup.cs). -->
+        <desktop:Extension Category="windows.startupTask" Executable="PowerMonitor.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="PowerMonitorStartup" Enabled="false" DisplayName="Power Monitor" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Extensions>
+    <!-- The local API and web page on the home network (default port 8765), so Windows
+         doesn't ask about the firewall when the user turns on Answer on the home network. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="PowerMonitor.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" LocalPortMin="8765" LocalPortMax="8765" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="bluetooth" />
+  </Capabilities>
+</Package>

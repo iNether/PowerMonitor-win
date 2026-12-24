@@ -567,7 +567,7 @@ sealed class SettingsWindow : Window
             },
         };
         ToolTipService.SetToolTip(folder, Files.Folder);
-        folder.Click += (_, _) => OpenFolder(Files.Folder);
+        folder.Click += (_, _) => OpenFolder(Packaged.RealPath(Files.Folder));
         // Problems with what was typed show here, next to Save, where they're seen.
         var bar = new Grid { ColumnSpacing = 16 };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -615,7 +615,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group(Loc.T("Windows"), _strip, _stripScreen, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _stripScreen, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, UpdatesRow()));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip, _stationNotices }) _stationOnly.Add(e);
@@ -1802,6 +1802,14 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>A setting with its note close under it.</summary>
+    /// <summary>Check for updates, except in the Store package, which the Store updates.</summary>
+    StackPanel UpdatesRow()
+    {
+        var row = Pair(_checkUpdates, _updateLink);
+        if (Packaged.IsPackaged) row.Visibility = Visibility.Collapsed;
+        return row;
+    }
+
     static StackPanel Pair(UIElement setting, UIElement note)
     {
         var pair = new StackPanel { Spacing = 4 };

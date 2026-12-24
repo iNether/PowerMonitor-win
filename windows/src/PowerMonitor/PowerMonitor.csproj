@@ -66,6 +66,38 @@
     <Content Remove="Assets\PowerMonitor.svg" />
     <None Remove="Assets\PowerMonitor.svg" />
   </ItemGroup>
+  <!--
+    The Microsoft Store package (outages build): dotnet publish -r win-x64 -p:Platform=x64
+    -p:StoreBuild=true makes an unsigned .msix in AppxPackageDir from Store/Package.appxmanifest,
+    with .NET inside it, since a Store package can't use one installed on the PC. The Store
+    signs it. The zip build is unchanged.
+  -->
+  <PropertyGroup Condition="'$(StoreBuild)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <SelfContained>true</SelfContained>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <UapAppxPackageBuildMode>StoreOnly</UapAppxPackageBuildMode>
+    <GenerateTestArtifacts>false</GenerateTestArtifacts>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(StoreBuild)' == 'true'">
+    <AppxManifest Include="Store\Package.appxmanifest" />
+    <Content Include="Store\Images\*.png" Link="Images\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- With .NET in the package, the MSIX tools take the app's .dll both from the build and from the
+       publish items (the copy in obj); one is enough. -->
+  <Target Name="DropIntermediateAppCopy" AfterTargets="GetPackagingOutputs" Condition="'$(StoreBuild)' == 'true'">
+    <ItemGroup>
+      <PackagingOutputs Remove="@(IntermediateAssembly->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(StoreBuild)' != 'true'">
+    <None Remove="Store\**" />
+    <Content Remove="Store\**" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Bluetti.Ble\Bluetti.Ble.csproj" />
   </ItemGroup>

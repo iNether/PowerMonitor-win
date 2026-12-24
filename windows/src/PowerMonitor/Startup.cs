@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // "Start with Windows": the app's entry under HKCU\...\Run, for this user only.
 // It is only written when the user ticks it, or to carry it over from the old name.
+// In the Store package it's the package's startup task instead (Package.appxmanifest),
+// which the user can also turn off in Task Manager or Settings, Apps, Startup.
 
 using Microsoft.Win32;
 
@@ -30,10 +32,28 @@ static class Startup
         }
     }
 
+    /// <summary>The startup task's id in Package.appxmanifest.</summary>
+    const string TaskId = "PowerMonitorStartup";
+
+    static Windows.ApplicationModel.StartupTask? Task()
+    {
+        try
+        {
+            var get = System.Threading.Tasks.Task.Run(async () => await Windows.ApplicationModel.StartupTask.GetAsync(TaskId));
+            return get.Wait(TimeSpan.FromSeconds(3)) ? get.Result : null;
+        }
+        catch (Exception e) when (e is AggregateException or System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     public static bool IsOn
     {
         get
         {
+            if (Packaged.IsPackaged)
+                return Task()?.State is Windows.ApplicationModel.StartupTaskState.Enabled or Windows.ApplicationModel.StartupTaskState.EnabledByPolicy;
             try
             {
                 using var key = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -48,6 +68,14 @@ static class Startup
 
     public static void Set(bool on)
     {
+        if (Packaged.IsPackaged)
+        {
+            // Turned off by the user in Task Manager, it can only be turned on there again.
+            if (Task() is not { } task) return;
+            if (!on) task.Disable();
+            else _ = task.RequestEnableAsync();
+            return;
+        }
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
@@ -64,6 +92,7 @@ static class Startup
     /// </summary>
     public static void MoveOldEntry()
     {
+        if (Packaged.IsPackaged) return;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
