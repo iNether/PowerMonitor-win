@@ -559,3 +559,12 @@ FOSSiBOT з [brightems_ble](https://github.com/aogden24-byte/brightems_ble) (MIT
 [ha-dji-power-ble](https://github.com/zuyan9/ha-dji-power-ble) (0BSD); Jackery з
 [jackerymon](https://github.com/charlieh0tel/jackerymon) (MIT або Apache-2.0) і
 [private_jack](https://github.com/porcupin26/private_jack) (MIT).
+
+Усі їхні повідомлення про авторські права та ліцензії бібліотек зібрано в
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), який також додається до кожного
+завантаження. Застосунок нічого про вас не збирає: див. [політику конфіденційності](PRIVACY.md)
+(англійською).
+
+Power Monitor — неофіційний застосунок, не пов'язаний із BLUETTI, іншими згаданими тут
+виробниками чи операторами мереж і не схвалений ними. Їхні назви вжито лише для того,
+щоб сказати, з якими пристроями працює застосунок; це торговельні марки їхніх власників.
