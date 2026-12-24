@@ -320,6 +320,8 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal("ac", ac.GetProperty("output").GetString());
         // No switch while Settings don't allow remote control; the question before turning off is there already.
         Assert.False(ac.GetProperty("canSwitch").GetBoolean());
+        // The page still shows it, greyed out, with a line saying how to turn it on.
+        Assert.True(ac.GetProperty("switchable").GetBoolean());
         Assert.Contains("120 W", ac.GetProperty("ask").GetProperty("text").GetString());
         // Nothing plugged into DC: nothing to ask.
         Assert.Equal(JsonValueKind.Null, rows[4].GetProperty("ask").ValueKind);

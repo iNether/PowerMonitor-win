@@ -77,6 +77,9 @@ sealed class ScheduleCard
     /// <summary>The guess's faded orange.</summary>
     static readonly Color GuessOrange = Color.FromArgb(255, 0xFF, 0x96, 0x24);
 
+    /// <summary>The guess's colour: Settings' or orange.</summary>
+    Color GuessColour() => _colours().Guess is { } t && Custom(t) is { } c ? c : GuessOrange;
+
     /// <summary>The card got taller or shorter: collapsed, expanded, or another view.</summary>
     public event Action? HeightChanged;
 
@@ -431,7 +434,7 @@ sealed class ScheduleCard
                 geometry.Figures.Add(figure);
                 canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
                 {
-                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(GuessOrange) { Opacity = shade },
+                    Data = geometry, StrokeThickness = width, Stroke = new SolidColorBrush(GuessColour()) { Opacity = shade },
                     IsHitTestVisible = false,
                 });
             }
@@ -714,7 +717,8 @@ sealed class ScheduleCard
             }
             // Always two lines, whatever the window's width: where the state starts, then where it ends.
             var (from, to) = OutageCard.StretchLines(x, day);
-            var colour = x.State switch { Slot.On => green, Slot.Maybe => orange, _ => off };
+            // An outage's times in the primary text colour: the grey of the outage itself is too dim to read them by.
+            var colour = x.State switch { Slot.On => green, Slot.Maybe => orange, _ => Brush("TextFillColorPrimaryBrush") };
             var range = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             foreach (var t in new[] { from, to })
                 range.Children.Add(new TextBlock
@@ -861,7 +865,7 @@ sealed class ScheduleCard
             foreach (var (gFrom, gTo, shade) in GuessRuns(guess))
             {
                 // Darker the likelier; neighbours with the same shade join up.
-                var cell = new Rectangle { Fill = new SolidColorBrush(GuessOrange) { Opacity = shade }, Margin = new Thickness(gFrom == 0 ? 1 : 0, 0, gTo == 48 ? 1 : 0, 0) };
+                var cell = new Rectangle { Fill = new SolidColorBrush(GuessColour()) { Opacity = shade }, Margin = new Thickness(gFrom == 0 ? 1 : 0, 0, gTo == 48 ? 1 : 0, 0) };
                 Grid.SetColumn(cell, gFrom);
                 Grid.SetColumnSpan(cell, gTo - gFrom);
                 guessed.Children.Add(cell);

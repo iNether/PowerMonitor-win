@@ -37,6 +37,7 @@ public static class WebPage
         ["w"] = Loc.T("W"),
         ["kw"] = Loc.T("kW"),
         ["switchFailed"] = Loc.T("Could not switch the {0} output: {1}"),
+        ["remoteOff"] = Loc.T("To switch the outputs from here, turn on Allow remote control under Other apps in Power Monitor's Settings."),
         ["open"] = Loc.T("Open"),
         ["token"] = Loc.T("Token"),
         ["chart"] = Loc.T("History chart"),
@@ -282,23 +283,30 @@ $("statusText").onclick = () => { if (view && view.statusTip) $("statusTip").hid
 function rows(v) {
   const box = $("rows");
   box.replaceChildren();
+  let locked = false;
   for (const r of v.rows) {
     box.append(el("div", "l", r.label));
     const value = el("div", "v");
     const text = el("span", r.level || null, r.value);
     value.append(text);
-    // The switch, where the window has one: the station says the state, the model can switch it,
-    // and Settings allow remote control.
-    if (r.output && r.canSwitch) {
+    // The switch, where the window has one (the station says the state and the model can switch it).
+    // It works only while Settings allow remote control; until then it shows greyed out, with a line saying how.
+    if (r.output && r.switchable) {
       const t = el("button", "toggle" + (r.on ? " on" : ""));
       t.setAttribute("role", "switch");
       t.setAttribute("aria-checked", r.on ? "true" : "false");
       t.setAttribute("aria-label", r.label);
-      t.disabled = !v.connected || v.switching;
-      t.onclick = () => flip(r, t);
+      t.disabled = !r.canSwitch || !v.connected || v.switching;
+      if (!r.canSwitch) { locked = true; t.title = W.remoteOff; }
+      else t.onclick = () => flip(r, t);
       value.append(t);
     }
     box.append(value);
+  }
+  if (locked) {
+    const hint = el("div", "caption", W.remoteOff);
+    hint.style.gridColumn = "1 / -1";
+    box.append(hint);
   }
 }
 
@@ -771,9 +779,11 @@ function schedule(o) {
       const colour = s.state === "on" ? on : s.state === "maybe" ? maybe : (c.off || css("--muted"));
       const icon = el("span");
       if (s.state === "off") { const b = svg(BOLT_OFF); b.style.color = colour; icon.append(b); }
+      // An outage's times in the text colour: its grey is too dim to read them by.
+      const timeColour = s.state === "off" ? css("--text") : colour;
       else if (s.state === "maybe") { icon.textContent = "?"; icon.style.color = colour; icon.className = "strong"; }
       const times = el("div");
-      for (const t of [s.from, s.to]) { const d = el("div", "t", t); d.style.color = colour; times.append(d); }
+      for (const t of [s.from, s.to]) { const d = el("div", "t", t); d.style.color = timeColour; times.append(d); }
       cell.append(icon, times, el("span", "caption", s.length));
       cell.setAttribute("aria-label", s.words);
       days.append(cell);
@@ -807,7 +817,7 @@ function strip(day, o, slotColour) {
   for (const g of day.guess || []) {
     const cell = el("div");
     cell.style.left = pct(g.from); cell.style.width = pct(g.to - g.from);
-    cell.style.background = alpha("#ff9624", g.opacity);
+    cell.style.background = alpha((o.colours && o.colours.guess) || "#ff9624", g.opacity);
     inner.append(cell);
   }
   // Faint lines every 3 hours, where no change of state puts a gap already.

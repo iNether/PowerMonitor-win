@@ -304,13 +304,15 @@ public sealed record AppSettings
     public string OutageBackColour { get; set; } = OutageColour.BackDefault;
     /// <summary>The schedule's power-on colour, "#RRGGBB"; null for the theme's green.</summary>
     public string? ScheduleOnColour { get; set; }
-    /// <summary>The schedule's outage colour; null for the secondary text colour.</summary>
+    /// <summary>The schedule's outage colour; null for <see cref="OutageColour.OffDefault"/> (#595959, from 1.4; the secondary text colour before).</summary>
     public string? ScheduleOffColour { get; set; }
     /// <summary>The schedule's possible-outage colour; null for orange.</summary>
     public string? ScheduleMaybeColour { get; set; }
-    /// <summary>The three schedule colours together.</summary>
+    /// <summary>Tomorrow's guessed outage hours; null for <see cref="OutageColour.GuessDefault"/>. New in 1.4.</summary>
+    public string? ScheduleGuessColour { get; set; }
+    /// <summary>The schedule colours together, with the outage's default filled in.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public ScheduleColours ScheduleColours => new(ScheduleOnColour, ScheduleOffColour, ScheduleMaybeColour);
+    public ScheduleColours ScheduleColours => new(ScheduleOnColour, ScheduleOffColour ?? OutageColour.OffDefault, ScheduleMaybeColour, ScheduleGuessColour);
     /// <summary>Outage-only mode is on: planned outages on and the station off.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OutageOnly => OutagesOn && !StationOn;
@@ -362,6 +364,7 @@ public sealed record AppSettings
             if (s is not null && OutageColour.Parse(s.OutageBackColour) is null) s = s with { OutageBackColour = OutageColour.BackDefault };
             if (s is not null && s.ScheduleOnColour is not null && OutageColour.Parse(s.ScheduleOnColour) is null) s = s with { ScheduleOnColour = null };
             if (s is not null && s.ScheduleOffColour is not null && OutageColour.Parse(s.ScheduleOffColour) is null) s = s with { ScheduleOffColour = null };
+            if (s is not null && s.ScheduleGuessColour is not null && OutageColour.Parse(s.ScheduleGuessColour) is null) s = s with { ScheduleGuessColour = null };
             if (s is not null && s.ScheduleMaybeColour is not null && OutageColour.Parse(s.ScheduleMaybeColour) is null) s = s with { ScheduleMaybeColour = null };
             // A chart span the window doesn't offer goes back to an hour.
             if (s is not null && !ChartScale.Ranges.Contains(s.ChartRange)) s = s with { ChartRange = 3600 };

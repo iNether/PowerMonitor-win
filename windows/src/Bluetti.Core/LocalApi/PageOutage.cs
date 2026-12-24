@@ -54,6 +54,7 @@ public static class PageOutage
             ApiJson.Text(w, "on", Hex(p.Colours.On));
             ApiJson.Text(w, "off", Hex(p.Colours.Off));
             ApiJson.Text(w, "maybe", Hex(p.Colours.Maybe));
+            ApiJson.Text(w, "guess", Hex(p.Colours.Guess));
             w.WriteEndObject();
             w.WriteStartObject("planLabels");
             w.WriteString("on", Loc.T("Planned: power on"));
