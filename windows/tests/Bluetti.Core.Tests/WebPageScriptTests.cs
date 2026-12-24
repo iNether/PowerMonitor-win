@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The web page's script, checked by Node (on GitHub's Windows runners): a syntax error there
+// leaves the phone with an empty grey page, and nothing else would catch it.
+using System.Diagnostics;
+using Bluetti.Core.LocalApi;
+using Xunit;
+
+namespace Bluetti.Core.Tests;
+
+public class WebPageScriptTests
+{
+    [Fact]
+    public void ThePagesScriptParses()
+    {
+        var html = WebPage.Html(new Dictionary<string, string> { ["extra"] = "it's </script> «x»" });
+        var start = html.IndexOf("<script>", StringComparison.Ordinal) + "<script>".Length;
+        var script = html[start..html.IndexOf("</script>", start, StringComparison.Ordinal)];
+        var node = Node();
+        if (node is null)
+        {
+            // On GitHub's runners Node is always there; on a PC without it, only the build checks the rest.
+            Assert.Null(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
+            return;
+        }
+        var file = Path.Combine(Path.GetTempPath(), $"powermonitor-page-{Guid.NewGuid():N}.js");
+        File.WriteAllText(file, script);
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(node, ["--check", file]) { RedirectStandardError = true, UseShellExecute = false })!;
+            var error = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, error);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    static string? Node()
+    {
+        var names = OperatingSystem.IsWindows() ? new[] { "node.exe" } : ["node"];
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+            foreach (var name in names)
+                if (dir.Length > 0 && File.Exists(Path.Combine(dir, name))) return Path.Combine(dir, name);
+        return null;
+    }
+}
