@@ -135,9 +135,9 @@ main { max-width:520px; margin:0 auto; padding:12px; display:flex; flex-directio
 .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
 .head { display:flex; gap:12px; align-items:center; }
 .head > .names { flex:1; min-width:0; }
-.app { flex:none; align-self:flex-start; display:flex; align-items:center; justify-content:center; width:36px; height:36px; margin:-6px -4px 0 -8px; border-radius:4px; }
+.app { flex:none; align-self:center; display:flex; align-items:center; justify-content:center; width:44px; height:44px; margin:0 -6px 0 -6px; border-radius:6px; }
 .app:hover { background:var(--sel); }
-.app img { width:22px; height:22px; display:block; }
+.app img { width:36px; height:36px; display:block; }
 h1 { font-size:16px; font-weight:600; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .caption { color:var(--muted); font-size:12px; }
 .strong { font-weight:600; }
