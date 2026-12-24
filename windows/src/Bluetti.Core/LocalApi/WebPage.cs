@@ -822,9 +822,9 @@ function schedule(o) {
       const colour = s.state === "on" ? on : s.state === "maybe" ? maybe : (c.off || css("--muted"));
       const icon = el("span");
       if (s.state === "off") { const b = svg(BOLT_OFF); b.style.color = colour; icon.append(b); }
+      else if (s.state === "maybe") { icon.textContent = "?"; icon.style.color = colour; icon.className = "strong"; }
       // An outage's times in the text colour: its grey is too dim to read them by.
       const timeColour = s.state === "off" ? css("--text") : colour;
-      else if (s.state === "maybe") { icon.textContent = "?"; icon.style.color = colour; icon.className = "strong"; }
       const times = el("div");
       for (const t of [s.from, s.to]) { const d = el("div", "t", t); d.style.color = timeColour; times.append(d); }
       cell.append(icon, times, el("span", "caption", s.length));
