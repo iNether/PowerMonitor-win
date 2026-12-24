@@ -262,6 +262,11 @@ public sealed record AppSettings
     /// loads instead of one average of all the kept history. Off by default.
     /// </summary>
     public bool UsualLoadMedian { get; set; }
+    /// <summary>
+    /// Ukrainian build: while tomorrow's schedule isn't published, its bar shows the guessed outage hours
+    /// from the kept plans. On by default, as before; off leaves the bar empty. New in 1.4.
+    /// </summary>
+    public bool OutageGuess { get; set; } = true;
     /// <summary>The region, an <see cref="OutageSources.Regions"/> id.</summary>
     public string OutageRegion { get; set; } = OutageSources.DefaultRegion;
     /// <summary>The sub-queue, "1.1" to "6.2" (some operators have more).</summary>

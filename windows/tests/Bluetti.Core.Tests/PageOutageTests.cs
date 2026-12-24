@@ -60,3 +60,15 @@ public class PageOutageTests
         Assert.Equal("Planned: outage", json.GetProperty("planLabels").GetProperty("off").GetString());
     }
 }
+
+public class OutageGuessSettingTests
+{
+    [Fact]
+    public void TheGuessStaysOnForOldSettingsAndCanBeTurnedOff()
+    {
+        Assert.True(new AppSettings().OutageGuess);
+        // Settings saved before 1.4 have no such field: the guess shows, as it did.
+        Assert.True(AppSettings.FromJson("{}")!.OutageGuess);
+        Assert.False(AppSettings.FromJson("{\"outageGuess\": false}")!.OutageGuess);
+    }
+}

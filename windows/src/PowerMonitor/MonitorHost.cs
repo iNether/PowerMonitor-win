@@ -687,7 +687,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         var info = OutageText.Info(input);
         return PageOutage.Json(new PageOutageInput(input, status, countdown, timer, timer is null ? null : OutageText.ScheduleLine(input, timer),
             s.OutageIcon, tint, s.OutageTimerColour || !s.OutageIcon ? tint : null, now, now is null ? null : IfGridOffByHistory(input),
-            info.Tomorrow is null ? Guess(info) : null, s.ScheduleColours));
+            info.Tomorrow is null && s.OutageGuess ? Guess(info) : null, s.ScheduleColours));
     }
 
     // The guess is worked out at the start and again only for new plans, another queue or another day.

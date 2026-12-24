@@ -539,7 +539,7 @@ sealed class FlyoutWindow : Window
         _outage.IfGridOffByHistory = _outage.IfGridOffNow is null ? null : _host.IfGridOffByHistory(input);
         var info = OutageText.Info(input);
         // Tomorrow not published yet: a guess from the kept plans, drawn faded.
-        _outage.Guess = info.Tomorrow is null ? _host.Guess(info) : null;
+        _outage.Guess = info.Tomorrow is null && _host.Settings.OutageGuess ? _host.Guess(info) : null;
         _outage.Show(info, status);
     }
 

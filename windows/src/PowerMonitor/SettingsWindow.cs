@@ -140,6 +140,7 @@ sealed class SettingsWindow : Window
         SmallChange = 5, LargeChange = 15, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _notifyWontLast = new();
     readonly ToggleSwitch _usualMedian = new();
+    readonly ToggleSwitch _outageGuess = new();
     readonly HyperlinkButton _updateLink = new() { Padding = new Thickness(0) };
     readonly ComboBox _saveEvery = new() { Header = Loc.T("Save the history every"), Width = 260 };
     readonly NumberBox _keep = new() { Header = Loc.T("Keep every minute for (days)"), Minimum = 1, Maximum = AppSettings.MaxKeepDays,
@@ -397,6 +398,8 @@ sealed class SettingsWindow : Window
         _notifyOutageSoon.Toggled += (_, _) => _outageSoonMinutes.Visibility = _notifyOutageSoon.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_notifyWontLast, Loc.T("Battery won't last the outage"), null,
             Loc.T("Once for each outage, when the forecast says the battery runs out before the grid is back."));
+        Describe(_outageGuess, Loc.T("Guess outages before the schedule is out"), null,
+            Loc.T("While tomorrow's schedule isn't published, its bar shows the likely outage hours from the past plans, darker the likelier. Off: the bar stays empty until the schedule is out. The battery times stay as they are."));
         Describe(_usualMedian, Loc.T("Usual load from the median day"), null,
             Loc.T("For the lighter line on the schedule: each day's average load, then the middle one of those, so one unusual day doesn't move the line. Off: one average of all the kept history. Needs Gather Data (Local)."));
         _notifyLow.Toggled += (_, _) => _lowPercent.Visibility = _notifyLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
@@ -598,6 +601,7 @@ sealed class SettingsWindow : Window
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip, _stationNotices }) _stationOnly.Add(e);
         // Above the source credit, which stays last.
         _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _usualMedian);
+        _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _outageGuess);
         _outagePanel.Children.Insert(_outagePanel.Children.IndexOf(_outageCredit), _scheduleColours);
         _outagePanel.Children.Add(_onlyPanel);
         root.Children.Add(Group(Loc.T("Planned outages"), _outagesOn, _outagePanel));
@@ -681,6 +685,7 @@ sealed class SettingsWindow : Window
         DescribeOutageSoon(_draft.OutageSoonMinutes);
         _notifyWontLast.IsOn = _draft.NotifyWontLast;
         _usualMedian.IsOn = _draft.UsualLoadMedian;
+        _outageGuess.IsOn = _draft.OutageGuess;
         _api.IsOn = _draft.LocalApi;
         _apiLan.IsOn = _draft.LocalApiLan;
         _apiWeb.IsOn = _draft.LocalApiWebPage;
@@ -1435,6 +1440,7 @@ sealed class SettingsWindow : Window
             OutageSoonMinutes = OutageSoonMinutes(),
             NotifyWontLast = _notifyWontLast.IsOn,
             UsualLoadMedian = _usualMedian.IsOn,
+            OutageGuess = _outageGuess.IsOn,
             LocalApi = _api.IsOn,
             LocalApiLan = _apiLan.IsOn,
             LocalApiWebPage = _apiWeb.IsOn,
