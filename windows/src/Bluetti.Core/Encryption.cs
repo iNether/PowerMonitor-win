@@ -15,8 +15,8 @@
 // bluetti_bt_lib/bluetooth/encryption.py and device_reader.py, MIT License,
 // Copyright (c) 2025 Patrick762; which is based on bluetti_mqtt
 // (https://github.com/nhurman/bluetti_mqtt, bluetti_mqtt/bluetooth/encryption.py),
-// MIT License, Copyright 2022 Stephen Augenstein. Their full MIT notices are in
-// Sources/BluettiCore/Encryption.swift.
+// MIT License, Copyright 2022 Stephen Augenstein. Their MIT notices are in
+// THIRD-PARTY-NOTICES.md at the top of the repository, which ships with the app.
 
 using System.Security.Cryptography;
 

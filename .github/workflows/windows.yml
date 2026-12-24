@@ -89,6 +89,10 @@ jobs:
             $pri = Join-Path $dir.FullName 'Resource/PowerMonitor.pri'
             if (-not (Test-Path $pri)) { Write-Error "No PowerMonitor.pri in $($dir.Name)"; exit 1 }
             "$($dir.Name): PowerMonitor.pri $((Get-Item $pri).Length) bytes"
+            # The licence and the third-party notices go with every download.
+            foreach ($f in 'LICENSE.txt', 'THIRD-PARTY-NOTICES.md') {
+              if (-not (Test-Path (Join-Path $dir.FullName "Resource/$f"))) { Write-Error "No $f in $($dir.Name)"; exit 1 }
+            }
           }
       - name: Start the tray app
         shell: pwsh
