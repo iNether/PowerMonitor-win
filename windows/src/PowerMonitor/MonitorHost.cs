@@ -125,7 +125,18 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     public PowerAverage? Average => _monitor?.Average;
     public StationInfo? Station { get; private set; }
     public string? Problem { get; private set; }
-    public bool Connected { get; private set; }
+    bool _connected;
+    public bool Connected
+    {
+        get => _connected;
+        private set
+        {
+            if (value && !_connected) ConnectedAt = DateTimeOffset.Now;
+            _connected = value;
+        }
+    }
+    /// <summary>When the station last connected; the notifications wait a few seconds after it (<see cref="Notifier.Settling"/>).</summary>
+    public DateTimeOffset? ConnectedAt { get; private set; }
     /// <summary>A newer release of this build, found by the check at launch; null when there's none.</summary>
     public UpdateInfo? Update { get; set; }
     public string SourceText { get; private set; } = "";

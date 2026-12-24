@@ -187,14 +187,17 @@ sealed partial class App : Application, IXamlMetadataProvider
     void CheckNotices()
     {
         if (_host is not { } host || _notifier is null || _quitting) return;
+        // The first seconds after a connection the station's values are still coming in: nothing it says is notified yet.
+        var settling = Notifier.Settling(host.Connected, host.ConnectedAt, DateTimeOffset.Now);
         // Outage-only mode reads no station: only the schedule's notifications.
-        if (!host.Settings.OutageOnly)
+        if (!host.Settings.OutageOnly && !settling)
         {
             var input = new NoticeInput(DateTimeOffset.Now, host.Connected ? host.Latest : null, host.Connected, host.ConnectingSince, host.StationName);
             foreach (var notice in _notifier.Check(input)) Notify(notice);
         }
+        // While settling, the outage notifications go by the schedule alone: no forecast from half-read values.
         if (_outageNotifier is not null && host.OutageNow() is { } outages)
-            foreach (var notice in _outageNotifier.Check(outages, host.StationName)) Notify(notice);
+            foreach (var notice in _outageNotifier.Check(settling ? outages with { Reading = null } : outages, host.StationName)) Notify(notice);
         if (!host.Settings.OutageOnly && _shutdown is { } shutdown && _shutdownWindow is null
             && shutdown.Check(host.Connected ? host.Latest : null, host.Connected) && host.Latest?.Soc is { } soc)
             StartShutdown(host, shutdown, soc);
