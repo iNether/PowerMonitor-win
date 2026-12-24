@@ -18,7 +18,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 **[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Another Power Monitor](#another-power-monitor) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
+[New in 1.4](#new-in-14) · [What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Another Power Monitor](#another-power-monitor) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
 
@@ -35,6 +35,24 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 
+
+## New in 1.4
+
+- **A web page for your phone:** with the local API on, turn on **Web page** and open the
+  app's window in a browser on your phone or another computer on the home network:
+  the battery, the rows, the output switches and the chart. It can be added to the
+  phone's home screen with the app's icon. See [Local API](#local-api).
+- **Zoom and move the chart:** drag across to zoom in, drag with the right button to
+  move along, use the wheel, and double-click to go back; on a phone, pinch and slide
+  with two fingers.
+- **Search in Settings:** type part of a setting's name, in the app's language or in
+  English (Ctrl+F).
+- **Taskbar text on any screen:** the main screen's taskbar, another screen's or every
+  screen's.
+- **Grid voltage in the history,** shown in the chart's tooltip when the station sends one.
+- **No notifications from half-read values at launch:** they wait 10 seconds after
+  the station connects.
+- **EcoFlow over the internet** (experimental, read only), with EcoFlow's developer keys.
 
 ## Download
 
