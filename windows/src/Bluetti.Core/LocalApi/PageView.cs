@@ -65,7 +65,8 @@ public static class PageJson
             ApiJson.Text(w, "output", r.Output switch { Output.Ac => "ac", Output.Dc => "dc", _ => null });
             if (r.On is { } on) w.WriteBoolean("on", on);
             else w.WriteNull("on");
-            // The switch shows only where the window shows it, and only while Settings allow remote control.
+            // The switch shows where the window shows it; it switches only while Settings allow remote control.
+            w.WriteBoolean("switchable", r.CanSwitch && r.On is not null);
             w.WriteBoolean("canSwitch", r.CanSwitch && r.On is not null && v.RemoteControl);
             if (r.Output is { } output && WindowRows.OffQuestion(v.Latest, output) is { } q)
             {

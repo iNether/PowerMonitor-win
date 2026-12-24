@@ -155,6 +155,11 @@ sealed class SettingsWindow : Window
         SmallChange = 100, LargeChange = 1000, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
     readonly ToggleSwitch _startup = new() { Header = Loc.T("Start with Windows") };
     readonly ComboBox _strip = new() { Header = Loc.T("Battery text on the taskbar"), Width = 260 };
+    // Search: each card's rows sit in hosts that show while the row is shown and matches what's typed.
+    readonly AutoSuggestBox _search = new() { PlaceholderText = Loc.T("Search settings"), QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBlock _noMatch = new() { Text = Loc.T("No settings found"), Visibility = Visibility.Collapsed };
+    readonly List<(StackPanel Group, string Title, List<(Border Host, UIElement Row)> Rows)> _groups = [];
+    string _query = "";
     readonly ComboBox _language = new() { Header = Loc.T("Language"), Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new();
     readonly ToggleSwitch _batteryOnStrip = new();
@@ -467,6 +472,11 @@ sealed class SettingsWindow : Window
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
         root.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle") });
+        // Type a setting's name in the app's language or in English; Ctrl+F goes here.
+        AutomationProperties.SetName(_search, Loc.T("Search settings"));
+        _search.TextChanged += (_, _) => Filter(_search.Text);
+        root.Children.Add(_search);
+        root.Children.Add(_noMatch);
         root.Children.Add(Group(Loc.T("Station"), Pair(_name, _nameNote), Pair(_model, _capacityNote), _capacity, _connection, _bluetoothPanel, _wifiPanel, _inverterPanel, _otherPanel, _cloudPanel));
         root.Children.Add(Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery));
         root.Children.Add(Group(Loc.T("Windows"), _strip, _stripScreen, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
@@ -483,6 +493,13 @@ sealed class SettingsWindow : Window
         page.Children.Add(scroll);
         Grid.SetRow(footer, 1);
         page.Children.Add(footer);
+        var find = new KeyboardAccelerator { Key = Windows.System.VirtualKey.F, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        find.Invoked += (_, e) =>
+        {
+            _search.Focus(FocusState.Keyboard);
+            e.Handled = true;
+        };
+        page.KeyboardAccelerators.Add(find);
         Content = page;
         // Light or dark mode switched while Settings is open.
         _theme.Watch(page);
@@ -1248,7 +1265,15 @@ sealed class SettingsWindow : Window
     StackPanel Group(string title, params UIElement[] items)
     {
         var body = new StackPanel { Spacing = 16 };
-        foreach (var i in items) body.Children.Add(i);
+        var rows = new List<(Border, UIElement)>();
+        foreach (var i in items)
+        {
+            // The host follows the row: hidden while the row is (by the rest of Settings) or doesn't match the search.
+            var host = new Border { Child = i };
+            rows.Add((host, i));
+            i.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => ShowRow(title, host, i));
+            body.Children.Add(host);
+        }
         var group = new StackPanel { Spacing = 8 };
         group.Children.Add(new TextBlock { Text = title, Style = Style("BodyStrongTextBlockStyle") });
         var card = new Border
@@ -1261,7 +1286,96 @@ sealed class SettingsWindow : Window
         _theme.Set(card, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         _theme.Set(card, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         group.Children.Add(card);
+        _groups.Add((group, title, rows));
+        foreach (var (host, row) in rows) ShowRow(title, host, row);
         return group;
+    }
+
+    void ShowRow(string title, Border host, UIElement row) =>
+        host.Visibility = row.Visibility == Visibility.Visible && (_query.Length == 0 || SettingsSearch.Matches(_query, [title]) || Matches(row))
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    bool Matches(UIElement row)
+    {
+        var texts = new List<string>();
+        Texts(row, texts, 0);
+        return SettingsSearch.Matches(_query, texts);
+    }
+
+    /// <summary>Shows only the settings that match what's typed, in the language in use or in English; each card keeps its title.</summary>
+    void Filter(string query)
+    {
+        _query = query.Trim();
+        var any = false;
+        foreach (var (group, title, rows) in _groups)
+        {
+            foreach (var (host, row) in rows) ShowRow(title, host, row);
+            var shown = rows.Any(r => r.Host.Visibility == Visibility.Visible);
+            // A card some other setting hides (the station's, with the station off) stays hidden; Tag keeps how it was.
+            if (_query.Length == 0)
+            {
+                if (group.Tag is Visibility before) group.Visibility = before;
+                group.Tag = null;
+            }
+            else
+            {
+                group.Tag ??= group.Visibility;
+                group.Visibility = shown && (Visibility)group.Tag == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            }
+            any |= group.Visibility == Visibility.Visible;
+        }
+        _noMatch.Visibility = _query.Length > 0 && !any ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Every text a setting shows: its name, its caption, its choices, its tooltip and its name for screen readers.</summary>
+    static void Texts(object? element, List<string> texts, int depth)
+    {
+        if (element is null || depth > 12) return;
+        switch (element)
+        {
+            case string text:
+                texts.Add(text);
+                return;
+            case TextBlock block:
+                texts.Add(block.Text);
+                break;
+            case ToggleSwitch toggle:
+                Texts(toggle.Header, texts, depth + 1);
+                break;
+            case ComboBox combo:
+                Texts(combo.Header, texts, depth + 1);
+                foreach (var item in combo.Items) Texts(item is ComboBoxItem ci ? ci.Content : item, texts, depth + 1);
+                break;
+            case TextBox box:
+                Texts(box.Header, texts, depth + 1);
+                break;
+            case PasswordBox password:
+                Texts(password.Header, texts, depth + 1);
+                break;
+            case NumberBox number:
+                Texts(number.Header, texts, depth + 1);
+                break;
+            case Slider slider:
+                Texts(slider.Header, texts, depth + 1);
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children) Texts(child, texts, depth + 1);
+                break;
+            case Border border:
+                Texts(border.Child, texts, depth + 1);
+                break;
+            case UserControl user:
+                Texts(user.Content, texts, depth + 1);
+                break;
+            case ContentControl content:
+                Texts(content.Content, texts, depth + 1);
+                break;
+        }
+        if (element is DependencyObject d)
+        {
+            if (ToolTipService.GetToolTip(d) is { } tip) Texts(tip is ToolTip t ? t.Content : tip, texts, depth + 1);
+            if (AutomationProperties.GetName(d) is { Length: > 0 } name) texts.Add(name);
+        }
     }
 
     /// <summary>A setting with its note close under it.</summary>

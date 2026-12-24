@@ -66,6 +66,8 @@ Windows Settings; the app needs no pairing.
   (the default), another screen's or every screen's; other screens have a taskbar
   with Windows' **Show my taskbar on all displays** on. A chosen screen that isn't
   plugged in gives the main screen's taskbar until it's back.
+- **Settings search:** type part of a setting's name at the top of Settings, in the
+  app's language or in English, to see only the settings that match (Ctrl+F goes there).
 - **Window** (click the tray icon or the text): the battery ring, power in and
   out, time until empty or full from the last 5 minutes, the AC and DC output
   switches, and the station's name or model. The time until empty counts the
@@ -253,8 +255,9 @@ link with the token in it; open it once on your phone or another computer (with
 `http://<PC address>:8765/` is enough. The page itself holds no readings and needs
 no token; everything it shows comes from the API with the token (the page reads the
 window's own words from `/api/v1/page`, which is there only for the page and may
-change between versions). The output switches show
-only with **Allow remote control** on, and turning one off asks first. The link
+change between versions). The output switches show where the window has them; they work
+only with **Allow remote control** on (until then they show greyed out, with a line
+saying where to turn it on), and turning one off asks first. The link
 has the token in it, so keep it to your own devices; **New token** makes the old
 link stop working.
 

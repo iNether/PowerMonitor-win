@@ -36,6 +36,7 @@ public static class Loc
     const string Prefix = "Bluetti.Core.Strings.";
 
     static Dictionary<string, string> _table = [];
+    static Dictionary<string, string>? _english;
 
     /// <summary>The language in use, one of <see cref="Languages"/>.</summary>
     public static string Current { get; private set; } = "en";
@@ -46,6 +47,16 @@ public static class Loc
     /// <summary>The text in the language in use.</summary>
     public static string T(string english) =>
         _table.TryGetValue(english, out var text) ? text : english;
+
+    /// <summary>
+    /// The English of a text shown in the language in use, or null when it isn't one of the app's texts
+    /// (or the app is in English). Settings' search uses it, so English words find a setting too.
+    /// </summary>
+    public static string? English(string shown)
+    {
+        var table = _english ??= _table.GroupBy(kv => kv.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.Ordinal);
+        return table.TryGetValue(shown, out var english) ? english : null;
+    }
 
     /// <summary>
     /// Marks English text that's translated later, where it's shown (an error kept in
@@ -67,6 +78,7 @@ public static class Loc
     {
         var lang = Resolve(setting, windows);
         _table = lang == "en" ? [] : Load(lang);
+        _english = null;
         Current = lang;
         Culture = CultureInfo.GetCultureInfo(lang == "en" ? "en-US" : lang == "zh-Hans" ? "zh-CN" : lang);
         return lang;
