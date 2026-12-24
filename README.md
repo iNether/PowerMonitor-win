@@ -113,7 +113,8 @@ Windows Settings; the app needs no pairing.
   pick), grid voltage in the red, and, off by default, the grid going off or
   coming back, no connection to the station for 5 minutes, and an output switched
   by another app or Home Assistant. Each comes once when its line is crossed, and
-  again only once things are clearly back.
+  again only once things are clearly back. For the first 10 seconds after the
+  station connects none of them comes, while its values are still arriving.
 - **Shut down the PC on a low battery** (off by default): when the station's
   charge is at or below a level you set (10% by default) and nothing is charging
   it, a one-minute countdown with Cancel comes up, then Windows shuts down. Open

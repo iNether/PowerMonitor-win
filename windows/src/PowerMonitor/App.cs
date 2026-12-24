@@ -179,7 +179,9 @@ sealed partial class App : Application, IXamlMetadataProvider
     {
         if (_host is not { } host || _notifier is null || _quitting) return;
         var input = new NoticeInput(DateTimeOffset.Now, host.Connected ? host.Latest : null, host.Connected, host.ConnectingSince, host.StationName);
-        foreach (var notice in _notifier.Check(input)) Notify(notice);
+        // The first seconds after a connection the station's values are still coming in: nothing it says is notified yet.
+        if (!Notifier.Settling(host.Connected, host.ConnectedAt, input.Now))
+            foreach (var notice in _notifier.Check(input)) Notify(notice);
         if (_shutdown is { } shutdown && _shutdownWindow is null && shutdown.Check(input.Reading, host.Connected) && input.Reading?.Soc is { } soc)
             StartShutdown(host, shutdown, soc);
     }

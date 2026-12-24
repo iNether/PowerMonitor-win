@@ -168,3 +168,26 @@ public class NotifierTests
         Assert.False(s.NotifyRemoteSwitch);
     }
 }
+
+public class NotifierSettlingTests
+{
+    static readonly DateTimeOffset T0 = new(2026, 12, 24, 7, 0, 0, TimeSpan.FromHours(2));
+
+    [Fact]
+    public void HoldsForTenSecondsAfterAConnection()
+    {
+        Assert.True(Notifier.Settling(true, T0, T0));
+        Assert.True(Notifier.Settling(true, T0, T0.AddSeconds(9.9)));
+        Assert.False(Notifier.Settling(true, T0, T0.AddSeconds(10)));
+        Assert.False(Notifier.Settling(true, T0, T0.AddMinutes(5)));
+    }
+
+    [Fact]
+    public void NeverHoldsWhileDisconnected()
+    {
+        // The disconnected notification still needs its checks.
+        Assert.False(Notifier.Settling(false, T0, T0.AddSeconds(1)));
+        Assert.False(Notifier.Settling(false, null, T0));
+        Assert.False(Notifier.Settling(true, null, T0));
+    }
+}
