@@ -306,7 +306,7 @@ public sealed record AppSettings
     public string? ScheduleOnColour { get; set; }
     /// <summary>The schedule's outage colour; null for <see cref="OutageColour.OffDefault"/> (#595959, from 1.4; the secondary text colour before).</summary>
     public string? ScheduleOffColour { get; set; }
-    /// <summary>The schedule's possible-outage colour; null for <see cref="OutageColour.MaybeDefault"/> (#C47300, from 1.4; orange before).</summary>
+    /// <summary>The schedule's possible-outage colour; null for <see cref="OutageColour.MaybeDefault"/> (#F28E00, from 1.4; orange before).</summary>
     public string? ScheduleMaybeColour { get; set; }
     /// <summary>Tomorrow's guessed outage hours; null for <see cref="OutageColour.GuessDefault"/>. New in 1.4.</summary>
     public string? ScheduleGuessColour { get; set; }
