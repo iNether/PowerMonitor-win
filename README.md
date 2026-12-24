@@ -22,7 +22,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
 
-🇺🇦 **В Україні?** Ця версія додає графік планових відключень електроенергії (світла) від українських операторів мереж, а також прогноз стану акумуляторів. Його файли для завантаження мають закінчення `-ua`
+🇺🇦 **В Україні?** Окрема версія додає графік планових відключень електроенергії (світла) від українських операторів мереж, а також прогноз стану акумуляторів. Його файли для завантаження мають закінчення `-ua`
 
 <table width="100%">  <tr> 
   <td width=50% height=100% align="center">
