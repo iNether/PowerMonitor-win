@@ -1,9 +1,9 @@
 # Privacy policy
 
-*Power Monitor for Windows, both builds (the main build and the outages build, also in
+*PowerMonitor for Windows, both builds (the main build and the outages build, also in
 the Microsoft Store). Last changed: 24 December 2026.*
 
-Power Monitor collects nothing about you. It has no account, no analytics, no ads and
+PowerMonitor collects nothing about you. It has no account, no analytics, no ads and
 no telemetry, and the developers receive no data from it.
 
 ## What stays on your PC
