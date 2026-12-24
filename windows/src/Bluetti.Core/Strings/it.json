@@ -131,6 +131,7 @@
  "Grid voltage in the red": "Tensione di rete nel rosso",
  "Grid voltage limits must be between 50 and 400 V.": "I limiti della tensione di rete devono essere tra 50 e 400 V.",
  "Grid voltage out of range: {0}": "Tensione di rete fuori limiti: {0}",
+ "Grid {0}": "Rete {0}",
  "Growatt SPF on a COM port": "Growatt SPF su una porta COM",
  "HYD-EP and HYD-KTL models, through the Solarman Wi-Fi stick.": "Modelli HYD-EP e HYD-KTL, tramite la chiavetta Wi-Fi Solarman.",
  "History chart": "Grafico cronologia",

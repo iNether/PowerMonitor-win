@@ -131,6 +131,7 @@
  "Grid voltage in the red": "电网电压处于红色范围",
  "Grid voltage limits must be between 50 and 400 V.": "市电电压限值必须介于 50 到 400 V 之间。",
  "Grid voltage out of range: {0}": "电网电压超出范围：{0}",
+ "Grid {0}": "市电 {0}",
  "Growatt SPF on a COM port": "COM 端口上的 Growatt SPF",
  "HYD-EP and HYD-KTL models, through the Solarman Wi-Fi stick.": "HYD-EP 和 HYD-KTL 型号，通过 Solarman Wi-Fi 棒连接。",
  "History chart": "历史图表",

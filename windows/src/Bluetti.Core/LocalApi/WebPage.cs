@@ -69,6 +69,8 @@ public static class WebPage
         ["inN"] = Loc.T("In {0}"),
         ["outN"] = Loc.T("Out {0}"),
         ["batteryN"] = Loc.T("Battery {0}%"),
+        ["gridN"] = Loc.T("Grid {0}"),
+        ["v"] = Loc.T("V"),
         ["other"] = Loc.T("From {0}, not this station"),
         ["noData"] = Loc.T("No data"),
         ["w"] = Loc.T("W"),
@@ -615,6 +617,7 @@ function tip(g, points, v, plotW, plotH) {
   if (plan && labels) lines.push([labels[plan[2]], "var(--text)"]);
   lines.push([fmt(W.inN, power(p[1])), "var(--green)"], [fmt(W.outN, power(p[2])), "var(--orange)"]);
   if (p[3] != null) lines.push([fmt(W.batteryN, Math.round(p[3])), "var(--blue)"]);
+  if (p[5] != null) lines.push([fmt(W.gridN, Math.round(p[5]) + " " + W.v), "var(--muted)"]);
   if (p[4] != null) lines.push([fmt(W.other, p[4]), "var(--muted)"]);
   box.replaceChildren(...lines.map(([text, colour]) => { const d = el("div", null, text); d.style.color = colour; return d; }));
   box.hidden = false;

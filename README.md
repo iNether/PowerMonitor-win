@@ -86,7 +86,9 @@ Windows Settings; the app needs no pairing.
   **Gather Data (Local)** off there is no chart and nothing is recorded;
   **Show chart** off hides the chart and keeps recording. The history is kept
   minute by minute for 7 days by default (1 to 14 days in Settings); older
-  history is compacted into 15-minute steps and kept for three years.
+  history is compacted into 15-minute steps and kept for three years. The grid
+  voltage is kept too when the station sends one, and shows in the chart's
+  tooltip on hover, in the window and on the web page; it draws no line.
 - **Full history:** the button beside the chart opens all the kept history on one
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
   the mouse wheel; dragging with the right button, or Shift and the wheel, moves along. **15 min**, **3 h**, **24 h**,
