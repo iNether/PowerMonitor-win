@@ -311,24 +311,39 @@ public sealed class LocalApiServer : IAsyncDisposable
         }
     }
 
-    /// <summary>?seconds= (the span, up to the history kept) and ?width= (about how many points across).</summary>
+    /// <summary>
+    /// ?from=&amp;to= (Unix seconds, as far back as the history is kept, up to now), or ?seconds= for the last so
+    /// many; and ?width= (about how many points across).
+    /// </summary>
     async Task PageChartAsync(Stream stream, HttpRequest request, CancellationToken ct)
     {
-        var seconds = request.Query.TryGetValue("seconds", out var s) && double.TryParse(s, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : 3600;
+        static double? Number(HttpRequest r, string name) => r.Query.TryGetValue(name, out var s) && double.TryParse(s,
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && double.IsFinite(x) ? x : null;
+        var now = DateTimeOffset.Now;
+        var at = now.ToUnixTimeMilliseconds() / 1000.0;
         var width = request.Query.TryGetValue("width", out var wt) && int.TryParse(wt, out var y) ? y : 400;
-        if (!double.IsFinite(seconds) || seconds is < 60 or > History.MaxKeep + 86400 || width is < 20 or > 4000)
+        double from, to;
+        if (Number(request, "from") is { } f && Number(request, "to") is { } t)
         {
-            await RespondAsync(stream, 400, ApiJson.Error("bad_request", "seconds must be 60 to the history kept, width 20 to 4000."), ct);
+            to = Math.Min(t, at);
+            from = Math.Max(f, at - History.MaxKeep - 86400);
+        }
+        else
+        {
+            var seconds = Number(request, "seconds") ?? 3600;
+            to = at;
+            from = at - seconds;
+        }
+        if (to - from is < 60 or > History.MaxKeep + 86400 || width is < 20 or > 4000)
+        {
+            await RespondAsync(stream, 400, ApiJson.Error("bad_request",
+                "Give from and to (or seconds) for at least a minute of the history kept, and width 20 to 4000."), ct);
             return;
         }
-        var now = DateTimeOffset.Now;
-        var to = now.ToUnixTimeMilliseconds() / 1000.0;
-        var from = to - seconds;
         var view = _data.View();
-        var points = _data.Gathering ? _data.History(seconds) : [];
+        var points = _data.Gathering ? _data.History(at - from) : [];
         var json = PageJson.Chart(points, from, to, now.Offset.TotalSeconds, view?.ChartTop, view?.CapacityWh, width,
-            _data.OtherStation, _data.PlanSpans(from, to), Loc.Culture);
+            _data.OtherStation, _data.PlanSpans(from, to));
         await RespondAsync(stream, 200, json, ct);
     }
 

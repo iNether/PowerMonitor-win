@@ -252,6 +252,7 @@ async function refresh() {
 
 function render(v) {
   view = v;
+  if (v.time) skew = Date.parse(v.time) / 1000 - Date.now() / 1000;
   $("station").hidden = false;
   $("title").textContent = v.title;
   document.title = v.title;
@@ -329,16 +330,19 @@ function spans(c) {
     span = kept && has(wanted) ? wanted : has(c.home) ? c.home : list[0].seconds;
   }
   if (!has(span)) span = list[0].seconds;
-  const shown = list.map(s => s.label).join("|") + "|" + span;
+  const shown = list.map(s => s.label).join("|") + "|" + span + "|" + (zoomed != null);
   if (shown === spansShown) return;
   spansShown = shown;
   $("spans").replaceChildren(...list.map(s => {
     const b = el("button", null, s.label);
     const key = s.all ? "all" : s.seconds;
-    if (key === span) b.className = "sel";
-    b.setAttribute("aria-pressed", key === span ? "true" : "false");
+    // Filled while the chart shows that span up to now, as in the window; none while zoomed.
+    const on = key === span && zoomed == null;
+    if (on) b.className = "sel";
+    b.setAttribute("aria-pressed", on ? "true" : "false");
     b.onclick = () => {
       span = key;
+      zoomed = null;
       localStorage.setItem(SPAN, String(span));
       spans(view.chart);
       loadChart();
@@ -352,10 +356,46 @@ function seconds() {
   return all ? all.seconds : view.chart.spans[0].seconds;
 }
 
-let chartAt = 0, chartTimer = null;
-// Short spans follow every reading, as in the window; long ones once a minute.
+// ---- Where the chart is: the span up to now, or a stretch zoomed or moved to ----
+const MIN_SPAN = 120, WHEEL = 1.25;
+let zoomed = null, skew = 0;
+// The PC's clock, which the readings and the chart go by, from this browser's.
+const pcNow = () => Date.now() / 1000 + skew;
+function earliest() { return Math.min(view.chart.earliest, pcNow() - MIN_SPAN); }
+function shown() {
+  const now = pcNow();
+  if (!zoomed) return clamp({ from: now - seconds(), to: now });
+  // At now, it keeps following new readings.
+  if (zoomed.follows) return clamp({ from: now - (zoomed.to - zoomed.from), to: now });
+  return zoomed;
+}
+function clamp(v) {
+  const now = pcNow(), lo = earliest();
+  const width = Math.min(Math.max(v.to - v.from, MIN_SPAN), now - lo);
+  const from = Math.min(Math.max(v.from, lo), now - width);
+  return { from, to: from + width };
+}
+function setView(v) {
+  v = clamp(v);
+  const now = pcNow();
+  v.follows = now - v.to <= Math.max(5, (v.to - v.from) * 0.002);
+  zoomed = v;
+  spans(view.chart);
+  draw();
+  fetchLater();
+}
+let fetchTimer = null;
+function fetchLater() {
+  clearTimeout(fetchTimer);
+  // Data a span either side is already there; fetch again once the chart stops moving.
+  fetchTimer = setTimeout(loadChart, 250);
+}
+
+let chartAt = 0;
+// Short spans follow every reading, as in the window; long ones once a minute; a stretch in the past stays.
 function chartSoon() {
-  const s = seconds();
+  if (zoomed && !zoomed.follows) return;
+  const s = shown().to - shown().from;
   const wait = s <= 3600 ? 5000 : s <= 86400 ? 15000 : 60000;
   if (Date.now() - chartAt >= wait) loadChart();
 }
@@ -363,8 +403,11 @@ async function loadChart() {
   if (!view || view.station === false) return;
   chartAt = Date.now();
   try {
-    const width = Math.max(100, Math.round($("chart").clientWidth));
-    const r = await api(`/api/v1/page/chart?seconds=${Math.round(seconds())}&width=${width}`);
+    const v = shown(), width = v.to - v.from;
+    // A span either side, so moving or zooming out has data to show at once.
+    const from = Math.max(earliest(), v.from - width), to = Math.min(pcNow(), v.to + width);
+    const across = Math.max(100, Math.round($("chart").clientWidth * (to - from) / width));
+    const r = await api(`/api/v1/page/chart?from=${from.toFixed(1)}&to=${to.toFixed(1)}&width=${Math.min(4000, across)}`);
     if (!r.ok) return;
     chart = await r.json();
     draw();
@@ -388,37 +431,41 @@ function planColours() {
 
 function draw() {
   const c = $("chart");
-  if (!chart || c.clientWidth === 0) return;
+  if (!chart || !view || c.clientWidth === 0) return;
   const dpr = window.devicePixelRatio || 1;
   const w = c.clientWidth, h = c.clientHeight;
   c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
   const g = c.getContext("2d");
   g.scale(dpr, dpr);
   g.clearRect(0, 0, w, h);
+  const v = shown();
   const plotW = Math.max(1, w - LEFT - RIGHT), plotH = h - AXIS;
-  const X = t => LEFT + (t - chart.from) / Math.max(1, chart.to - chart.from) * plotW;
+  const X = t => LEFT + (t - v.from) / Math.max(1, v.to - v.from) * plotW;
   const Y = f => plotH - f * plotH;
   const muted = css("--muted"), line = css("--line"), font = "11px " + getComputedStyle(document.body).fontFamily;
   g.font = font;
+  g.save();
+  g.beginPath(); g.rect(LEFT, 0, plotW, h); g.clip();
 
   // The plan behind the time labels, in the outages build.
   const colours = planColours();
   for (const [a, b, state] of chart.plan) {
-    const x1 = X(Math.max(a, chart.from)), x2 = X(Math.min(b, chart.to));
+    const x1 = X(Math.max(a, v.from)), x2 = X(Math.min(b, v.to));
     if (x2 - x1 < 0.5) continue;
     g.fillStyle = colours.strip[state] || "transparent";
     g.fillRect(x1, plotH, x2 - x1, AXIS);
   }
   // The plan under the finger, over the data.
-  if (pointer != null) {
-    const t = chart.from + (pointer - LEFT) / plotW * (chart.to - chart.from);
+  if (pointer != null && !gesture) {
+    const t = v.from + (pointer - LEFT) / plotW * (v.to - v.from);
     const s = chart.plan.find(([a, b]) => t >= a && t < b);
     if (s) {
-      const x1 = X(Math.max(s[0], chart.from)), x2 = X(Math.min(s[1], chart.to));
+      const x1 = X(Math.max(s[0], v.from)), x2 = X(Math.min(s[1], v.to));
       g.fillStyle = colours.shade[s[2]] || "transparent";
       g.fillRect(x1, 0, x2 - x1, plotH);
     }
   }
+  g.restore();
 
   // One set of faint lines, labelled in watts; the top is the station's capacity or Settings' value.
   g.strokeStyle = line; g.lineWidth = 1;
@@ -435,23 +482,32 @@ function draw() {
   }
   g.setLineDash([]);
   g.fillStyle = css("--text"); g.textAlign = "center"; g.textBaseline = "alphabetic";
-  for (const t of chart.ticks) g.fillText(t.label, X(t.time), h - 3);
+  for (const t of ticks(v.from, v.to)) g.fillText(tickLabel(t, v.to - v.from), X(t), h - 3);
 
-  const points = chart.runs.flat();
+  // The stretch being dragged across with the mouse, to zoom into.
+  if (gesture && gesture.kind === "select" && gesture.moved) {
+    const x1 = Math.min(gesture.x0, gesture.x), x2 = Math.max(gesture.x0, gesture.x);
+    g.fillStyle = alpha(css("--blue"), 0.19); g.strokeStyle = css("--blue");
+    g.fillRect(x1, 0, x2 - x1, plotH); g.strokeRect(x1 + 0.5, 0.5, x2 - x1 - 1, plotH - 1);
+  }
+
+  const points = chart.runs.flat().filter(p => p[0] >= v.from && p[0] <= v.to);
   if (points.length === 0) {
     g.fillStyle = muted; g.font = "14px " + getComputedStyle(document.body).fontFamily; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(W.noData, LEFT + plotW / 2, plotH / 2);
     hideTip();
     return;
   }
+  g.save();
+  g.beginPath(); g.rect(LEFT, 0, plotW, plotH + 1); g.clip();
   const series = (run, pick, colour, dashed) => {
     g.strokeStyle = colour; g.lineWidth = 1.5; g.lineJoin = "round"; g.setLineDash(dashed ? [3, 2] : []);
     g.beginPath();
     let pen = false;
     for (const p of run) {
-      const v = pick(p);
-      if (v == null) { pen = false; continue; }
-      if (pen) g.lineTo(X(p[0]), Y(v)); else g.moveTo(X(p[0]), Y(v));
+      const val = pick(p);
+      if (val == null) { pen = false; continue; }
+      if (pen) g.lineTo(X(p[0]), Y(val)); else g.moveTo(X(p[0]), Y(val));
       pen = true;
     }
     if (run.length === 1 && pick(run[0]) != null) g.lineTo(X(run[0][0]) + 1, Y(pick(run[0])));
@@ -471,19 +527,38 @@ function draw() {
       i = j + 1;
     }
   }
-  if (pointer != null) tip(g, points, X, plotW, plotH);
+  g.restore();
+  if (pointer != null && !gesture) tip(g, points, v, plotW, plotH);
+  else hideTip();
+}
+
+// Time marks on round times of the PC's clock, as the window puts them: every 5 minutes for 15 minutes,
+// up to every day or two past a week, kept away from both edges.
+function ticks(from, to) {
+  const range = to - from, offset = chart.offset;
+  const step = range <= 900 ? 300 : range <= 3600 ? 900 : range <= 3 * 3600 ? 1800 : range <= 6 * 3600 ? 3600
+    : range <= 12 * 3600 ? 7200 : range <= 36 * 3600 ? 6 * 3600 : range <= 8 * 86400 ? 86400 : range <= 40 * 86400 ? 5 * 86400 : 60 * 86400;
+  const margin = range * 0.08, list = [];
+  for (let t = Math.ceil((from + margin + offset) / step) * step - offset; t <= to - margin; t += step) list.push(t);
+  return list;
+}
+function tickLabel(t, range) {
+  const d = new Date((t + chart.offset) * 1000);
+  const options = range <= 36 * 3600 ? { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+    : range <= 40 * 86400 ? { timeZone: "UTC", weekday: "short", day: "numeric" } : { timeZone: "UTC", month: "short", day: "numeric" };
+  return new Intl.DateTimeFormat(LANG, options).format(d);
 }
 
 // A line at the point nearest the finger or the mouse, and its values in the top corner away from it.
-function tip(g, points, X, plotW, plotH) {
+function tip(g, points, v, plotW, plotH) {
   const x = Math.min(Math.max(pointer, LEFT), LEFT + plotW);
-  const t = chart.from + (x - LEFT) / plotW * (chart.to - chart.from);
+  const t = v.from + (x - LEFT) / plotW * (v.to - v.from);
   let p = points[0];
   for (const q of points) if (Math.abs(q[0] - t) < Math.abs(p[0] - t)) p = q;
   g.strokeStyle = css("--muted"); g.lineWidth = 1;
   g.beginPath(); g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, plotH); g.stroke();
   const box = $("tip");
-  const lines = [[clock(t), "var(--text)"]];
+  const lines = [[clock(t, v.to - v.from), "var(--text)"]];
   const plan = chart.plan.find(([a, b]) => t >= a && t < b);
   const labels = view && view.outage && view.outage.planLabels;
   if (plan && labels) lines.push([labels[plan[2]], "var(--text)"]);
@@ -499,18 +574,116 @@ function tip(g, points, X, plotW, plotH) {
 function hideTip() { $("tip").hidden = true; }
 
 // The time in the PC's own time, as the window shows it: "14:30", with the day past 24 hours.
-function clock(t) {
+function clock(t, range) {
   const d = new Date((t + chart.offset) * 1000);
   const options = { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
-  if (chart.days) options.weekday = "short";
+  if (range > 24 * 3600) options.weekday = "short";
   return new Intl.DateTimeFormat(LANG, options).format(d);
 }
 
+// ---- Touching and pointing at the chart ----
+// One finger reads the values (and the page still scrolls up and down); two fingers pinch to zoom and
+// slide to move along, the times under them staying under them; a double tap goes back to the span.
+// With a mouse, as in the window: drag across to zoom into that stretch, drag with the right button to
+// move along, the wheel to zoom around the pointer (Shift or a sideways wheel to move), double-click to go back.
 const canvas = $("chart");
-let touch = false;
-canvas.addEventListener("pointerdown", e => { touch = e.pointerType !== "mouse"; pointer = e.offsetX; draw(); });
-canvas.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) { pointer = e.offsetX; draw(); } });
-canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { pointer = null; hideTip(); draw(); } });
+const touches = new Map();
+let gesture = null, lastTap = 0, tapStart = null, pinched = false, touch = false;
+const plotWidth = () => Math.max(1, canvas.clientWidth - LEFT - RIGHT);
+const timeAt = (x, v) => v.from + (x - LEFT) / plotWidth() * (v.to - v.from);
+function back() { zoomed = null; gesture = null; spans(view.chart); draw(); loadChart(); }
+
+canvas.addEventListener("pointerdown", e => {
+  if (!chart || !view) return;
+  touch = e.pointerType !== "mouse";
+  if (touch) {
+    touches.set(e.pointerId, e.offsetX);
+    if (touches.size === 2) {
+      const [a, b] = [...touches.values()].sort((p, q) => p - q);
+      const v = shown();
+      gesture = { kind: "pinch", ta: timeAt(a, v), tb: timeAt(b, v) };
+      pinched = true;
+      pointer = null;
+      draw();
+      return;
+    }
+    if (touches.size === 1) { tapStart = { at: Date.now(), x: e.offsetX }; pinched = false; }
+    pointer = e.offsetX; draw();
+    return;
+  }
+  if (e.button === 0) gesture = { kind: "select", x0: e.offsetX, x: e.offsetX, moved: false };
+  else if (e.button === 2) gesture = { kind: "grab", x0: e.offsetX, view: shown(), moved: false };
+  else return;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!chart || !view) return;
+  if (touch && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, e.offsetX);
+    if (gesture && gesture.kind === "pinch" && touches.size >= 2) {
+      const [a, b] = [...touches.values()].sort((p, q) => p - q);
+      if (b - a < 10) return;
+      const width = (gesture.tb - gesture.ta) * plotWidth() / (b - a);
+      const from = gesture.ta - (a - LEFT) / plotWidth() * width;
+      setView({ from, to: from + width });
+      return;
+    }
+    if (!gesture) { pointer = e.offsetX; draw(); }
+    return;
+  }
+  if (gesture && gesture.kind === "select") {
+    gesture.x = Math.min(Math.max(e.offsetX, LEFT), LEFT + plotWidth());
+    gesture.moved = gesture.moved || Math.abs(gesture.x - gesture.x0) >= 3;
+    draw();
+  } else if (gesture && gesture.kind === "grab") {
+    const dx = e.offsetX - gesture.x0;
+    if (!gesture.moved && Math.abs(dx) < 3) return;
+    gesture.moved = true;
+    const by = -dx / plotWidth() * (gesture.view.to - gesture.view.from);
+    setView({ from: gesture.view.from + by, to: gesture.view.to + by });
+  } else if (e.pointerType === "mouse") { pointer = e.offsetX; draw(); }
+});
+function release(e) {
+  if (touches.has(e.pointerId)) {
+    const x = touches.get(e.pointerId);
+    touches.delete(e.pointerId);
+    if (gesture && gesture.kind === "pinch" && touches.size < 2) { gesture = null; draw(); }
+    // Two quick taps in one place, with one finger, go back to the span.
+    if (touches.size === 0 && !pinched && e.type === "pointerup" && tapStart && Date.now() - tapStart.at < 250 && Math.abs(x - tapStart.x) < 10) {
+      if (Date.now() - lastTap < 350) { lastTap = 0; back(); }
+      else lastTap = Date.now();
+    }
+    return;
+  }
+  if (!gesture) return;
+  const g = gesture;
+  gesture = null;
+  // A click without a drag only reads the values.
+  if (g.kind === "select" && g.moved && e.type === "pointerup") {
+    const v = shown(), a = timeAt(g.x0, v), b = timeAt(g.x, v);
+    setView({ from: Math.min(a, b), to: Math.max(a, b) });
+  } else draw();
+}
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !gesture) { pointer = null; hideTip(); draw(); } });
+// A drag with the right button moves the chart, so it opens no menu.
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("dblclick", () => back());
+canvas.addEventListener("wheel", e => {
+  if (!chart || !view) return;
+  e.preventDefault();
+  const v = shown();
+  const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  const notches = (sideways ? (e.shiftKey ? e.deltaY || e.deltaX : e.deltaX) : e.deltaY) / (e.deltaMode === 1 ? 3 : 100);
+  if (sideways) {
+    const by = notches * 0.1 * (v.to - v.from);
+    setView({ from: v.from + by, to: v.to + by });
+  } else {
+    const at = Math.min(Math.max(timeAt(e.offsetX, v), v.from), v.to), f = Math.pow(WHEEL, notches);
+    setView({ from: at - (at - v.from) * f, to: at + (v.to - at) * f });
+  }
+}, { passive: false });
 document.addEventListener("pointerdown", e => { if (touch && e.target !== canvas && pointer != null) { pointer = null; hideTip(); draw(); } });
 $("kIn").textContent = W.in; $("kOut").textContent = W.out; $("kBat").textContent = W.battery;
 canvas.setAttribute("aria-label", W.chart);
