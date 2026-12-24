@@ -168,6 +168,8 @@ public sealed class LocalApiServerTests : IAsyncLifetime
             lock (Switches) Switches.Add((output, on, source));
             return Task.FromResult(new SwitchResult("ok", on, true, "Switched."));
         }
+        public PageView? View() => Reading is null ? null : new PageView("AC180", "Bluetooth", Reading.Soc, "Empty in 3 h", "", "Connecting...", null,
+            WindowRows.For(Reading, new GridRange()), true, false, Control, Reading, null, 2048, 1_700_000_000, 3600);
     }
 
     const string Token = "test-token-0123456789";
@@ -276,6 +278,104 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _http.SendAsync(right)).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync($"{url}?token={Token}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheWebPageComesWithoutTheTokenAndTheReadingsStillNeedIt()
+    {
+        await using var lan = LocalApiServer.Start(_data, new ApiOptions(0, true, Token, WebPage: true));
+        var page = await _http.GetAsync(Url("/", lan.Port));
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("default-src 'none'", page.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("<title>Power Monitor</title>", html);
+        Assert.DoesNotContain(Token, html);
+        // The readings, the history and the event stream still need the token on the home network.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/status", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/history", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url($"/api/v1/status?token={Token}", lan.Port))).StatusCode);
+        // The app's icon and the manifest for a phone's home screen come without the token too.
+        var icon = await _http.GetAsync(Url("/icon-192.png", lan.Port));
+        Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
+        Assert.Equal("image/png", icon.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, (await icon.Content.ReadAsByteArrayAsync())[..4]);
+        var svg = await _http.GetStringAsync(Url("/icon.svg", lan.Port));
+        Assert.Contains("<svg", svg);
+        Assert.DoesNotContain("<filter", svg); // Safari draws a filter in an <img> blurry
+        var manifest = JsonDocument.Parse(await _http.GetStringAsync(Url("/manifest.webmanifest", lan.Port))).RootElement;
+        Assert.Equal("Power Monitor", manifest.GetProperty("name").GetString());
+        Assert.Equal("any maskable", manifest.GetProperty("icons")[0].GetProperty("purpose").GetString());
+        Assert.Contains("apple-touch-icon", html);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/favicon.ico", lan.Port))).StatusCode);
+        // With the icons' tag, as the page links them.
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/apple-touch-icon.png?v=" + WebPage.IconTag, lan.Port))).StatusCode);
+        // The page is read only: a POST to it isn't served.
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.PostAsync(Url("/", lan.Port), new StringContent(""))).StatusCode);
+    }
+
+    [Fact]
+    public async Task ThePageGetsTheWindowsWordsOnlyWhileTheWebPageIsOnAndWithTheToken()
+    {
+        _data.Reading = new Reading { Model = "AC180", Soc = 80, AcIn = 0, AcOut = 120, DcIn = 300, DcOut = 0, AcOn = true, DcOn = false, CanSwitch = new HashSet<Output> { Output.Ac } };
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(Url("/api/v1/page"))).StatusCode);
+        await using var lan = LocalApiServer.Start(_data, new ApiOptions(0, true, Token, WebPage: true));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/page", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/page/chart", lan.Port))).StatusCode);
+        var json = JsonDocument.Parse(await _http.GetStringAsync(Url($"/api/v1/page?token={Token}", lan.Port))).RootElement;
+        Assert.Equal("AC180", json.GetProperty("title").GetString());
+        Assert.Equal(80, json.GetProperty("percent").GetDouble());
+        var rows = json.GetProperty("rows").EnumerateArray().ToList();
+        // The grid row says "--" when the station sends no voltage, as in the window.
+        Assert.Equal(["Input", "Output", "Grid", "AC output", "DC output"], rows.Select(r => r.GetProperty("label").GetString()));
+        Assert.Equal("--", rows[2].GetProperty("value").GetString());
+        Assert.Contains("AC 0 W, DC 300 W", rows[0].GetProperty("value").GetString());
+        var ac = rows[3];
+        Assert.Equal("ac", ac.GetProperty("output").GetString());
+        // No switch while Settings don't allow remote control; the question before turning off is there already.
+        Assert.False(ac.GetProperty("canSwitch").GetBoolean());
+        // The page still shows it, greyed out, with a line saying how to turn it on.
+        Assert.True(ac.GetProperty("switchable").GetBoolean());
+        Assert.Contains("120 W", ac.GetProperty("ask").GetProperty("text").GetString());
+        // Nothing plugged into DC: nothing to ask.
+        Assert.Equal(JsonValueKind.Null, rows[4].GetProperty("ask").ValueKind);
+        _data.Control = true;
+        json = JsonDocument.Parse(await _http.GetStringAsync(Url($"/api/v1/page?token={Token}", lan.Port))).RootElement;
+        Assert.True(json.GetProperty("rows")[3].GetProperty("canSwitch").GetBoolean());
+        // DC can't be switched on this model.
+        Assert.False(json.GetProperty("rows")[4].GetProperty("canSwitch").GetBoolean());
+        Assert.Equal(2048, json.GetProperty("chart").GetProperty("capacityWh").GetDouble());
+        Assert.Contains(json.GetProperty("chart").GetProperty("spans").EnumerateArray(), s => s.GetProperty("all").GetBoolean());
+        var chart = await _http.GetAsync(Url($"/api/v1/page/chart?seconds=3600&width=300&token={Token}", lan.Port));
+        Assert.Equal(HttpStatusCode.OK, chart.StatusCode);
+        Assert.Equal(2048, JsonDocument.Parse(await chart.Content.ReadAsStringAsync()).RootElement.GetProperty("top").GetDouble());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?seconds=1&token={Token}", lan.Port))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?seconds=3600&width=5&token={Token}", lan.Port))).StatusCode);
+        // A stretch zoomed or moved to: from and to.
+        var to = DateTimeOffset.Now.ToUnixTimeSeconds() - 7200;
+        var moved = JsonDocument.Parse(await _http.GetStringAsync(Url($"/api/v1/page/chart?from={to - 1800}&to={to}&width=300&token={Token}", lan.Port))).RootElement;
+        Assert.Equal(to - 1800, moved.GetProperty("from").GetDouble());
+        Assert.Equal(to, moved.GetProperty("to").GetDouble());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?from={to}&to={to + 10}&token={Token}", lan.Port))).StatusCode);
+        Assert.True(json.GetProperty("chart").GetProperty("earliest").GetDouble() > 0);
+    }
+
+    [Fact]
+    public async Task WithoutTheWebPageTheTopIsTheApiIndex()
+    {
+        var top = await _http.GetAsync(Url("/"));
+        Assert.Equal("application/json", top.Content.Headers.ContentType?.MediaType);
+        await using var lan = LocalApiServer.Start(_data, new ApiOptions(0, true, Token));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/", lan.Port))).StatusCode);
+    }
+
+    [Fact]
+    public void ThePageWordsCannotEndItsScript()
+    {
+        var html = WebPage.Html(new Dictionary<string, string> { ["today"] = "</script><script>alert(1)</script>" });
+        Assert.DoesNotContain("</script><script>alert", html);
+        Assert.Contains("\\u003c/script>", html);
     }
 
     [Fact]

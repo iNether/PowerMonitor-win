@@ -61,7 +61,13 @@ Windows Settings; the app needs no pairing.
 
 - **Taskbar:** battery level, time left and power in or out as a line of text
   beside the weather or the tray icons, plus a tray icon. The grid voltage shows
-  there while charging, yellow or red outside the limits set in Settings.
+  there while charging, yellow or red outside the limits set in Settings. With more
+  than one screen, **Taskbar text on** puts the text on the main screen's taskbar
+  (the default), another screen's or every screen's; other screens have a taskbar
+  with Windows' **Show my taskbar on all displays** on. A chosen screen that isn't
+  plugged in gives the main screen's taskbar until it's back.
+- **Settings search:** type part of a setting's name at the top of Settings, in the
+  app's language or in English, to see only the settings that match (Ctrl+F goes there).
 - **Window** (click the tray icon or the text): the battery ring, power in and
   out, time until empty or full from the last 5 minutes, the AC and DC output
   switches, and the station's name or model. The time until empty counts the
@@ -80,7 +86,9 @@ Windows Settings; the app needs no pairing.
   **Gather Data (Local)** off there is no chart and nothing is recorded;
   **Show chart** off hides the chart and keeps recording. The history is kept
   minute by minute for 7 days by default (1 to 14 days in Settings); older
-  history is compacted into 15-minute steps and kept for three years.
+  history is compacted into 15-minute steps and kept for three years. The grid
+  voltage is kept too when the station sends one, and shows in the chart's
+  tooltip on hover, in the window and on the web page; it draws no line.
 - **Full history:** the button beside the chart opens all the kept history on one
   large chart. Drag across it to zoom into that stretch, as in a profiler, or use
   the mouse wheel; dragging with the right button, or Shift and the wheel, moves along. **15 min**, **3 h**, **24 h**,
@@ -107,7 +115,8 @@ Windows Settings; the app needs no pairing.
   pick), grid voltage in the red, and, off by default, the grid going off or
   coming back, no connection to the station for 5 minutes, and an output switched
   by another app or Home Assistant. Each comes once when its line is crossed, and
-  again only once things are clearly back.
+  again only once things are clearly back. For the first 10 seconds after the
+  station connects none of them comes, while its values are still arriving.
 - **Shut down the PC on a low battery** (off by default): when the station's
   charge is at or below a level you set (10% by default) and nothing is charging
   it, a one-minute countdown with Cancel comes up, then Windows shuts down. Open
@@ -234,6 +243,29 @@ on, other devices can reach it too, but then every request needs the token
 that Settings shows, and Windows may ask whether to let Power Monitor through
 the firewall. **New token** makes a new one; apps with the old one stop working.
 
+**Web page.** With **Web page** on as well (off by default), the same address
+opens the app's window in a browser: the battery ring, the time until full or
+empty, the same rows as the window (input and output with AC and DC, the grid
+voltage in yellow or red outside your limits, the AC mode), the output switches and
+the chart on the window's scale, with its spans, updated as readings come in. On
+a phone, one finger on the chart reads the values (the page still scrolls up and
+down), two fingers pinch to zoom and slide to move along, and a double tap goes
+back to the span. With a mouse it works as in the window: drag across to zoom in,
+drag with the right button to move along, the wheel to zoom (Shift with the wheel
+to move), and a double-click to go back. Settings shows a
+link with the token in it; open it once on your phone or another computer (with
+**Answer on the home network** on) and the browser keeps the token, so later
+`http://<PC address>:8765/` is enough. The page has the app's icon, also when added
+to a phone's home screen; the icon beside the station's name opens Power Monitor's
+page on GitHub, as in the window. The page itself holds no readings and needs
+no token; everything it shows comes from the API with the token (the page reads the
+window's own words from `/api/v1/page`, which is there only for the page and may
+change between versions). The output switches show where the window has them; they work
+only with **Allow remote control** on (until then they show greyed out, with a line
+saying where to turn it on), and turning one off asks first. The link
+has the token in it, so keep it to your own devices; **New token** makes the old
+link stop working.
+
 Send the token as a header, `Authorization: Bearer <token>`, or for a browser's
 event stream as `?token=<token>` at the end of the address. On the same PC no
 token is needed, but the address has to use `localhost` or `127.0.0.1`.
@@ -252,7 +284,9 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | `/api/v1/events` | [Server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events): the status now and again on each new reading, as `event: status`. |
 | `/api/v1/outages` | The outages build only: the queue's planned outages. |
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |
-| `/api/v1` | The list of addresses. |
+| `/api/v1` | The list of addresses (also `/` while **Web page** is off). |
+| `/` | With **Web page** on: the web page, without the token. |
+| `/api/v1/page`, `/api/v1/page/chart?from=&to=` | With **Web page** on: what the page shows, in the window's words. Only for the page; it may change between versions. |
 
 `/api/v1/status` looks like this:
 

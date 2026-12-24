@@ -49,6 +49,18 @@ public interface IApiData
 
     /// <summary>Settings' Allow remote control.</summary>
     bool RemoteControl => false;
+
+    /// <summary>Words the web page shows only in some builds (the outages build's schedule); null for none.</summary>
+    IReadOnlyDictionary<string, string>? PageWords() => null;
+
+    /// <summary>The window's top part in its own words, for the web page; null where there is none (tests).</summary>
+    PageView? View() => null;
+
+    /// <summary>The planned outage schedule between two times (Unix seconds), for the web page's chart; none in the main build.</summary>
+    IReadOnlyList<PagePlan> PlanSpans(double from, double to) => [];
+
+    /// <summary>The station the history at a time came from, when it isn't the one connected now; null when it is.</summary>
+    string? OtherStation(double t) => null;
 }
 
 /// <param name="Off">The grid is planned off now.</param>
@@ -58,7 +70,8 @@ public sealed record OutageNow(string Queue, bool Off, DateTimeOffset? NextStart
 
 /// <param name="Port">The TCP port; 0 picks a free one (tests).</param>
 /// <param name="Lan">Listen on the home network too; every request then needs the token.</param>
-public sealed record ApiOptions(int Port, bool Lan, string Token);
+/// <param name="WebPage">Serve the web page at /, for a phone's browser; the page reads the API with the token.</param>
+public sealed record ApiOptions(int Port, bool Lan, string Token, bool WebPage = false);
 
 public sealed class LocalApiServer : IAsyncDisposable
 {
@@ -222,6 +235,21 @@ public sealed class LocalApiServer : IAsyncDisposable
             await RespondAsync(stream, 403, ApiJson.Error("forbidden", "Use localhost or 127.0.0.1 to reach this server."), ct);
             return;
         }
+        // The web page holds no readings, so it comes without the token; it asks for it and reads the rest with it.
+        if (_options.WebPage && WebPage.Asset(request.Path) is { } asset)
+        {
+            if (!await GetOnlyAsync(stream, request, ct)) return;
+            await RespondBytesAsync(stream, asset.Body, asset.Type, ct);
+            return;
+        }
+        if (_options.WebPage && request.Path is "/" or "/index.html")
+        {
+            if (!await GetOnlyAsync(stream, request, ct)) return;
+            await RespondAsync(stream, 200, WebPage.Html(_data.PageWords()), ct,
+                $"Content-Security-Policy: {WebPage.Policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n",
+                "text/html");
+            return;
+        }
         if (_options.Lan && !HasToken(request))
         {
             await RespondAsync(stream, 401, ApiJson.Error("unauthorized", "Send the token from Settings as \"Authorization: Bearer <token>\"."), ct,
@@ -269,6 +297,16 @@ public sealed class LocalApiServer : IAsyncDisposable
             case "/api/v1/outputs/ac" or "/api/v1/outputs/dc":
                 await SwitchAsync(stream, request, request.Path.EndsWith("ac") ? Output.Ac : Output.Dc, ct);
                 break;
+            // Only for the web page: the window's own words and its chart, while Settings' Web page is on.
+            case "/api/v1/page" when _options.WebPage:
+                if (!await GetOnlyAsync(stream, request, ct)) break;
+                if (_data.View() is { } view) await RespondAsync(stream, 200, PageJson.View(view, DateTimeOffset.Now), ct);
+                else await RespondAsync(stream, 404, ApiJson.Error("not_found", "No such endpoint. See /api/v1."), ct);
+                break;
+            case "/api/v1/page/chart" when _options.WebPage:
+                if (!await GetOnlyAsync(stream, request, ct)) break;
+                await PageChartAsync(stream, request, ct);
+                break;
             case "/api/v1/events":
                 if (await GetOnlyAsync(stream, request, ct)) await StreamEventsAsync(stream, ct);
                 break;
@@ -276,6 +314,42 @@ public sealed class LocalApiServer : IAsyncDisposable
                 await RespondAsync(stream, 404, ApiJson.Error("not_found", "No such endpoint. See /api/v1."), ct);
                 break;
         }
+    }
+
+    /// <summary>
+    /// ?from=&amp;to= (Unix seconds, as far back as the history is kept, up to now), or ?seconds= for the last so
+    /// many; and ?width= (about how many points across).
+    /// </summary>
+    async Task PageChartAsync(Stream stream, HttpRequest request, CancellationToken ct)
+    {
+        static double? Number(HttpRequest r, string name) => r.Query.TryGetValue(name, out var s) && double.TryParse(s,
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && double.IsFinite(x) ? x : null;
+        var now = DateTimeOffset.Now;
+        var at = now.ToUnixTimeMilliseconds() / 1000.0;
+        var width = request.Query.TryGetValue("width", out var wt) && int.TryParse(wt, out var y) ? y : 400;
+        double from, to;
+        if (Number(request, "from") is { } f && Number(request, "to") is { } t)
+        {
+            to = Math.Min(t, at);
+            from = Math.Max(f, at - History.MaxKeep - 86400);
+        }
+        else
+        {
+            var seconds = Number(request, "seconds") ?? 3600;
+            to = at;
+            from = at - seconds;
+        }
+        if (to - from is < 60 or > History.MaxKeep + 86400 || width is < 20 or > 4000)
+        {
+            await RespondAsync(stream, 400, ApiJson.Error("bad_request",
+                "Give from and to (or seconds) for at least a minute of the history kept, and width 20 to 4000."), ct);
+            return;
+        }
+        var view = _data.View();
+        var points = _data.Gathering ? _data.History(at - from) : [];
+        var json = PageJson.Chart(points, from, to, now.Offset.TotalSeconds, view?.ChartTop, view?.CapacityWh, width,
+            _data.OtherStation, _data.PlanSpans(from, to));
+        await RespondAsync(stream, 200, json, ct);
     }
 
     /// <summary>
@@ -395,11 +469,22 @@ public sealed class LocalApiServer : IAsyncDisposable
         [503] = "Service Unavailable",
     };
 
-    internal static async Task RespondAsync(Stream stream, int status, string json, CancellationToken ct, string extraHeaders = "")
+    internal static async Task RespondAsync(Stream stream, int status, string json, CancellationToken ct, string extraHeaders = "",
+        string contentType = "application/json")
     {
         var body = Encoding.UTF8.GetBytes(json);
-        var head = $"HTTP/1.1 {status} {Reasons.GetValueOrDefault(status, "Error")}\r\nContent-Type: application/json; charset=utf-8\r\n" +
+        var head = $"HTTP/1.1 {status} {Reasons.GetValueOrDefault(status, "Error")}\r\nContent-Type: {contentType}; charset=utf-8\r\n" +
                    $"Content-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n{extraHeaders}\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
+        await stream.WriteAsync(body, ct);
+        await stream.FlushAsync(ct);
+    }
+
+    /// <summary>A file of the web page (an icon, the manifest): the same for everyone, so browsers may keep it a day.</summary>
+    static async Task RespondBytesAsync(Stream stream, byte[] body, string contentType, CancellationToken ct)
+    {
+        var head = $"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nCache-Control: max-age=86400\r\n" +
+                   "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
         await stream.WriteAsync(body, ct);
         await stream.FlushAsync(ct);

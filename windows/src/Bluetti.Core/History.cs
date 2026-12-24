@@ -15,7 +15,8 @@ using System.Text.Json.Serialization;
 namespace Bluetti.Core;
 
 /// <param name="T">Unix seconds.</param>
-public readonly record struct HistoryPoint(double T, double Input, double Output, double Soc);
+/// <param name="Volts">The grid voltage, averaged; not a number when the station didn't send one (0: the grid was off).</param>
+public readonly record struct HistoryPoint(double T, double Input, double Output, double Soc, double Volts = double.NaN);
 
 /// <summary>From <paramref name="From"/> on (Unix seconds; 0: from the start) the history came from station <paramref name="Id"/> ("AC500/serial").</summary>
 public readonly record struct StationSpan(double From, string Id);
@@ -132,9 +133,9 @@ public sealed class History
     sealed class Bucket(double minute)
     {
         public double Minute { get; } = minute;
-        public int N;
-        public double Input, Output, Soc;
-        public HistoryPoint Point => new(Minute + 30, Input / N, Output / N, Soc);
+        public int N, VoltsN;
+        public double Input, Output, Soc, Volts;
+        public HistoryPoint Point => new(Minute + 30, Input / N, Output / N, Soc, VoltsN > 0 ? Volts / VoltsN : double.NaN);
     }
 
     /// <summary>
@@ -223,11 +224,12 @@ public sealed class History
     }
 
     /// <summary>Adds a reading; false if it is not newer than the last one.</summary>
-    public bool Add(double t, double input, double output, double soc)
+    /// <param name="volts">The grid voltage; not a number when the station sends none, and then none is kept.</param>
+    public bool Add(double t, double input, double output, double soc, double volts = double.NaN)
     {
         if (t <= _last) return false;
         _last = t;
-        _raw.Add(new HistoryPoint(t, input, output, soc));
+        _raw.Add(new HistoryPoint(t, input, output, soc, volts));
         _raw.RemoveAll(p => p.T < t - RawWindow);
 
         var minute = Math.Floor(t / 60) * 60;
@@ -237,11 +239,17 @@ public sealed class History
         _bucket.Input += input;
         _bucket.Output += output;
         _bucket.Soc = soc;
+        if (double.IsFinite(volts))
+        {
+            _bucket.VoltsN++;
+            _bucket.Volts += volts;
+        }
         return true;
     }
 
+    /// <summary>Adds a reading, with its grid voltage when the station sends one (not when it hides a 0 V it can't mean).</summary>
     public bool Add(Reading r) =>
-        r.Soc is { } soc && Add(r.Updated.ToUnixTimeMilliseconds() / 1000.0, r.TotalIn, r.TotalOut, soc);
+        r.Soc is { } soc && Add(r.Updated.ToUnixTimeMilliseconds() / 1000.0, r.TotalIn, r.TotalOut, soc, r.GridVoltage ?? double.NaN);
 
     void Flush()
     {
@@ -499,8 +507,13 @@ public sealed class History
         return (all, stations);
     }
 
-    static void AppendLine(StringBuilder text, HistoryPoint p) =>
-        text.Append(CultureInfo.InvariantCulture, $"{p.T:0},{p.Input:0.#},{p.Output:0.#},{p.Soc:0.#}\n");
+    /// <summary>A minute: time, in, out, battery, and the grid voltage when there was one (older files have none).</summary>
+    static void AppendLine(StringBuilder text, HistoryPoint p)
+    {
+        text.Append(CultureInfo.InvariantCulture, $"{p.T:0},{p.Input:0.#},{p.Output:0.#},{p.Soc:0.#}");
+        if (double.IsFinite(p.Volts)) text.Append(CultureInfo.InvariantCulture, $",{p.Volts:0.#}");
+        text.Append('\n');
+    }
 
     /// <summary>Reads history.csv's text; null if it is not one.</summary>
     public static History? FromCsv(string text, double now, double keep = MinutesKeep)
@@ -541,11 +554,11 @@ public sealed class History
     static HistoryPoint? ParseLine(string line)
     {
         var f = line.TrimEnd('\r').Split(',');
-        if (f.Length != 4) return null;
-        var v = new double[4];
-        for (var i = 0; i < 4; i++)
+        if (f.Length is not (4 or 5)) return null;
+        var v = new double[f.Length];
+        for (var i = 0; i < f.Length; i++)
             if (!double.TryParse(f[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || !double.IsFinite(v[i])) return null;
-        return new HistoryPoint(v[0], v[1], v[2], v[3]);
+        return new HistoryPoint(v[0], v[1], v[2], v[3], f.Length == 5 ? v[4] : double.NaN);
     }
 
     internal sealed record FileBucket(double Minute, int N, double Input, double Output, double Soc);
@@ -612,36 +625,41 @@ public sealed class History
 /// <summary>
 /// 15 minutes of history older than two weeks, compacted: average power in and out, the highest
 /// minute out (so a kettle isn't averaged away), how many minutes had power coming in (the grid,
-/// or anything else charging), the battery at the start and the end, and the planned state.
+/// or anything else charging), the battery at the start and the end, the planned state, and the
+/// average grid voltage (not a number when the station sent none).
 /// </summary>
-public readonly record struct Quarter(double Start, float Input, float Output, float Peak, byte InMinutes, byte SocStart, byte SocEnd, byte Plan)
+public readonly record struct Quarter(double Start, float Input, float Output, float Peak, byte InMinutes, byte SocStart, byte SocEnd, byte Plan,
+    float Volts = float.NaN)
 {
     public const double Seconds = 15 * 60;
     /// <summary>The battery wasn't known.</summary>
     public const byte NoSoc = 255;
 
     /// <summary>For the chart and the averages: a point in the middle of the 15 minutes.</summary>
-    public HistoryPoint Point => new(Start + Seconds / 2, Input, Output, SocEnd == NoSoc ? double.NaN : SocEnd);
+    public HistoryPoint Point => new(Start + Seconds / 2, Input, Output, SocEnd == NoSoc ? double.NaN : SocEnd, Volts);
 
     public static Quarter From(double start, IReadOnlyList<HistoryPoint> minutes, byte plan)
     {
         static byte Soc(double s) => double.IsFinite(s) && s is >= 0 and <= 100 ? (byte)Math.Round(s) : NoSoc;
+        var volts = minutes.Where(p => double.IsFinite(p.Volts)).Select(p => p.Volts).ToList();
         return new Quarter(start, (float)minutes.Average(p => p.Input), (float)minutes.Average(p => p.Output), (float)minutes.Max(p => p.Output),
-            (byte)Math.Min(15, minutes.Count(p => p.Input > PowerAverage.IdleWatts)), Soc(minutes[0].Soc), Soc(minutes[^1].Soc), plan);
+            (byte)Math.Min(15, minutes.Count(p => p.Input > PowerAverage.IdleWatts)), Soc(minutes[0].Soc), Soc(minutes[^1].Soc), plan,
+            volts.Count > 0 ? (float)volts.Average() : float.NaN);
     }
 
     const uint Magic = 0x41484d50; // "PMHA"
-    const int Version = 1;
+    /// <summary>2 added the grid voltage; earlier builds skip it and still read the rest.</summary>
+    const int Version = 2;
     /// <summary>Bytes in each field of a row, by name: new fields go at the end, with a new version.</summary>
     static readonly (string Name, byte Size)[] Fields =
-        [("minute", 4), ("input", 4), ("output", 4), ("peak", 4), ("inMinutes", 1), ("socStart", 1), ("socEnd", 1), ("plan", 1)];
+        [("minute", 4), ("input", 4), ("output", 4), ("peak", 4), ("inMinutes", 1), ("socStart", 1), ("socEnd", 1), ("plan", 1), ("volts", 4)];
     /// <summary>A byte field that a file doesn't have.</summary>
     public const byte Unknown = 255;
 
     /// <summary>
     /// A month file: a gzip of a header (magic, format version, the station connected when it was
     /// written, the stations the rows came from and when each began, the fields with their sizes,
-    /// the size of a row, how many rows) and then the rows, 20 bytes each in version 1.
+    /// the size of a row, how many rows) and then the rows, 20 bytes each in version 1 and 24 in version 2.
     /// </summary>
     public static byte[] Pack(string device, IReadOnlyList<Quarter> quarters, IReadOnlyList<StationSpan>? stations = null)
     {
@@ -677,6 +695,7 @@ public readonly record struct Quarter(double Start, float Input, float Output, f
                 w.Write(q.SocStart);
                 w.Write(q.SocEnd);
                 w.Write(q.Plan);
+                w.Write(q.Volts);
             }
         }
         return output.ToArray();
@@ -722,7 +741,7 @@ public readonly record struct Quarter(double Start, float Input, float Output, f
                 r.BaseStream.ReadExactly(row);
                 var start = BitConverter.ToInt32(row, minuteAt) * 60.0;
                 list.Add(new Quarter(start, Float("input"), Float("output"), Float("peak"),
-                    Byte("inMinutes"), Byte("socStart"), Byte("socEnd"), at.ContainsKey("plan") ? row[at["plan"]] : (byte)0));
+                    Byte("inMinutes"), Byte("socStart"), Byte("socEnd"), at.ContainsKey("plan") ? row[at["plan"]] : (byte)0, Float("volts")));
             }
             list.Sort((a, b) => a.Start.CompareTo(b.Start));
             return (device, list, stations);
@@ -770,8 +789,9 @@ public static class HistoryMath
         for (var start = 0; start < pts.Count; start += size)
         {
             var chunk = pts.Skip(start).Take(size).ToList();
+            var volts = chunk.Where(p => double.IsFinite(p.Volts)).ToList();
             output.Add(new HistoryPoint(chunk.Average(p => p.T), chunk.Average(p => p.Input),
-                chunk.Average(p => p.Output), chunk[^1].Soc));
+                chunk.Average(p => p.Output), chunk[^1].Soc, volts.Count > 0 ? volts.Average(p => p.Volts) : double.NaN));
         }
         return output;
     }
@@ -966,7 +986,7 @@ public static class Files
 [JsonSerializable(typeof(AppSettings))]
 internal sealed partial class CoreJson : JsonSerializerContext;
 
-/// <summary>history.json of earlier builds, read once to carry it over.</summary>
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+/// <summary>history.json of earlier builds, read once to carry it over (a point without a grid voltage holds NaN).</summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals)]
 [JsonSerializable(typeof(History.FileData))]
 internal sealed partial class HistoryJson : JsonSerializerContext;

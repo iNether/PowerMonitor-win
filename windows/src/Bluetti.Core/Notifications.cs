@@ -36,6 +36,13 @@ public sealed class Notifier(Func<AppSettings> settings)
     (bool On, DateTimeOffset Since)? _gridCandidate;
     bool _everConnected, _disconnectArmed = true;
 
+    /// <summary>How long after a connection the notifications wait: the first readings can come before all of the station's values do.</summary>
+    public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
+
+    /// <summary>Whether the station connected less than <see cref="SettleTime"/> ago, when nothing it says is notified yet.</summary>
+    public static bool Settling(bool connected, DateTimeOffset? connectedAt, DateTimeOffset now) =>
+        connected && connectedAt is { } at && now - at < SettleTime;
+
     public List<Notice> Check(NoticeInput i)
     {
         var s = settings();

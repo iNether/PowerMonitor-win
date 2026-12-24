@@ -79,6 +79,13 @@ public sealed record AppSettings
 
     /// <summary>The taskbar text strip: off, on the left (where the weather goes), or next to the tray icons.</summary>
     public TaskbarText TaskbarText { get; set; } = TaskbarText.Off;
+    /// <summary>
+    /// The screen whose taskbar shows the strip: null for the main screen, <see cref="StripScreens.All"/> for every
+    /// screen, or a monitor's device path. New in 1.4.
+    /// </summary>
+    public string? TaskbarScreen { get; set; }
+    /// <summary>The chosen screen's name, for Settings to show while it isn't plugged in.</summary>
+    public string? TaskbarScreenName { get; set; }
 
     /// <summary>While the station charges from the grid, the taskbar text shows the grid voltage instead of power out.</summary>
     public bool TaskbarGridVoltage { get; set; } = true;
@@ -203,13 +210,15 @@ public sealed record AppSettings
     public int LocalApiPort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
     /// <summary>Also answer on the home network, not only on this PC; every request then needs the token.</summary>
     public bool LocalApiLan { get; set; }
+    /// <summary>Serve the web page at the API's address, for a phone's browser. Off by default. New in 1.4.</summary>
+    public bool LocalApiWebPage { get; set; }
     /// <summary>The API's token, made the first time the API is turned on; shown in Settings.</summary>
     public string? LocalApiToken { get; set; }
 
     /// <summary>The API's options, or null while it is off or has no token yet.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Bluetti.Core.LocalApi.ApiOptions? LocalApiOptions =>
-        LocalApi && !string.IsNullOrEmpty(LocalApiToken) ? new(LocalApiPort, LocalApiLan, LocalApiToken) : null;
+        LocalApi && !string.IsNullOrEmpty(LocalApiToken) ? new(LocalApiPort, LocalApiLan, LocalApiToken, LocalApiWebPage) : null;
 
     /// <summary>
     /// Allow remote control: apps with the API's token and Home Assistant may switch the AC

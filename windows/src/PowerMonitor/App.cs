@@ -29,7 +29,7 @@ sealed partial class App : Application, IXamlMetadataProvider
     SettingsWindow? _settingsWindow;
     HistoryWindow? _historyWindow;
     MenuWindow? _menu;
-    TaskbarStrip? _strip;
+    TaskbarStrips? _strip;
     DispatcherQueue? _ui;
     MemoryTrim? _trim;
     Notifier? _notifier;
@@ -97,14 +97,14 @@ sealed partial class App : Application, IXamlMetadataProvider
         {
             if (_notifier.RemoteSwitch(source, output, on, _host.StationName) is { } notice) Notify(notice);
         };
-        _strip = new TaskbarStrip(ui);
+        _strip = new TaskbarStrips(ui, () => _host?.Settings.TaskbarScreen);
         _strip.Clicked += ToggleFlyout;
         _strip.MenuRequested += ShowMenu;
         // Save in Settings starts over, as a relaunch would: choose the strip's place again.
         _host.SettingsApplied += () => _strip?.Resnap();
         // The only other times the taskbar can move: Explorer restarted, or the screens changed.
-        _tray.TaskbarCreatedAgain += () => _strip?.Resnap();
-        _tray.DisplayChanged += () => _strip?.Resnap();
+        _tray.TaskbarCreatedAgain += () => _strip?.ScreensChanged();
+        _tray.DisplayChanged += () => _strip?.ScreensChanged();
         // Signing out or shutting down: write the history, as Quit does.
         _tray.SessionEnding += () => _host?.SaveNow();
 
@@ -179,7 +179,9 @@ sealed partial class App : Application, IXamlMetadataProvider
     {
         if (_host is not { } host || _notifier is null || _quitting) return;
         var input = new NoticeInput(DateTimeOffset.Now, host.Connected ? host.Latest : null, host.Connected, host.ConnectingSince, host.StationName);
-        foreach (var notice in _notifier.Check(input)) Notify(notice);
+        // The first seconds after a connection the station's values are still coming in: nothing it says is notified yet.
+        if (!Notifier.Settling(host.Connected, host.ConnectedAt, input.Now))
+            foreach (var notice in _notifier.Check(input)) Notify(notice);
         if (_shutdown is { } shutdown && _shutdownWindow is null && shutdown.Check(input.Reading, host.Connected) && input.Reading?.Soc is { } soc)
             StartShutdown(host, shutdown, soc);
     }

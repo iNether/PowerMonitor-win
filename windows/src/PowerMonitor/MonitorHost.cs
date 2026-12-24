@@ -79,7 +79,18 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     public PowerAverage? Average => _monitor?.Average;
     public StationInfo? Station { get; private set; }
     public string? Problem { get; private set; }
-    public bool Connected { get; private set; }
+    bool _connected;
+    public bool Connected
+    {
+        get => _connected;
+        private set
+        {
+            if (value && !_connected) ConnectedAt = DateTimeOffset.Now;
+            _connected = value;
+        }
+    }
+    /// <summary>When the station last connected; the notifications wait a few seconds after it (<see cref="Notifier.Settling"/>).</summary>
+    public DateTimeOffset? ConnectedAt { get; private set; }
     /// <summary>A newer release of this build, found by the check at launch; null when there's none.</summary>
     public UpdateInfo? Update { get; set; }
     public string SourceText { get; private set; } = "";
@@ -498,6 +509,42 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     }
 
     ApiState IApiData.State() => new(Latest, Station, StationName, Connected, Problem, Estimate, DateTimeOffset.Now, _settings.RemoteControl);
+
+    /// <summary>The window's title: the station's name, else its model.</summary>
+    public string Title => StationName ?? Latest?.Model ?? Loc.T("Power station");
+
+    /// <summary>The few words beside Refresh: the problem, how long ago the last reading came, or that it's connecting.</summary>
+    public string StatusText(DateTimeOffset now) =>
+        Problem is { } p ? Format.Problem(p)
+        : LastReading is { } t ? Format.Ago(now - t) ?? ""
+        : Format.Connecting(now - (ConnectingSince ?? now));
+
+    /// <summary>Their tooltip: the whole problem, a sentence a line, or when the last reading came.</summary>
+    public string? StatusTip => Problem is { } full ? Format.ProblemLines(full)
+        : LastReading is { } at ? Loc.F("Last reading at {0}", at.ToString("HH:mm:ss")) : null;
+
+    /// <summary>The time until full or empty, with a capital: "Empty in 3 h 20 min".</summary>
+    public string EtaText => Format.Eta(Estimate) is { } eta ? char.ToUpper(eta[0], Loc.Culture) + eta[1..] : "";
+
+    /// <summary>"5-min average +120 W", or nothing before there is one.</summary>
+    public string AverageText => Average?.Net is { } net ? Loc.F("5-min average {0} W", net.ToString("+0;-0")) : "";
+
+    // The last capacity known stays while the station is away, so the chart doesn't jump.
+    double? _pageCapacity;
+
+    PageView? IApiData.View()
+    {
+        var r = Latest;
+        if (r?.CapacityWhNow is { } capacity) _pageCapacity = capacity;
+        return new PageView(Title, SourceText, r?.Soc, EtaText, AverageText, StatusText(DateTimeOffset.Now), StatusTip,
+            r is null ? [] : WindowRows.For(r, _settings.GridRange), Connected, Switching, _settings.RemoteControl, r,
+            _settings.ChartTopWatts, _pageCapacity, HistoryEarliest(), _settings.ChartRangeKept, PageOutageJson());
+    }
+
+    /// <summary>The schedule card for the web page, in the outages build; null here.</summary>
+    static string? PageOutageJson() => null;
+
+    string? IApiData.OtherStation(double t) => OtherStationAt(t);
 
     IReadOnlyList<HistoryPoint> IApiData.History(double seconds) => _settings.GatherData ? HistoryPoints(seconds) : [];
 
