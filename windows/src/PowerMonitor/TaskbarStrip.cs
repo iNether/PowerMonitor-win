@@ -52,7 +52,8 @@ sealed class TaskbarStrip : IDisposable
     // edge, and the strip, as its child, would sit on that sliver and take the mouse, so
     // hovering there didn't bring the taskbar back.
     static readonly WinEventProc HookProc = OnWinEvent;
-    static TaskbarStrip? _hooked;
+    // One strip for each taskbar it's on (Settings can put it on every screen's).
+    static readonly List<TaskbarStrip> Hooked = [];
     IntPtr _hook;
     IntPtr _trayArea;
     bool _movePending;
@@ -60,6 +61,10 @@ sealed class TaskbarStrip : IDisposable
     readonly TaskbarParts _parts = new();
     IntPtr _hwnd;
     IntPtr _taskbar;
+    bool _secondary;
+
+    /// <summary>The taskbar to sit on: the main screen's (Shell_TrayWnd) or another screen's (Shell_SecondaryTrayWnd).</summary>
+    public IntPtr Target { get; set; }
     TaskbarText _place = TaskbarText.Off;
     string _top = "", _bottom = "";
     StripPart? _topTail, _bottomTail;
@@ -205,8 +210,8 @@ sealed class TaskbarStrip : IDisposable
     void Layout(bool explorer = false)
     {
         if (_place == TaskbarText.Off) return;
-        var taskbar = FindWindowW("Shell_TrayWnd", null);
-        if (taskbar == IntPtr.Zero || !GetWindowRect(taskbar, out var bar)) return;
+        var taskbar = Target;
+        if (taskbar == IntPtr.Zero || !IsWindow(taskbar) || !GetWindowRect(taskbar, out var bar)) return;
         if (_hwnd == IntPtr.Zero || !IsWindow(_hwnd) || taskbar != _taskbar) Create(taskbar);
         if (_hwnd == IntPtr.Zero) return;
 
@@ -234,8 +239,9 @@ sealed class TaskbarStrip : IDisposable
         if (looking || (explorer && !_parts.Known)) _parts.Refresh(taskbar, barRect, force: !_parts.Asked);
         if (looking && !_lookAgain.IsRunning) _lookAgain.Start();
         else if (!looking) _lookAgain.Stop();
+        // Another screen's taskbar has no notification area of its own to measure, only the clock.
         var screenX = TaskbarLayout.X(_place, barRect, notify, _parts.Weather(barRect),
-            _centred ??= ReadIconsCentred(), width, scale);
+            _centred ??= ReadIconsCentred(), width, scale, _secondary ? 200 : 320);
 
         var p = new POINT { X = screenX, Y = bar.Top };
         ScreenToClient(taskbar, ref p);
@@ -610,6 +616,7 @@ sealed class TaskbarStrip : IDisposable
         }
         _hwnd = hwnd;
         _taskbar = taskbar;
+        _secondary = FindWindowW("Shell_TrayWnd", null) != taskbar;
         _drawn = default;
         _barHidden = false;
         Strips[hwnd] = this;
@@ -624,30 +631,35 @@ sealed class TaskbarStrip : IDisposable
         if (explorer == 0) return;
         _hook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, HookProc,
             explorer, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-        if (_hook != IntPtr.Zero) _hooked = this;
+        if (_hook != IntPtr.Zero) Hooked.Add(this);
     }
 
     void Unhook()
     {
         if (_hook != IntPtr.Zero) UnhookWinEvent(_hook);
         _hook = IntPtr.Zero;
-        if (_hooked == this) _hooked = null;
+        Hooked.Remove(this);
     }
 
     // Arrives on the UI thread (the one that set the hook), for every window Explorer moves:
     // only the taskbar and its tray area count. A slide comes as many events: one look per batch.
     static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
     {
-        if (_hooked is not { } strip || idObject != OBJID_WINDOW || idChild != 0) return;
-        if (hwnd != strip._taskbar && (hwnd != strip._trayArea || strip._trayArea == IntPtr.Zero)) return;
-        if (strip._movePending) return;
-        strip._movePending = true;
-        strip._ui.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        if (idObject != OBJID_WINDOW || idChild != 0) return;
+        foreach (var strip in Hooked)
         {
-            strip._movePending = false;
-            strip.WatchEdge();
-            strip.Layout(explorer: true);
-        });
+            if (strip._hook != hook) continue;
+            if (hwnd != strip._taskbar && (hwnd != strip._trayArea || strip._trayArea == IntPtr.Zero)) return;
+            if (strip._movePending) return;
+            strip._movePending = true;
+            strip._ui.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                strip._movePending = false;
+                strip.WatchEdge();
+                strip.Layout(explorer: true);
+            });
+            return;
+        }
     }
 
     void DestroyStrip()

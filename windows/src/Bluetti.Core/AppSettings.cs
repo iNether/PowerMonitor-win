@@ -79,6 +79,13 @@ public sealed record AppSettings
 
     /// <summary>The taskbar text strip: off, on the left (where the weather goes), or next to the tray icons.</summary>
     public TaskbarText TaskbarText { get; set; } = TaskbarText.Off;
+    /// <summary>
+    /// The screen whose taskbar shows the strip: null for the main screen, <see cref="StripScreens.All"/> for every
+    /// screen, or a monitor's device path. New in 1.4.
+    /// </summary>
+    public string? TaskbarScreen { get; set; }
+    /// <summary>The chosen screen's name, for Settings to show while it isn't plugged in.</summary>
+    public string? TaskbarScreenName { get; set; }
 
     /// <summary>While the station charges from the grid, the taskbar text shows the grid voltage instead of power out.</summary>
     public bool TaskbarGridVoltage { get; set; } = true;

@@ -168,6 +168,8 @@ sealed class SettingsWindow : Window
     readonly ComboBox _language = new() { Header = Loc.T("Language"), Width = 260 };
     readonly ToggleSwitch _gridOnStrip = new();
     readonly ToggleSwitch _batteryOnStrip = new();
+    // The screen whose taskbar shows the strip; each item's Tag is Settings' value (null: the main screen).
+    readonly ComboBox _stripScreen = new() { Header = Loc.T("Taskbar text on"), Width = 260 };
     readonly VoltageLimitsSlider _limits = new();
     readonly Button _gridDefaults = new() { Content = Loc.T("Use the defaults") };
     readonly TextBlock _gridWifiNote = new() { Style = Style("CaptionTextBlockStyle"), TextWrapping = TextWrapping.Wrap };
@@ -338,6 +340,8 @@ sealed class SettingsWindow : Window
         _strip.Items.Add(Loc.T("Left side of the taskbar"));
         _strip.Items.Add(Loc.T("Next to the tray icons"));
         Tip(_strip, Loc.T("Battery, time left and power, e.g. 62%   3:20, beside the weather. With left-aligned taskbar icons it goes next to the tray icons. The tray icon stays either way."));
+        Tip(_stripScreen, Loc.T("Which screen's taskbar shows the text. A screen that isn't plugged in, or has no taskbar, gives the main screen's until it's back. Other screens have a taskbar with Show my taskbar on all displays on, in Windows' taskbar settings."));
+        _strip.SelectionChanged += (_, _) => _stripScreen.Visibility = _strip.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         Describe(_stationOn, Loc.T("Power station"), null,
             Loc.T("Off: no Bluetooth or Wi-Fi. The taskbar and the window show only the planned outage timer."));
@@ -595,7 +599,7 @@ sealed class SettingsWindow : Window
         root.Children.Add(Group(Loc.T("Station"), _stationOn, _stationPanel));
         var readings = Group(Loc.T("Readings"), Pair(_interval, _intervalNote), _keepConnected, Pair(_packs, _packsNote), Pair(_efficiencyMode, _efficiencyNote), _efficiency, _gather, _showChart, _keep, _fit, _fitTop, _saveEvery);
         root.Children.Add(readings);
-        root.Children.Add(Group(Loc.T("Windows"), _strip, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
+        root.Children.Add(Group(Loc.T("Windows"), _strip, _stripScreen, _batteryOnStrip, _startup, _shutdownOnLow, _shutdownPercent, _language, _debugLog, Pair(_checkUpdates, _updateLink)));
         var grid = Group(Loc.T("Grid voltage"), Pair(_gridOnStrip, _gridWifiNote), _limits, _gridDefaults);
         root.Children.Add(grid);
         foreach (var e in new UIElement[] { _stationPanel, readings, grid, _batteryOnStrip, _stationNotices }) _stationOnly.Add(e);
@@ -712,6 +716,8 @@ sealed class SettingsWindow : Window
         _keep.IsEnabled = _gather.IsOn;
         _startup.IsOn = Startup.IsOn;
         _strip.SelectedIndex = (int)_draft.TaskbarText;
+        ShowScreens(_draft.TaskbarScreen, _draft.TaskbarScreenName);
+        _stripScreen.Visibility = _strip.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
         _language.SelectedIndex = Loc.Languages.ToList().IndexOf(_draft.Language) + 1;
         _gridOnStrip.IsOn = _draft.TaskbarGridVoltage;
         _batteryOnStrip.IsOn = _draft.TaskbarBatteryIcon;
@@ -1466,6 +1472,9 @@ sealed class SettingsWindow : Window
             InverterEfficiency = double.IsNaN(_efficiency.Value) ? AppSettings.DefaultEfficiency
                 : (int)Math.Clamp(Math.Round(_efficiency.Value), AppSettings.MinEfficiency, AppSettings.MaxEfficiency),
             TaskbarText = _strip.SelectedIndex is >= 0 and <= 2 ? (TaskbarText)_strip.SelectedIndex : TaskbarText.Off,
+            TaskbarScreen = (_stripScreen.SelectedItem as ComboBoxItem)?.Tag as string,
+            TaskbarScreenName = (_stripScreen.SelectedItem as ComboBoxItem)?.Tag is string and not StripScreens.All
+                ? ScreenName(_stripScreen.SelectedItem as ComboBoxItem) : null,
             Language = _language.SelectedIndex > 0 ? Loc.Languages[_language.SelectedIndex - 1] : "",
         };
         if (_host.Station?.Serial is { } serial && _packs.Visibility == Visibility.Visible && !double.IsNaN(_packs.Value))
@@ -1705,6 +1714,45 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>A tooltip on hover, also read out by screen readers.</summary>
+    /// <summary>
+    /// The screens with a taskbar now: the main screen, each other screen by its number and the monitor's name,
+    /// every screen when there's more than one, and the chosen one marked as not connected while it's away.
+    /// </summary>
+    void ShowScreens(string? chosen, string? chosenName)
+    {
+        _stripScreen.Items.Clear();
+        _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.T("Main screen"), Tag = null });
+        var taskbars = Screens.Taskbars();
+        var others = taskbars.Where(t => !t.Screen.Main).ToList();
+        for (var i = 0; i < others.Count; i++)
+        {
+            var t = others[i];
+            // DataContext keeps the monitor's name, saved with the choice for when it isn't plugged in.
+            var item = new ComboBoxItem { Content = Loc.F("Screen {0}: {1}", i + 2, t.Name), Tag = t.Screen.Id, DataContext = t.Name };
+            _stripScreen.Items.Add(item);
+            // The monitor's own name ("DELL U2720Q") comes a moment later from Windows.
+            var number = i + 2;
+            _ = Screens.FriendlyNameAsync(t.Screen.Id).ContinueWith(task =>
+            {
+                if (task.Result is { } name) DispatcherQueue.TryEnqueue(() =>
+                {
+                    item.Content = Loc.F("Screen {0}: {1}", number, name);
+                    item.DataContext = name;
+                });
+            }, TaskScheduler.Default);
+        }
+        if (taskbars.Count > 1) _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.T("Every screen"), Tag = StripScreens.All });
+        if (chosen is not null && chosen != StripScreens.All && others.All(t => !string.Equals(t.Screen.Id, chosen, StringComparison.OrdinalIgnoreCase)))
+            _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.F("{0} (not connected)", chosenName ?? "?"), Tag = chosen, DataContext = chosenName });
+        if (chosen == StripScreens.All && taskbars.Count <= 1)
+            _stripScreen.Items.Add(new ComboBoxItem { Content = Loc.T("Every screen"), Tag = StripScreens.All });
+        _stripScreen.SelectedItem = _stripScreen.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(x => string.Equals(x.Tag as string, chosen, StringComparison.OrdinalIgnoreCase)) ?? _stripScreen.Items[0];
+    }
+
+    /// <summary>The chosen screen's monitor name, kept for when it isn't plugged in.</summary>
+    static string? ScreenName(ComboBoxItem? item) => item?.DataContext as string;
+
     static void Tip(FrameworkElement target, string text)
     {
         ToolTipService.SetToolTip(target, text);
