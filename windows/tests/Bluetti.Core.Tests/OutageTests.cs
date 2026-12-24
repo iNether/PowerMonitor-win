@@ -477,8 +477,8 @@ public class OutageTests
         Assert.DoesNotContain("OutageOnly", d.ToJson());
 
         // The schedule's colours: null keeps the theme's, one that can't be read goes back to null.
-        // An outage is dark grey unless Settings says otherwise (1.4); the rest follow the theme.
-        Assert.Equal(new ScheduleColours(Off: OutageColour.OffDefault), d.ScheduleColours);
+        // From 1.4: power on #4F9445, an outage #595959 and a possible one #C47300, unless Settings says otherwise.
+        Assert.Equal(new ScheduleColours("#4F9445", "#595959", "#C47300"), d.ScheduleColours);
         var schedule = AppSettings.FromJson(new AppSettings { ScheduleOnColour = "#00AA00", ScheduleOffColour = "grey", ScheduleMaybeColour = "#FF9500" }.ToJson())!;
         Assert.Equal(new ScheduleColours("#00AA00", OutageColour.OffDefault, "#FF9500"), schedule.ScheduleColours);
         Assert.DoesNotContain("\"ScheduleColours\"", d.ToJson());

@@ -302,17 +302,18 @@ public sealed record AppSettings
     public string OutageSoonColour { get; set; } = OutageColour.SoonDefault;
     /// <summary>The plain bolt, while the timer counts down to the power coming back.</summary>
     public string OutageBackColour { get; set; } = OutageColour.BackDefault;
-    /// <summary>The schedule's power-on colour, "#RRGGBB"; null for the theme's green.</summary>
+    /// <summary>The schedule's power-on colour, "#RRGGBB"; null for <see cref="OutageColour.OnDefault"/> (#4F9445, from 1.4; the theme's green before).</summary>
     public string? ScheduleOnColour { get; set; }
     /// <summary>The schedule's outage colour; null for <see cref="OutageColour.OffDefault"/> (#595959, from 1.4; the secondary text colour before).</summary>
     public string? ScheduleOffColour { get; set; }
-    /// <summary>The schedule's possible-outage colour; null for orange.</summary>
+    /// <summary>The schedule's possible-outage colour; null for <see cref="OutageColour.MaybeDefault"/> (#C47300, from 1.4; orange before).</summary>
     public string? ScheduleMaybeColour { get; set; }
     /// <summary>Tomorrow's guessed outage hours; null for <see cref="OutageColour.GuessDefault"/>. New in 1.4.</summary>
     public string? ScheduleGuessColour { get; set; }
     /// <summary>The schedule colours together, with the outage's default filled in.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public ScheduleColours ScheduleColours => new(ScheduleOnColour, ScheduleOffColour ?? OutageColour.OffDefault, ScheduleMaybeColour, ScheduleGuessColour);
+    public ScheduleColours ScheduleColours => new(ScheduleOnColour ?? OutageColour.OnDefault, ScheduleOffColour ?? OutageColour.OffDefault,
+        ScheduleMaybeColour ?? OutageColour.MaybeDefault, ScheduleGuessColour);
     /// <summary>Outage-only mode is on: planned outages on and the station off.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OutageOnly => OutagesOn && !StationOn;

@@ -365,12 +365,12 @@ sealed class SettingsWindow : Window
             () => Parsed(_backColour) ?? Colors.Transparent));
         // The schedule's colours: the ring, the bars and the day list in the window.
         var scheduleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        scheduleButtons.Children.Add(ColourButton(Loc.T("Power on"), Loc.T("Power on, in the schedule. Default: green."),
-            () => _onColour, v => _onColour = v, null, () => Parsed(_onColour) ?? ThemeColour("SystemFillColorSuccessBrush")));
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Power on"), Loc.T("Power on, in the schedule. Default: green, #4F9445."),
+            () => _onColour, v => _onColour = v, null, () => Parsed(_onColour ?? OutageColour.OnDefault) ?? ThemeColour("SystemFillColorSuccessBrush")));
         scheduleButtons.Children.Add(ColourButton(Loc.T("Outage"), Loc.T("Outages, in the schedule. Default: dark grey, #595959."),
             () => _offColour, v => _offColour = v, null, () => Parsed(_offColour ?? OutageColour.OffDefault) ?? Colors.Gray));
-        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: orange."),
-            () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
+        scheduleButtons.Children.Add(ColourButton(Loc.T("Possible outage"), Loc.T("Possible outages, in the schedule. Default: dark orange, #C47300."),
+            () => _maybeColour, v => _maybeColour = v, null, () => Parsed(_maybeColour ?? OutageColour.MaybeDefault) ?? Windows.UI.Color.FromArgb(255, 0xFF, 0x95, 0x00)));
         _scheduleColours.Children.Add(new TextBlock { Text = Loc.T("Schedule colours") });
         _scheduleColours.Children.Add(scheduleButtons);
         Describe(_timerColour, Loc.T("Colour the outage timer too"), null,

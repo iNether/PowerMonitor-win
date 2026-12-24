@@ -14,6 +14,10 @@ public static class OutageColour
     public const string BackDefault = "#FF9624";
     /// <summary>An outage in the schedule, unless Settings has another colour for it.</summary>
     public const string OffDefault = "#595959";
+    /// <summary>The schedule's power on, from 1.4 (the theme's green before).</summary>
+    public const string OnDefault = "#4F9445";
+    /// <summary>The schedule's possible outage, from 1.4 (orange, #FF9500, before).</summary>
+    public const string MaybeDefault = "#C47300";
     /// <summary>Tomorrow's guessed outage hours, unless Settings has another colour for them.</summary>
     public const string GuessDefault = "#FF9624";
 
@@ -31,7 +35,7 @@ public static class OutageColour
 
 /// <summary>
 /// The schedule's colours, shared by the ring, the bars, the day list, the charts and the web page.
-/// Null keeps the default: the theme's green with power, orange (#FF9500) for a possible outage and
-/// #FF9624 for tomorrow's guess. <see cref="AppSettings.ScheduleColours"/> fills in #595959 for an outage.
+/// Null keeps the default: #FF9624 for tomorrow's guess. <see cref="AppSettings.ScheduleColours"/> fills in
+/// #4F9445 for power on, #595959 for an outage and #C47300 for a possible outage.
 /// </summary>
 public sealed record ScheduleColours(string? On = null, string? Off = null, string? Maybe = null, string? Guess = null);
