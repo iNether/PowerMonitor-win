@@ -37,6 +37,15 @@ public class WebPageScriptTests
         }
     }
 
+    [Fact]
+    public void TheAppsIconOpensTheProjectPage()
+    {
+        var html = WebPage.Html();
+        Assert.Contains("<a class=\"app\" id=\"app\" href=\"https://github.com/iNether/PowerMonitor-win\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/icon.svg\" alt=\"\"></a>", html);
+        Assert.DoesNotContain("__PROJECT__", html);
+        Assert.Contains("\"github\":\"Power Monitor on GitHub\"", html);
+    }
+
     static string? Node()
     {
         var names = OperatingSystem.IsWindows() ? new[] { "node.exe" } : ["node"];

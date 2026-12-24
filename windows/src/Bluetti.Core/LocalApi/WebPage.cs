@@ -57,6 +57,9 @@ public static class WebPage
  "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
 """;
 
+    /// <summary>The project's page on GitHub, which the app's icon at the top of the page opens, as in the window.</summary>
+    public const string ProjectPage = "https://github.com/" + UpdateCheck.Repository;
+
     /// <summary>
     /// The page's own words, in the app's language. Most of what it shows comes ready in the window's words
     /// from /api/v1/page; these are the few the page puts together itself.
@@ -69,6 +72,7 @@ public static class WebPage
         ["inN"] = Loc.T("In {0}"),
         ["outN"] = Loc.T("Out {0}"),
         ["batteryN"] = Loc.T("Battery {0}%"),
+        ["github"] = Loc.T("Power Monitor on GitHub"),
         ["gridN"] = Loc.T("Grid {0}"),
         ["v"] = Loc.T("V"),
         ["other"] = Loc.T("From {0}, not this station"),
@@ -97,7 +101,7 @@ public static class WebPage
         // Inside a <script> block: escape "<" so no word can end the block.
         var json = JsonSerializer.Serialize(words, Relaxed).Replace("<", "\\u003c");
         var lang = Loc.Culture.Name;
-        return Template.Replace("__LANG__", lang).Replace("__WORDS__", json);
+        return Template.Replace("__LANG__", lang).Replace("__PROJECT__", ProjectPage).Replace("__WORDS__", json);
     }
 
     static readonly JsonSerializerOptions Relaxed = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -130,7 +134,10 @@ body { margin:0; font:14px/1.43 "Segoe UI Variable Text","Segoe UI",system-ui,-a
 main { max-width:520px; margin:0 auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
 .head { display:flex; gap:12px; align-items:center; }
-.head > div:first-child { flex:1; min-width:0; }
+.head > .names { flex:1; min-width:0; }
+.app { flex:none; align-self:flex-start; display:flex; align-items:center; justify-content:center; width:36px; height:36px; margin:-6px -4px 0 -8px; border-radius:4px; }
+.app:hover { background:var(--sel); }
+.app img { width:22px; height:22px; display:block; }
 h1 { font-size:16px; font-weight:600; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .caption { color:var(--muted); font-size:12px; }
 .strong { font-weight:600; }
@@ -198,7 +205,8 @@ input { font:inherit; width:100%; padding:8px; border:1px solid var(--line); bor
 </section>
 <section class="card" id="station" hidden>
   <div class="head">
-    <div><h1 id="title">Power Monitor</h1><div class="caption" id="source"></div></div>
+    <a class="app" id="app" href="__PROJECT__" target="_blank" rel="noopener noreferrer"><img src="/icon.svg" alt=""></a>
+    <div class="names"><h1 id="title">Power Monitor</h1><div class="caption" id="source"></div></div>
     <div class="ring" id="ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32" fill="none" stroke="var(--track)" stroke-width="4"/>
       <circle id="arc" cx="36" cy="36" r="32" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 999"/></svg><b id="percent">—</b></div>
   </div>
@@ -739,6 +747,7 @@ canvas.addEventListener("wheel", e => {
   }
 }, { passive: false });
 document.addEventListener("pointerdown", e => { if (touch && e.target !== canvas && pointer != null) { pointer = null; hideTip(); draw(); } });
+$("app").title = W.github; $("app").setAttribute("aria-label", W.github);
 $("kIn").textContent = W.in; $("kOut").textContent = W.out; $("kBat").textContent = W.battery;
 canvas.setAttribute("aria-label", W.chart);
 canvas.setAttribute("role", "img");

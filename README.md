@@ -256,7 +256,8 @@ to move), and a double-click to go back. Settings shows a
 link with the token in it; open it once on your phone or another computer (with
 **Answer on the home network** on) and the browser keeps the token, so later
 `http://<PC address>:8765/` is enough. The page has the app's icon, also when added
-to a phone's home screen. The page itself holds no readings and needs
+to a phone's home screen; the icon beside the station's name opens Power Monitor's
+page on GitHub, as in the window. The page itself holds no readings and needs
 no token; everything it shows comes from the API with the token (the page reads the
 window's own words from `/api/v1/page`, which is there only for the page and may
 change between versions). The output switches show where the window has them; they work
