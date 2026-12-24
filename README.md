@@ -539,10 +539,11 @@ FOSSiBOT з [brightems_ble](https://github.com/aogden24-byte/brightems_ble) (MIT
 [jackerymon](https://github.com/charlieh0tel/jackerymon) (MIT або Apache-2.0) і
 [private_jack](https://github.com/porcupin26/private_jack) (MIT).
 
-All their notices, and the libraries' licences, are in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which also comes with every download.
-The app collects nothing about you: see the [privacy policy](PRIVACY.md).
+Усі їхні повідомлення про авторські права та ліцензії бібліотек зібрано в
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), який також додається до кожного
+завантаження. Застосунок нічого про вас не збирає: див. [політику конфіденційності](PRIVACY.md)
+(англійською).
 
-Power Monitor is an unofficial app, not affiliated with, endorsed by or sponsored by
-BLUETTI or any other maker named here, or by any grid operator. Their names are used
-only to say which devices the app works with, and are the trademarks of their owners.
+Power Monitor — неофіційний застосунок, не пов'язаний із BLUETTI, іншими згаданими тут
+виробниками чи операторами мереж і не схвалений ними. Їхні назви вжито лише для того,
+щоб сказати, з якими пристроями працює застосунок; це торговельні марки їхніх власників.
