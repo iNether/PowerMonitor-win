@@ -155,7 +155,7 @@ public static class HomeAssistant
             if (device.Model is { } model) w.WriteString("model", model);
             w.WriteEndObject();
             w.WriteStartObject("origin");
-            w.WriteString("name", "Power Monitor");
+            w.WriteString("name", "PowerMonitor");
             w.WriteString("support_url", "https://github.com/iNether/PowerMonitor-win");
             w.WriteEndObject();
             w.WriteEndObject();

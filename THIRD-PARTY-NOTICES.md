@@ -1,6 +1,6 @@
 # Third-party notices
 
-Power Monitor for Windows is free software under the GNU General Public License,
+PowerMonitor for Windows is free software under the GNU General Public License,
 version 2 or (at your option) any later version; see [LICENSE](LICENSE). Its source is at
 https://github.com/iNether/PowerMonitor-win. It started as a port of
 [bluetti-mac](https://github.com/boglab33/bluetti-mac) by boglab33 (GPL-2.0-or-later).
@@ -8,7 +8,7 @@ https://github.com/iNether/PowerMonitor-win. It started as a port of
 Parts of it come from, or follow, the projects below. Their notices are kept here, as
 their licences ask, and this file ships with every download of the app.
 
-Power Monitor is not affiliated with, endorsed by or sponsored by BLUETTI, EcoFlow,
+PowerMonitor is not affiliated with, endorsed by or sponsored by BLUETTI, EcoFlow,
 Anker, Jackery, DJI, ALLPOWERS, FOSSiBOT, Victron Energy, Huawei, Deye, Sofar, Solis,
 Growatt, Zendure, Voltronic, any battery maker or any Ukrainian grid operator. Their
 names are used only to say which devices and schedules the app works with; they are

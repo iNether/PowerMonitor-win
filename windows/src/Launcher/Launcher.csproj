@@ -20,8 +20,8 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <StackTraceSupport>false</StackTraceSupport>
     <OptimizationPreference>Size</OptimizationPreference>
-    <Product>Power Monitor</Product>
-    <AssemblyTitle>Power Monitor</AssemblyTitle>
+    <Product>PowerMonitor</Product>
+    <AssemblyTitle>PowerMonitor</AssemblyTitle>
     <ApplicationIcon>..\PowerMonitor\Assets\PowerMonitor.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

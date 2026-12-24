@@ -38,7 +38,7 @@ public static class ApiJson
             Text(w, "brand", (r?.Brand ?? Brand.Bluetti).DisplayName());
             Text(w, "model", r?.Model ?? s.Station?.Model);
             Text(w, "name", s.Name);
-            // Stands for the serial number without giving it away: another Power Monitor keeps its settings by it.
+            // Stands for the serial number without giving it away: another PowerMonitor keeps its settings by it.
             Text(w, "id", s.Station?.Serial is { } serial ? DeviceId(serial) : null);
             Text(w, "kind", r is null ? null : r.IsInverter ? "inverter" : r.IsBattery ? "battery" : "station");
             w.WriteEndObject();
@@ -191,7 +191,7 @@ public static class ApiJson
     public static string Index(bool outages) => Write(w =>
     {
         w.WriteNumber("schema", Schema);
-        w.WriteString("app", "Power Monitor");
+        w.WriteString("app", "PowerMonitor");
         w.WriteStartArray("endpoints");
         w.WriteStringValue("/api/v1/status");
         w.WriteStringValue("/api/v1/history?minutes=60");

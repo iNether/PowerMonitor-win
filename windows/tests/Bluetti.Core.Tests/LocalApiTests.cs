@@ -290,7 +290,7 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Contains("default-src 'none'", page.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
         var html = await page.Content.ReadAsStringAsync();
-        Assert.Contains("<title>Power Monitor</title>", html);
+        Assert.Contains("<title>PowerMonitor</title>", html);
         Assert.DoesNotContain(Token, html);
         // The readings, the history and the event stream still need the token on the home network.
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/status", lan.Port))).StatusCode);
@@ -305,7 +305,7 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Contains("<svg", svg);
         Assert.DoesNotContain("<filter", svg); // Safari draws a filter in an <img> blurry
         var manifest = JsonDocument.Parse(await _http.GetStringAsync(Url("/manifest.webmanifest", lan.Port))).RootElement;
-        Assert.Equal("Power Monitor", manifest.GetProperty("name").GetString());
+        Assert.Equal("PowerMonitor", manifest.GetProperty("name").GetString());
         Assert.Equal("any maskable", manifest.GetProperty("icons")[0].GetProperty("purpose").GetString());
         Assert.Contains("apple-touch-icon", html);
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/favicon.ico", lan.Port))).StatusCode);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The countdown before Power Monitor shuts the PC down for a low battery (Settings, off by
+// The countdown before PowerMonitor shuts the PC down for a low battery (Settings, off by
 // default; open apps are closed, see SystemShutdown): a small window on top of the others with the seconds left, Cancel, and Shut
 // down now. It stops by itself if the battery starts charging or the option is turned off.
 
@@ -28,7 +28,7 @@ sealed class ShutdownWindow : Window
     public ShutdownWindow(double soc, Func<bool> stillLow)
     {
         _stillLow = stillLow;
-        Title = "Power Monitor";
+        Title = "PowerMonitor";
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
         _detail.Text = Loc.F("The station's battery is at {0}%.", Math.Round(soc)) + " " + Loc.T("Open apps will be closed, and unsaved work will be lost.");

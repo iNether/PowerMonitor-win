@@ -25,7 +25,7 @@ sealed class HistoryWindow : Window
     public HistoryWindow(MonitorHost host, Func<double, double, IEnumerable<ChartBand>>? bands = null)
     {
         _host = host;
-        Title = Loc.T("Power Monitor history");
+        Title = Loc.T("PowerMonitor history");
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
         _chart = new HistoryChart(host.HistoryPoints, host.HistoryEarliest, () => History.MaxKeep, 320,

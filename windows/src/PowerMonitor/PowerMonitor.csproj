@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Power Monitor: the tray app (milestone 6). Named so it can take other
+    PowerMonitor: the tray app (milestone 6). Named so it can take other
     brands later; Bluetti is the only one for now. WinUI 3 with the UI built in code,
     no XAML files, so the C# compiles anywhere; the app itself runs on Windows 11.
     Unpackaged. The Windows App SDK runtime ships with the app; .NET does not:
