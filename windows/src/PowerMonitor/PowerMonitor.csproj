@@ -59,6 +59,9 @@
   <ItemGroup>
     <Content Include="Assets\PowerMonitor.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\PowerMonitor-64.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The licence and the third-party notices go with every download, as the licences ask. -->
+    <Content Include="..\..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
     <!-- The source drawing stays out of the download. -->
     <Content Remove="Assets\PowerMonitor.svg" />
     <None Remove="Assets\PowerMonitor.svg" />
