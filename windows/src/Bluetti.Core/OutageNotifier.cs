@@ -16,7 +16,7 @@ public sealed class OutageNotifier(Func<AppSettings> settings)
     {
         var s = settings();
         var notices = new List<Notice>();
-        var text = station ?? "Power Monitor";
+        var text = station ?? "PowerMonitor";
         // Forget outages long past, so the sets stay small.
         _warned.RemoveWhere(t => t < i.Now.AddDays(-2));
         _short.RemoveWhere(t => t < i.Now.AddDays(-2));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Another Power Monitor: what one PC's local API serves, read back by another PC.
+// Another PowerMonitor: what one PC's local API serves, read back by another PC.
 
 using System.Net;
 using System.Text;

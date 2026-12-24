@@ -27,7 +27,7 @@ Only what you set up, and only to do what you asked:
 - **EcoFlow's servers,** only if you choose EcoFlow over the internet, with the keys
   you enter (they are kept encrypted for your Windows account).
 - **Your MQTT broker,** only if you turn on Home Assistant.
-- **Another Power Monitor** on your network, only if you choose that connection.
+- **Another PowerMonitor** on your network, only if you choose that connection.
 - **GitHub,** to check for a newer version, unless you turn that off (the Microsoft
   Store package doesn't check; the Store updates it).
 

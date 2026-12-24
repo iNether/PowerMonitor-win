@@ -143,7 +143,7 @@ sealed partial class App : Application, IXamlMetadataProvider
         if (found is null || _quitting || _host is null) return;
         _host.Update = found;
         if (_host.Settings.UpdateNotified == found.Text) return;
-        _tray?.Notify(Loc.F("Power Monitor {0} is available", found.Text),
+        _tray?.Notify(Loc.F("PowerMonitor {0} is available", found.Text),
             Loc.T("Click to open its page on GitHub, where you can download it."));
         _lastWasUpdate = true;
         _host.Remember(s => s with { UpdateNotified = found.Text });
@@ -310,7 +310,7 @@ sealed partial class App : Application, IXamlMetadataProvider
             : OutageColour.Parse(timer.GridOff ? s.OutageBackColour : s.OutageSoonColour);
         var crossed = OutageText.BoltCrossed(outage) == true;
         _tray.Update(IconArt.DrawBolt(_tray.IconSize, light, crossed, colour),
-            "Power Monitor\n" + OutageText.OnlyTooltip(outage, timer));
+            "PowerMonitor\n" + OutageText.OnlyTooltip(outage, timer));
         _strip?.SetBattery(null, false);
         _strip?.SetInlineBolt(null);
         _strip?.SetTimerOnly(true);
@@ -348,7 +348,7 @@ sealed partial class App : Application, IXamlMetadataProvider
                 new(Loc.T("Settings..."), ShowSettings, "\uE713"),
                 new(Loc.T("Refresh now"), host.Refresh, "\uE72C"),
                 MenuEntry.Separator,
-                new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
+                new(Loc.T("Quit PowerMonitor"), () => _ = QuitAsync(), "\uE7E8"),
             ]);
             return;
         }
@@ -368,7 +368,7 @@ sealed partial class App : Application, IXamlMetadataProvider
             // Only once one is set up in Settings: most people have none.
             .. saved.RemoteHost is not { } otherPc ? Array.Empty<MenuEntry>() :
             [
-                new(Loc.F("Read Power Monitor at {0}", otherPc), () => _ = host.UseAsync(Connection.Remote),
+                new(Loc.F("Read PowerMonitor at {0}", otherPc), () => _ = host.UseAsync(Connection.Remote),
                     Checked: settings.Connection == Connection.Remote, Group: "connection"),
             ],
             // Only once its keys are saved in Settings.
@@ -384,7 +384,7 @@ sealed partial class App : Application, IXamlMetadataProvider
                     Checked: settings.Connection == Connection.Inverter, Group: "connection"),
             ],
             MenuEntry.Separator,
-            new(Loc.T("Quit Power Monitor"), () => _ = QuitAsync(), "\uE7E8"),
+            new(Loc.T("Quit PowerMonitor"), () => _ = QuitAsync(), "\uE7E8"),
         ]);
     }
 

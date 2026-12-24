@@ -64,7 +64,7 @@ public static class WebPage
 
     // Added to a phone's home screen, the page opens on its own, with the app's icon and name.
     const string Manifest = """
-{"name":"Power Monitor","short_name":"Power Monitor","start_url":"/","scope":"/","display":"standalone","background_color":"#202020","theme_color":"#0078D4",
+{"name":"PowerMonitor","short_name":"PowerMonitor","start_url":"/","scope":"/","display":"standalone","background_color":"#202020","theme_color":"#0078D4",
  "icons":[{"src":"/icon-192.png?v=__ICONS__","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png?v=__ICONS__","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/icon.svg?v=__ICONS__","sizes":"any","type":"image/svg+xml"}]}
 """;
 
@@ -83,7 +83,7 @@ public static class WebPage
         ["inN"] = Loc.T("In {0}"),
         ["outN"] = Loc.T("Out {0}"),
         ["batteryN"] = Loc.T("Battery {0}%"),
-        ["github"] = Loc.T("Power Monitor on GitHub"),
+        ["github"] = Loc.T("PowerMonitor on GitHub"),
         ["gridN"] = Loc.T("Grid {0}"),
         ["v"] = Loc.T("V"),
         ["other"] = Loc.T("From {0}, not this station"),
@@ -91,13 +91,13 @@ public static class WebPage
         ["w"] = Loc.T("W"),
         ["kw"] = Loc.T("kW"),
         ["switchFailed"] = Loc.T("Could not switch the {0} output: {1}"),
-        ["remoteOff"] = Loc.T("To switch the outputs from here, turn on Allow remote control under Other apps in Power Monitor's Settings."),
+        ["remoteOff"] = Loc.T("To switch the outputs from here, turn on Allow remote control under Other apps in PowerMonitor's Settings."),
         ["open"] = Loc.T("Open"),
         ["token"] = Loc.T("Token"),
         ["chart"] = Loc.T("History chart"),
-        ["ask"] = Loc.T("Paste the token from Power Monitor's Settings, under Local API."),
-        ["refused"] = Loc.T("That token didn't work. Copy the link or the token again from Power Monitor's Settings."),
-        ["lost"] = Loc.T("Power Monitor isn't answering. Trying again…"),
+        ["ask"] = Loc.T("Paste the token from PowerMonitor's Settings, under Local API."),
+        ["refused"] = Loc.T("That token didn't work. Copy the link or the token again from PowerMonitor's Settings."),
+        ["lost"] = Loc.T("PowerMonitor isn't answering. Trying again…"),
     };
 
     /// <summary>
@@ -132,8 +132,8 @@ public static class WebPage
 <link rel="icon" href="/favicon.ico?v=__ICONS__" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__ICONS__">
 <link rel="manifest" href="/manifest.webmanifest?v=__ICONS__">
-<meta name="apple-mobile-web-app-title" content="Power Monitor">
-<title>Power Monitor</title>
+<meta name="apple-mobile-web-app-title" content="PowerMonitor">
+<title>PowerMonitor</title>
 <style>
 :root { --bg:#f3f3f3; --card:#fbfbfb; --text:#1b1b1b; --muted:#5d5d5d; --line:#e5e5e5; --track:#d6d6d6;
   --accent:#005fb8; --green:#0f7b0f; --orange:#ff9500; --blue:#0a84ff; --sky:#64d2ff; --warning:#9d5d00; --danger:#c42b1c;
@@ -217,7 +217,7 @@ input { font:inherit; width:100%; padding:8px; border:1px solid var(--line); bor
 <section class="card" id="station" hidden>
   <div class="head">
     <a class="app" id="app" href="__PROJECT__" target="_blank" rel="noopener noreferrer"><img src="/icon.svg?v=__ICONS__" alt=""></a>
-    <div class="names"><h1 id="title">Power Monitor</h1><div class="caption" id="source"></div></div>
+    <div class="names"><h1 id="title">PowerMonitor</h1><div class="caption" id="source"></div></div>
     <div class="ring" id="ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32" fill="none" stroke="var(--track)" stroke-width="4"/>
       <circle id="arc" cx="36" cy="36" r="32" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 999"/></svg><b id="percent">—</b></div>
   </div>
