@@ -166,7 +166,7 @@ sealed class SettingsWindow : Window
     readonly ToggleSwitch _startup = new() { Header = Loc.T("Start with Windows") };
     readonly ComboBox _strip = new() { Header = Loc.T("Battery text on the taskbar"), Width = 260 };
     // Search: each card's rows sit in hosts that show while the row is shown and matches what's typed.
-    readonly AutoSuggestBox _search = new() { PlaceholderText = Loc.T("Search settings"), QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly AutoSuggestBox _search = new() { PlaceholderText = Loc.T("Search settings"), QueryIcon = new SymbolIcon(Symbol.Find), Width = 240, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _noMatch = new() { Text = Loc.T("No settings found"), Visibility = Visibility.Collapsed };
     readonly List<(StackPanel Group, string Title, List<(Border Host, UIElement Row)> Rows)> _groups = [];
     string _query = "";
@@ -591,11 +591,17 @@ sealed class SettingsWindow : Window
 
         // Sections sit on cards, as in Windows 11 Settings.
         var root = new StackPanel { Padding = new Thickness(24, 20, 24, 20), Spacing = 20 };
-        root.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle") });
-        // Type a setting's name in the app's language or in English; Ctrl+F goes here.
+        // The title, with the search box at the right of its line. Type a setting's name in the app's
+        // language or in English; Ctrl+F goes there.
+        var title = new Grid { ColumnSpacing = 16 };
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        title.Children.Add(new TextBlock { Text = Loc.T("Settings"), Style = Style("TitleTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center });
         AutomationProperties.SetName(_search, Loc.T("Search settings"));
         _search.TextChanged += (_, _) => Filter(_search.Text);
-        root.Children.Add(_search);
+        Grid.SetColumn(_search, 1);
+        title.Children.Add(_search);
+        root.Children.Add(title);
         root.Children.Add(_noMatch);
         _stationPanel.Children.Add(Pair(_name, _nameNote));
         _stationPanel.Children.Add(Pair(_model, _capacityNote));
