@@ -22,7 +22,9 @@ public static class WebPage
 
     /// <summary>
     /// The page's icons and its web app manifest, served without the token like the page: the app's own
-    /// icon (PowerMonitor/Assets/PowerMonitor.svg) for the tab, and PNGs of it for a phone's home screen.
+    /// icon (PowerMonitor/Assets/PowerMonitor.svg, with a sharp shadow in place of the blurred one, which
+    /// Safari draws soft) for the tab and the top of the page, and PNGs for a phone's home screen. Those fill
+    /// the whole square, with no corners or border of their own, since the phone rounds them itself.
     /// Null for any other address.
     /// </summary>
     public static (byte[] Body, string Type)? Asset(string path) => path switch
@@ -54,7 +56,7 @@ public static class WebPage
     // Added to a phone's home screen, the page opens on its own, with the app's icon and name.
     const string Manifest = """
 {"name":"Power Monitor","short_name":"Power Monitor","start_url":"/","scope":"/","display":"standalone","background_color":"#202020","theme_color":"#0078D4",
- "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+ "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
 """;
 
     /// <summary>The project's page on GitHub, which the app's icon at the top of the page opens, as in the window.</summary>
