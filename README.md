@@ -238,8 +238,12 @@ the firewall. **New token** makes a new one; apps with the old one stop working.
 opens the app's window in a browser: the battery ring, the time until full or
 empty, the same rows as the window (input and output with AC and DC, the grid
 voltage in yellow or red outside your limits, the AC mode), the output switches and
-the chart on the window's scale, with its spans and a tooltip under your finger,
-updated as readings come in. Settings shows a
+the chart on the window's scale, with its spans, updated as readings come in. On
+a phone, one finger on the chart reads the values (the page still scrolls up and
+down), two fingers pinch to zoom and slide to move along, and a double tap goes
+back to the span. With a mouse it works as in the window: drag across to zoom in,
+drag with the right button to move along, the wheel to zoom (Shift with the wheel
+to move), and a double-click to go back. Settings shows a
 link with the token in it; open it once on your phone or another computer (with
 **Answer on the home network** on) and the browser keeps the token, so later
 `http://<PC address>:8765/` is enough. The page itself holds no readings and needs
@@ -270,7 +274,7 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 | `/api/v1/outputs/ac`, `/api/v1/outputs/dc` | `POST` with `{"on": true}` or `{"on": false}` switches the output, with **Allow remote control** on. See [Remote control](#remote-control). |
 | `/api/v1` | The list of addresses (also `/` while **Web page** is off). |
 | `/` | With **Web page** on: the web page, without the token. |
-| `/api/v1/page`, `/api/v1/page/chart?seconds=` | With **Web page** on: what the page shows, in the window's words. Only for the page; it may change between versions. |
+| `/api/v1/page`, `/api/v1/page/chart?from=&to=` | With **Web page** on: what the page shows, in the window's words. Only for the page; it may change between versions. |
 
 `/api/v1/status` looks like this:
 

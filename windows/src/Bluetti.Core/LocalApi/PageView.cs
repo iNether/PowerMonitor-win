@@ -4,7 +4,6 @@
 // Only for the page: served while Settings' Web page is on, and not part of the API's
 // promised shape.
 
-using System.Globalization;
 using System.Text.Json;
 
 namespace Bluetti.Core.LocalApi;
@@ -83,6 +82,8 @@ public static class PageJson
         ApiJson.Number(w, "custom", v.ChartTop);
         ApiJson.Number(w, "capacityWh", v.CapacityWh);
         w.WriteNumber("home", v.HomeSpan);
+        // How far back the chart can move.
+        w.WriteNumber("earliest", Math.Round(Math.Max(v.Earliest, now.ToUnixTimeMilliseconds() / 1000.0 - History.MaxKeep), 1));
         w.WriteStartArray("spans");
         foreach (var (seconds, label, isAll) in Spans(v.Earliest, now.ToUnixTimeMilliseconds() / 1000.0))
         {
@@ -104,38 +105,28 @@ public static class PageJson
 
     /// <summary>
     /// The chart from <paramref name="from"/> to <paramref name="to"/> (Unix seconds), drawn as the window
-    /// draws it: the watt axis's top and gridlines on its square-root scale, the time marks and their
-    /// labels in the PC's time, and the readings broken at gaps and thinned to about
-    /// <paramref name="width"/> points. Each point is [time, in, out, battery %, other station or null].
+    /// draws it: the watt axis's top and gridlines on its square-root scale, and the readings broken at gaps
+    /// and thinned to about <paramref name="width"/> points, with one point past each edge so the lines reach
+    /// them. Each point is [time, in, out, battery %, other station or null]. The page puts the time marks
+    /// itself, since it zooms and moves the chart between fetches.
     /// </summary>
     /// <param name="offset">The PC's offset from UTC at <paramref name="to"/>, in seconds.</param>
     public static string Chart(IReadOnlyList<HistoryPoint> all, double from, double to, double offset, double? custom, double? capacityWh,
-        int width, Func<double, string?>? other, IReadOnlyList<PagePlan> plan, CultureInfo culture) => ApiJson.Write(w =>
+        int width, Func<double, string?>? other, IReadOnlyList<PagePlan> plan) => ApiJson.Write(w =>
     {
-        var points = all.Where(p => p.T >= from && p.T <= to).ToList();
+        var points = new ChartView(from, to).Inside(all);
         var top = ChartScale.Top(custom, capacityWh, points.Count == 0 ? 0 : points.Max(p => Math.Max(p.Input, p.Output)));
         w.WriteNumber("schema", ApiJson.Schema);
         w.WriteNumber("from", Math.Round(from, 3));
         w.WriteNumber("to", Math.Round(to, 3));
         w.WriteNumber("offset", offset);
         w.WriteNumber("top", Math.Round(top, 2));
-        w.WriteBoolean("days", to - from > 24 * 3600);
         w.WriteStartArray("lines");
         foreach (var watts in ChartScale.GridWatts(top))
         {
             w.WriteStartObject();
             w.WriteNumber("height", Math.Round(ChartScale.WattHeight(watts, top), 4));
             w.WriteString("label", ChartScale.Label(watts));
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
-        w.WriteStartArray("ticks");
-        var format = ChartScale.TickFormat(to - from);
-        foreach (var t in ChartScale.TimeTicks(from, to, offset))
-        {
-            w.WriteStartObject();
-            w.WriteNumber("time", Math.Round(t, 3));
-            w.WriteString("label", DateTimeOffset.FromUnixTimeMilliseconds((long)(t * 1000)).ToOffset(TimeSpan.FromSeconds(offset)).ToString(format, culture));
             w.WriteEndObject();
         }
         w.WriteEndArray();

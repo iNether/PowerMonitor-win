@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-using System.Globalization;
 using System.Text.Json;
 using Bluetti.Core.LocalApi;
 using Xunit;
@@ -43,18 +42,16 @@ public class PageViewTests
         // A reading a minute, with a 20-minute gap in the middle.
         var points = Enumerable.Range(0, 61).Select(i => from + i * 60).Where(t => t < from + 1200 || t > from + 2400)
             .Select(t => new HistoryPoint(t, 300, 150, 60)).ToList();
-        points.Add(new HistoryPoint(from - 600, 5000, 5000, 60)); // before the span: not drawn, not counted
+        // Before the span: two readings, of which only the last comes along, so the line reaches the edge.
+        points.InsertRange(0, [new HistoryPoint(from - 2400, 5000, 5000, 60), new HistoryPoint(from - 30, 300, 150, 60)]);
         var plan = new List<PagePlan> { new(from - 7200, from + 1800, "off"), new(from + 1800, to + 7200, "on"), new(to + 7200, to + 9000, "maybe") };
         var json = JsonDocument.Parse(PageJson.Chart(points, from, to, 7200, null, 3072, 300,
-            t => t < from + 600 ? "AC300" : null, plan, CultureInfo.InvariantCulture)).RootElement;
+            t => t < from + 600 ? "AC300" : null, plan)).RootElement;
         Assert.Equal(3072, json.GetProperty("top").GetDouble());
-        Assert.False(json.GetProperty("days").GetBoolean());
         // The window's gridlines on the square-root scale: 200, 800 and 1800 W, then the top.
         Assert.Equal(["200 W", "800 W", "1.8 kW", "3.07 kW"], json.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("label").GetString()));
         Assert.Equal(Math.Sqrt(800.0 / 3072), json.GetProperty("lines")[1].GetProperty("height").GetDouble(), 3);
-        // Time marks every 15 minutes in the PC's time (UTC+2 here), away from the edges.
-        var ticks = json.GetProperty("ticks").EnumerateArray().Select(t => t.GetProperty("label").GetString()).ToList();
-        Assert.All(ticks, t => Assert.Matches(@"^\d\d:(00|15|30|45)$", t));
+        // The page puts the time marks in the PC's time (UTC+2 here) itself.
         Assert.Equal(7200, json.GetProperty("offset").GetDouble());
         // Two runs, broken at the gap.
         var runs = json.GetProperty("runs").EnumerateArray().ToList();

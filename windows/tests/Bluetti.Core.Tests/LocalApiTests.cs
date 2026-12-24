@@ -335,6 +335,13 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal(2048, JsonDocument.Parse(await chart.Content.ReadAsStringAsync()).RootElement.GetProperty("top").GetDouble());
         Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?seconds=1&token={Token}", lan.Port))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?seconds=3600&width=5&token={Token}", lan.Port))).StatusCode);
+        // A stretch zoomed or moved to: from and to.
+        var to = DateTimeOffset.Now.ToUnixTimeSeconds() - 7200;
+        var moved = JsonDocument.Parse(await _http.GetStringAsync(Url($"/api/v1/page/chart?from={to - 1800}&to={to}&width=300&token={Token}", lan.Port))).RootElement;
+        Assert.Equal(to - 1800, moved.GetProperty("from").GetDouble());
+        Assert.Equal(to, moved.GetProperty("to").GetDouble());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.GetAsync(Url($"/api/v1/page/chart?from={to}&to={to + 10}&token={Token}", lan.Port))).StatusCode);
+        Assert.True(json.GetProperty("chart").GetProperty("earliest").GetDouble() > 0);
     }
 
     [Fact]
