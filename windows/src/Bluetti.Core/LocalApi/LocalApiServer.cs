@@ -236,11 +236,16 @@ public sealed class LocalApiServer : IAsyncDisposable
             return;
         }
         // The web page holds no readings, so it comes without the token; it asks for it and reads the rest with it.
-        if (_options.WebPage && request.Path is "/" or "/index.html" or "/favicon.ico")
+        if (_options.WebPage && WebPage.Asset(request.Path) is { } asset)
         {
             if (!await GetOnlyAsync(stream, request, ct)) return;
-            if (request.Path == "/favicon.ico") await RespondAsync(stream, 404, "", ct, contentType: "text/plain");
-            else await RespondAsync(stream, 200, WebPage.Html(_data.PageWords()), ct,
+            await RespondBytesAsync(stream, asset.Body, asset.Type, ct);
+            return;
+        }
+        if (_options.WebPage && request.Path is "/" or "/index.html")
+        {
+            if (!await GetOnlyAsync(stream, request, ct)) return;
+            await RespondAsync(stream, 200, WebPage.Html(_data.PageWords()), ct,
                 $"Content-Security-Policy: {WebPage.Policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n",
                 "text/html");
             return;
@@ -470,6 +475,16 @@ public sealed class LocalApiServer : IAsyncDisposable
         var body = Encoding.UTF8.GetBytes(json);
         var head = $"HTTP/1.1 {status} {Reasons.GetValueOrDefault(status, "Error")}\r\nContent-Type: {contentType}; charset=utf-8\r\n" +
                    $"Content-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n{extraHeaders}\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
+        await stream.WriteAsync(body, ct);
+        await stream.FlushAsync(ct);
+    }
+
+    /// <summary>A file of the web page (an icon, the manifest): the same for everyone, so browsers may keep it a day.</summary>
+    static async Task RespondBytesAsync(Stream stream, byte[] body, string contentType, CancellationToken ct)
+    {
+        var head = $"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nCache-Control: max-age=86400\r\n" +
+                   "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
         await stream.WriteAsync(body, ct);
         await stream.FlushAsync(ct);

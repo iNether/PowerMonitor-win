@@ -9,6 +9,8 @@
     <EmbeddedResource Include="Data\modbus-tcp.json" LogicalName="Bluetti.Core.Data.modbus-tcp.json" />
     <!-- Translations: Strings\<lang>.json, read by Loc. -->
     <EmbeddedResource Include="Strings\*.json" LogicalName="Bluetti.Core.Strings.%(Filename).json" />
+    <!-- The web page's icons: the app's icon (PowerMonitor/Assets/PowerMonitor.svg), and PNGs rendered from it. -->
+    <EmbeddedResource Include="LocalApi\Icons\*" LogicalName="Bluetti.Core.Icons.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- USB and RS485 adapters for the serial inverters. Microsoft's own package; works on Linux too. -->

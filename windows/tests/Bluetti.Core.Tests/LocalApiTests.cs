@@ -296,6 +296,16 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/status", lan.Port))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Url("/api/v1/history", lan.Port))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url($"/api/v1/status?token={Token}", lan.Port))).StatusCode);
+        // The app's icon and the manifest for a phone's home screen come without the token too.
+        var icon = await _http.GetAsync(Url("/icon-192.png", lan.Port));
+        Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
+        Assert.Equal("image/png", icon.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, (await icon.Content.ReadAsByteArrayAsync())[..4]);
+        Assert.Contains("<svg", await _http.GetStringAsync(Url("/icon.svg", lan.Port)));
+        var manifest = JsonDocument.Parse(await _http.GetStringAsync(Url("/manifest.webmanifest", lan.Port))).RootElement;
+        Assert.Equal("Power Monitor", manifest.GetProperty("name").GetString());
+        Assert.Contains("apple-touch-icon", html);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/favicon.ico", lan.Port))).StatusCode);
         // The page is read only: a POST to it isn't served.
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.PostAsync(Url("/", lan.Port), new StringContent(""))).StatusCode);
     }

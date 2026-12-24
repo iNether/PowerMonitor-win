@@ -18,7 +18,44 @@ public static class WebPage
     /// server only. No other site, frame, form or link target.
     /// </summary>
     public const string Policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; " +
-                                 "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+                                 "img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+    /// <summary>
+    /// The page's icons and its web app manifest, served without the token like the page: the app's own
+    /// icon (PowerMonitor/Assets/PowerMonitor.svg) for the tab, and PNGs of it for a phone's home screen.
+    /// Null for any other address.
+    /// </summary>
+    public static (byte[] Body, string Type)? Asset(string path) => path switch
+    {
+        "/favicon.ico" => (Icon("icon-32.png"), "image/png"),
+        "/icon.svg" => (Icon("icon.svg"), "image/svg+xml"),
+        "/apple-touch-icon.png" => (Icon("icon-180.png"), "image/png"),
+        "/icon-192.png" => (Icon("icon-192.png"), "image/png"),
+        "/icon-512.png" => (Icon("icon-512.png"), "image/png"),
+        "/manifest.webmanifest" => (Encoding.UTF8.GetBytes(Manifest), "application/manifest+json"),
+        _ => null,
+    };
+
+    static readonly Dictionary<string, byte[]> Icons = [];
+
+    static byte[] Icon(string name)
+    {
+        lock (Icons)
+        {
+            if (Icons.TryGetValue(name, out var bytes)) return bytes;
+            using var stream = typeof(WebPage).Assembly.GetManifestResourceStream("Bluetti.Core.Icons." + name)
+                ?? throw new InvalidOperationException("Missing icon " + name);
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return Icons[name] = ms.ToArray();
+        }
+    }
+
+    // Added to a phone's home screen, the page opens on its own, with the app's icon and name.
+    const string Manifest = """
+{"name":"Power Monitor","short_name":"Power Monitor","start_url":"/","scope":"/","display":"standalone","background_color":"#202020","theme_color":"#0078D4",
+ "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+""";
 
     /// <summary>
     /// The page's own words, in the app's language. Most of what it shows comes ready in the window's words
@@ -73,6 +110,12 @@ public static class WebPage
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0078D4">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Power Monitor">
 <title>Power Monitor</title>
 <style>
 :root { --bg:#f3f3f3; --card:#fbfbfb; --text:#1b1b1b; --muted:#5d5d5d; --line:#e5e5e5; --track:#d6d6d6;
