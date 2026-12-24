@@ -45,7 +45,7 @@ public interface IApiData
     /// is on, and logs it. <paramref name="source"/> says who asked, for control.log.
     /// </summary>
     Task<SwitchResult> SwitchAsync(Output output, bool on, string source, CancellationToken ct) =>
-        Task.FromResult(SwitchResult.Refused("remote_control_off", "Remote control is off in Power Monitor's Settings."));
+        Task.FromResult(SwitchResult.Refused("remote_control_off", "Remote control is off in PowerMonitor's Settings."));
 
     /// <summary>Settings' Allow remote control.</summary>
     bool RemoteControl => false;
@@ -75,7 +75,7 @@ public sealed record ApiOptions(int Port, bool Lan, string Token, bool WebPage =
 
 public sealed class LocalApiServer : IAsyncDisposable
 {
-    /// <summary>The most minutes /api/v1/history gives: two weeks, all the minutes a Power Monitor keeps.</summary>
+    /// <summary>The most minutes /api/v1/history gives: two weeks, all the minutes a PowerMonitor keeps.</summary>
     public const int MaxHistoryMinutes = 14 * 24 * 60;
 
     public const int DefaultPort = 8765;
@@ -371,7 +371,7 @@ public sealed class LocalApiServer : IAsyncDisposable
         }
         if (!_data.RemoteControl)
         {
-            await RespondAsync(stream, 403, ApiJson.Error("remote_control_off", "Remote control is off in Power Monitor's Settings."), ct);
+            await RespondAsync(stream, 403, ApiJson.Error("remote_control_off", "Remote control is off in PowerMonitor's Settings."), ct);
             return;
         }
         if (!(request.Headers.GetValueOrDefault("Content-Type") ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase))

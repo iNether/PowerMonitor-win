@@ -74,7 +74,7 @@ public sealed class History
 
     /// <summary>
     /// What a station is known by wherever it's read from: the API's device id (a hash of the serial)
-    /// for "AC500/serial", the same for "AC500/pm-id" read from another Power Monitor.
+    /// for "AC500/serial", the same for "AC500/pm-id" read from another PowerMonitor.
     /// </summary>
     public static string StationKey(string id)
     {
@@ -93,7 +93,7 @@ public sealed class History
         _quarters.GroupBy(q => MonthOf(q.Start)).Select(g => (g.Key, g.Count())).ToList();
 
     /// <summary>
-    /// Adds 15-minute buckets from elsewhere (another Power Monitor) for stretches that have none here
+    /// Adds 15-minute buckets from elsewhere (another PowerMonitor) for stretches that have none here
     /// and are older than the minutes kept, with the stations they came from. Returns how many were added.
     /// </summary>
     public int ImportQuarters(IEnumerable<Quarter> quarters, IEnumerable<StationSpan> stations, double now)
@@ -314,7 +314,7 @@ public sealed class History
     }
 
     /// <summary>
-    /// Adds minutes from elsewhere (another Power Monitor's history) where none are kept here, so the
+    /// Adds minutes from elsewhere (another PowerMonitor's history) where none are kept here, so the
     /// chart has them too; those older than <see cref="Keep"/> are compacted into 15-minute buckets.
     /// Returns how many were added; the file is then written afresh.
     /// </summary>

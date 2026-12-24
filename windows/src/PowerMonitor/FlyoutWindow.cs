@@ -83,7 +83,7 @@ sealed class FlyoutWindow : Window
     public FlyoutWindow(MonitorHost host)
     {
         _host = host;
-        Title = "Power Monitor";
+        Title = "PowerMonitor";
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
@@ -607,7 +607,7 @@ sealed class FlyoutWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Power Monitor",
+            Title = "PowerMonitor",
             Content = message,
             CloseButtonText = "OK",
             DefaultButton = ContentDialogButton.Close,
@@ -631,7 +631,7 @@ sealed class FlyoutWindow : Window
             Width = 36, Height = 36, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
         };
-        var tip = Loc.T("Power Monitor on GitHub");
+        var tip = Loc.T("PowerMonitor on GitHub");
         ToolTipService.SetToolTip(button, tip);
         AutomationProperties.SetName(button, tip);
         button.Click += (_, _) =>

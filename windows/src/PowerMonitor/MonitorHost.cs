@@ -136,7 +136,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             if (string.IsNullOrWhiteSpace(_settings.RemoteHost) || string.IsNullOrEmpty(token))
             {
                 Problem = string.IsNullOrWhiteSpace(_settings.RemoteHost) || _settings.RemoteTokenProtected is null
-                    ? Loc.T("No address or token set for the other Power Monitor")
+                    ? Loc.T("No address or token set for the other PowerMonitor")
                     : Loc.T("The saved token can't be read on this PC; enter it again in Settings.");
                 Post();
                 return;
@@ -144,7 +144,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
             var remote = new RemoteSource(new RemoteAddress(_settings.RemoteHost.Trim(), _settings.RemotePort, token));
             _remote = remote;
             source = remote;
-            SourceText = Loc.F("Power Monitor at {0}", _settings.RemoteHost.Trim());
+            SourceText = Loc.F("PowerMonitor at {0}", _settings.RemoteHost.Trim());
         }
         else if (_settings.Connection == Connection.EcoFlowCloud)
         {
@@ -312,7 +312,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
 
     RemoteSource? _remote;
 
-    /// <summary>The other Power Monitor's last day, for the chart: what this PC hasn't gathered itself.</summary>
+    /// <summary>The other PowerMonitor's last day, for the chart: what this PC hasn't gathered itself.</summary>
     async Task ImportRemoteHistoryAsync(RemoteSource remote)
     {
         if (!_settings.GatherData) return;
@@ -325,7 +325,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                 added = _history.Import(points, DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0);
                 _unsaved |= added > 0;
             }
-            if (added > 0) ConnectionLog.Write($"Took {added} minutes of history from the other Power Monitor.");
+            if (added > 0) ConnectionLog.Write($"Took {added} minutes of history from the other PowerMonitor.");
 
             // Older history in 15-minute steps: only the months the other PC has more of, so after
             // the first time it's mostly the month under way.
@@ -343,12 +343,12 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                     _unsaved |= n > 0;
                 }
             }
-            if (steps > 0) ConnectionLog.Write($"Took {steps} older 15-minute steps of history from the other Power Monitor.");
+            if (steps > 0) ConnectionLog.Write($"Took {steps} older 15-minute steps of history from the other PowerMonitor.");
             if (added > 0 || steps > 0) Post();
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or HttpRequestException)
         {
-            ConnectionLog.Write($"The other Power Monitor's history: {e.Message}");
+            ConnectionLog.Write($"The other PowerMonitor's history: {e.Message}");
         }
     }
 
@@ -397,7 +397,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
         }
     }
 
-    const string WindowSource = "Power Monitor window";
+    const string WindowSource = "PowerMonitor window";
 
     /// <summary>Another app or Home Assistant switched an output (on the UI thread): who, and to what.</summary>
     public event Action<Output, bool, string>? RemoteSwitched;
@@ -409,11 +409,11 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
     {
         SwitchResult result;
         if (!_settings.RemoteControl)
-            result = SwitchResult.Refused("remote_control_off", "Remote control is off in Power Monitor's Settings.");
+            result = SwitchResult.Refused("remote_control_off", "Remote control is off in PowerMonitor's Settings.");
         else if (!Connected || Latest is not { } reading || _monitor is null)
-            result = SwitchResult.Refused("not_connected", "Power Monitor isn't connected to the station.");
+            result = SwitchResult.Refused("not_connected", "PowerMonitor isn't connected to the station.");
         else if (!reading.CanSwitch.Contains(output))
-            result = SwitchResult.Refused("not_switchable", "This station can't switch that output from Power Monitor.");
+            result = SwitchResult.Refused("not_switchable", "This station can't switch that output from PowerMonitor.");
         else if (Switching)
             result = SwitchResult.Refused("busy", "An output is being switched; try again in a few seconds.");
         else
@@ -433,7 +433,7 @@ sealed class MonitorHost : IAsyncDisposable, IApiData
                         done.TrySetResult(SwitchResult.Refused("failed", StationMonitor.ShortMessage(e)));
                     }
                 }))
-                return SwitchResult.Refused("failed", "Power Monitor is closing.");
+                return SwitchResult.Refused("failed", "PowerMonitor is closing.");
             return await done.Task.WaitAsync(ct);
         }
         ControlLog.Write(source, output, on, result);

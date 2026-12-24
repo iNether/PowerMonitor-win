@@ -1,4 +1,4 @@
-# Power Monitor for Windows (windows/ folder). The repository is Windows-only.
+# PowerMonitor for Windows (windows/ folder). The repository is Windows-only.
 name: Windows
 
 on:
@@ -43,7 +43,7 @@ jobs:
               -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o "out/$rid"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: Publish Power Monitor (tray app)
+      - name: Publish PowerMonitor (tray app)
         shell: pwsh
         run: |
           # The download holds PowerMonitor.exe (a small native launcher) and a

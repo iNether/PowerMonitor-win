@@ -179,7 +179,7 @@ sealed class SettingsWindow : Window
         _host = host;
         _ui = DispatcherQueue.GetForCurrentThread();
         _draft = host.Settings;
-        Title = Loc.T("Power Monitor settings");
+        Title = Loc.T("PowerMonitor settings");
         AppIcon.Apply(AppWindow);
         SystemBackdrop = new MicaBackdrop();
 
@@ -219,9 +219,9 @@ sealed class SettingsWindow : Window
             ShowEfficiency();
         };
         Describe(_api, Loc.T("Local API"), null,
-            Loc.T("Lets other apps and scripts read what Power Monitor reads, as JSON over HTTP. The README lists what it serves."));
+            Loc.T("Lets other apps and scripts read what PowerMonitor reads, as JSON over HTTP. The README lists what it serves."));
         Describe(_apiLan, Loc.T("Answer on the home network"),
-            Loc.T("Other devices need the token. Windows may ask to let Power Monitor through the firewall."),
+            Loc.T("Other devices need the token. Windows may ask to let PowerMonitor through the firewall."),
             Loc.T("Off: only apps on this PC can reach it."));
         Describe(_apiWeb, Loc.T("Web page"),
             Loc.T("The readings, the outputs and the chart in a browser, on your phone or another computer. Open the link below once; the browser keeps the token."),
@@ -267,7 +267,7 @@ sealed class SettingsWindow : Window
         webRow.Children.Add(_webCopy);
         _apiPanel.Children.Add(webRow);
         Describe(_mqtt, Loc.T("Home Assistant over MQTT"), null,
-            Loc.T("Sends what Power Monitor reads to an MQTT broker, where Home Assistant finds the station by itself. Only reads."));
+            Loc.T("Sends what PowerMonitor reads to an MQTT broker, where Home Assistant finds the station by itself. Only reads."));
         Describe(_mqttTls, Loc.T("Encrypt with TLS"), null, Loc.T("The broker needs a certificate Windows trusts."));
         Describe(_remote, Loc.T("Allow remote control"),
             Loc.T("Apps with the token and Home Assistant can switch the AC and DC outputs. Turning one off cuts power to what's plugged in, without asking."),
@@ -298,7 +298,7 @@ sealed class SettingsWindow : Window
         _connection.Items.Add("Bluetooth");
         _connection.Items.Add("Wi-Fi");
         _connection.Items.Add(Loc.T("Inverter on the network or a cable (experimental)"));
-        _connection.Items.Add(Loc.T("Another Power Monitor on the home network"));
+        _connection.Items.Add(Loc.T("Another PowerMonitor on the home network"));
         _connection.Items.Add(Loc.T("EcoFlow over the internet (experimental)"));
         _connection.SelectionChanged += (_, _) => ShowConnection();
 
@@ -312,7 +312,7 @@ sealed class SettingsWindow : Window
         // Windows' language first, then each language by its own name.
         _language.Items.Add(Loc.T("Same as Windows"));
         foreach (var l in Loc.Languages) _language.Items.Add(Loc.NativeNames[l]);
-        Tip(_language, Loc.T("Power Monitor restarts to switch the language."));
+        Tip(_language, Loc.T("PowerMonitor restarts to switch the language."));
         Describe(_debugLog, Loc.T("Debug log"), null,
             Loc.T("For reporting a problem: connection steps and errors go to connection.log, and where the taskbar text sits to taskbar.log, in the settings folder. Serial numbers and Bluetooth addresses are hidden. Off: neither file is written."));
 
@@ -334,7 +334,7 @@ sealed class SettingsWindow : Window
         _notifyLow.Toggled += (_, _) => _lowPercent.Visibility = _notifyLow.IsOn ? Visibility.Visible : Visibility.Collapsed;
         _notifyCharged.Toggled += (_, _) => _chargedPercent.Visibility = _notifyCharged.IsOn ? Visibility.Visible : Visibility.Collapsed;
         Describe(_checkUpdates, Loc.T("Check for updates"), Loc.F("This is version {0}.", UpdateCheck.Show(Channel.Current)),
-            Loc.T("Once each time Power Monitor starts, it asks GitHub whether a newer release of this build is out, and tells you. Nothing is downloaded or installed."));
+            Loc.T("Once each time PowerMonitor starts, it asks GitHub whether a newer release of this build is out, and tells you. Nothing is downloaded or installed."));
         if (_host.Update is { } update)
         {
             _updateLink.Content = Loc.F("Version {0} is available on GitHub", update.Text);
@@ -386,14 +386,14 @@ sealed class SettingsWindow : Window
         _wifiPanel.Children.Add(_test);
         _wifiPanel.Children.Add(_testStatus);
 
-        // Another Power Monitor
+        // Another PowerMonitor
         var otherRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         otherRow.Children.Add(_otherHost);
         otherRow.Children.Add(_otherPort);
         _otherPanel.Children.Add(otherRow);
         _otherPanel.Children.Add(_otherToken);
         _otherPanel.Children.Add(_otherNote);
-        _otherNote.Text = Loc.T("On the other PC, turn on Local API and Answer on the home network under Other apps in Power Monitor's Settings, then copy its token here. The outputs can be switched from here only if that PC allows remote control.");
+        _otherNote.Text = Loc.T("On the other PC, turn on Local API and Answer on the home network under Other apps in PowerMonitor's Settings, then copy its token here. The outputs can be switched from here only if that PC allows remote control.");
         Tip(_otherToken, Loc.T("Kept encrypted for your Windows account on this PC."));
 
         // EcoFlow over the internet
@@ -798,7 +798,7 @@ sealed class SettingsWindow : Window
             string[] seen;
             lock (unknown) seen = unknown.Distinct().ToArray();
             _scanStatus.Text = found.Count > 0 ? Loc.T("Pick a station, then Save.")
-                : seen.Length > 0 ? Loc.F("Found {0}, a model Power Monitor doesn't support yet (the letters are the start of its serial number).", string.Join(", ", seen))
+                : seen.Length > 0 ? Loc.F("Found {0}, a model PowerMonitor doesn't support yet (the letters are the start of its serial number).", string.Join(", ", seen))
                 : Loc.T("No supported power station found nearby. Close its phone app and scan again.");
         }
         catch (OperationCanceledException) { }
@@ -1071,7 +1071,7 @@ sealed class SettingsWindow : Window
         }
         if (other && _otherToken.Password.Trim().Length == 0 && string.IsNullOrEmpty(_draft.RemoteTokenProtected))
         {
-            _error.Text = Loc.T("Enter the other Power Monitor's token.");
+            _error.Text = Loc.T("Enter the other PowerMonitor's token.");
             return;
         }
         if (wifi && SettingsRules.CheckHost(host) is { } bad)
@@ -1203,8 +1203,8 @@ sealed class SettingsWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = Loc.T("Restart Power Monitor?"),
-            Content = Loc.T("The new language shows after Power Monitor starts again."),
+            Title = Loc.T("Restart PowerMonitor?"),
+            Content = Loc.T("The new language shows after PowerMonitor starts again."),
             PrimaryButtonText = Loc.T("Restart now"),
             CloseButtonText = Loc.T("Later"),
             DefaultButton = ContentDialogButton.Primary,

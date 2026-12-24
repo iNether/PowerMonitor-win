@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// "Another Power Monitor": reads the station that Power Monitor on another PC of the home
+// "Another PowerMonitor": reads the station that PowerMonitor on another PC of the home
 // network reads, through that PC's local API (Settings > Other apps > Local API, with
 // "Allow from the home network" on, which needs its token). New in 1.2. The outputs can be
 // switched from here only when that PC allows remote control.
@@ -12,7 +12,7 @@ using Bluetti.Core.Brands;
 
 namespace Bluetti.Core.LocalApi;
 
-/// <summary>Where the other Power Monitor's API answers.</summary>
+/// <summary>Where the other PowerMonitor's API answers.</summary>
 public sealed record RemoteAddress(string Host, int Port, string Token)
 {
     public Uri Base => new($"http://{(Host.Contains(':') && !Host.StartsWith('[') ? $"[{Host}]" : Host)}:{Port}/");
@@ -22,7 +22,7 @@ public sealed class RemoteSource : IStationSource
 {
     /// <summary>Every 2 seconds at most: the other PC reads the station itself, mostly every 3.</summary>
     public static readonly TimeSpan PollFloor = TimeSpan.FromSeconds(2);
-    /// <summary>The minutes an earlier Power Monitor's API gives at most: a day (1.2 on: two weeks).</summary>
+    /// <summary>The minutes an earlier PowerMonitor's API gives at most: a day (1.2 on: two weeks).</summary>
     public const int OldHistoryMinutes = 24 * 60;
 
     readonly RemoteAddress _address;
@@ -39,7 +39,7 @@ public sealed class RemoteSource : IStationSource
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", address.Token);
     }
 
-    public string Description => $"Power Monitor at {_address.Host}";
+    public string Description => $"PowerMonitor at {_address.Host}";
     public TimeSpan MinInterval => PollFloor;
     public bool IsConnected { get; private set; }
     public StationInfo? Station { get; private set; }
@@ -91,7 +91,7 @@ public sealed class RemoteSource : IStationSource
     }
 
     public string? CannotSwitch(Output output) =>
-        !_remoteControl ? "Allow remote control is off in Power Monitor on the other PC"
+        !_remoteControl ? "Allow remote control is off in PowerMonitor on the other PC"
         : !_switchable.Contains(output) ? "the station can't switch this output"
         : null;
 
@@ -124,12 +124,12 @@ public sealed class RemoteSource : IStationSource
         catch (HttpRequestException e)
         {
             IsConnected = false;
-            throw new InvalidOperationException($"Power Monitor at {_address.Host} doesn't answer: {e.Message}");
+            throw new InvalidOperationException($"PowerMonitor at {_address.Host} doesn't answer: {e.Message}");
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
             IsConnected = false;
-            throw new TimeoutException($"Power Monitor at {_address.Host} didn't answer in time.");
+            throw new TimeoutException($"PowerMonitor at {_address.Host} didn't answer in time.");
         }
         using (answer)
         {
@@ -146,7 +146,7 @@ public sealed class RemoteSource : IStationSource
             catch (JsonException)
             {
                 IsConnected = false;
-                throw new InvalidOperationException($"The answer from {_address.Host} isn't Power Monitor's.");
+                throw new InvalidOperationException($"The answer from {_address.Host} isn't PowerMonitor's.");
             }
         }
     }
@@ -154,26 +154,26 @@ public sealed class RemoteSource : IStationSource
     async Task<string> ProblemAsync(HttpResponseMessage answer, CancellationToken ct)
     {
         if (answer.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-            return "The other Power Monitor refused the token. Copy it again from its Settings.";
+            return "The other PowerMonitor refused the token. Copy it again from its Settings.";
         try
         {
             using var doc = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(ct));
             if (doc.RootElement.TryGetProperty("message", out var m) && m.GetString() is { Length: > 0 } message) return message;
         }
         catch (JsonException) { }
-        return $"Power Monitor at {_address.Host} answered {(int)answer.StatusCode}.";
+        return $"PowerMonitor at {_address.Host} answered {(int)answer.StatusCode}.";
     }
 
     /// <summary>The status answer as a reading, the station, and whether that PC allows remote control.</summary>
     public static (Reading Reading, StationInfo Station, bool RemoteControl) Parse(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schema", out _))
-            throw new InvalidOperationException("The answer isn't Power Monitor's.");
+            throw new InvalidOperationException("The answer isn't PowerMonitor's.");
         if (!Bool(root, "connected"))
-            throw new InvalidOperationException("The other Power Monitor isn't connected to its station" +
+            throw new InvalidOperationException("The other PowerMonitor isn't connected to its station" +
                 (Text(root, "problem") is { } p ? $": {p}" : "."));
         if (!root.TryGetProperty("device", out var device) || device.ValueKind != JsonValueKind.Object || Text(device, "model") is not { } model)
-            throw new InvalidOperationException("The other Power Monitor hasn't read its station yet.");
+            throw new InvalidOperationException("The other PowerMonitor hasn't read its station yet.");
         var brandName = Text(device, "brand");
         var brand = Enum.GetValues<Brand>().FirstOrDefault(b => b.DisplayName().Equals(brandName, StringComparison.OrdinalIgnoreCase));
         var kind = Text(device, "kind");
@@ -243,7 +243,7 @@ public sealed class RemoteSource : IStationSource
 
     /// <summary>
     /// The steps answer: 15-minute steps, and their stations named as this app names one read from
-    /// another Power Monitor ("AC500/pm-id"), so they match the station when it's connected here.
+    /// another PowerMonitor ("AC500/pm-id"), so they match the station when it's connected here.
     /// </summary>
     public static (List<Quarter> Steps, List<StationSpan> Stations) ParseSteps(JsonElement root)
     {
