@@ -41,9 +41,25 @@ public class WebPageScriptTests
     public void TheAppsIconOpensTheProjectPage()
     {
         var html = WebPage.Html();
-        Assert.Contains("<a class=\"app\" id=\"app\" href=\"https://github.com/iNether/PowerMonitor-win\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/icon.svg\" alt=\"\"></a>", html);
+        Assert.Contains("<a class=\"app\" id=\"app\" href=\"https://github.com/iNether/PowerMonitor-win\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/icon.svg?v=" + WebPage.IconTag + "\" alt=\"\"></a>", html);
         Assert.DoesNotContain("__PROJECT__", html);
         Assert.Contains("\"github\":\"Power Monitor on GitHub\"", html);
+    }
+
+    [Fact]
+    public void TheIconsAddressesChangeWithTheIcons()
+    {
+        // An iPhone keeps a home screen icon it has fetched: a new address makes it fetch the new one.
+        Assert.Matches("^[0-9a-f]{10}$", WebPage.IconTag);
+        var html = WebPage.Html();
+        Assert.Contains("<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png?v=" + WebPage.IconTag + "\">", html);
+        Assert.Contains("<link rel=\"manifest\" href=\"/manifest.webmanifest?v=" + WebPage.IconTag + "\">", html);
+        Assert.DoesNotContain("__ICONS__", html);
+        var manifest = System.Text.Encoding.UTF8.GetString(WebPage.Asset("/manifest.webmanifest")!.Value.Body);
+        Assert.Contains("\"/icon-192.png?v=" + WebPage.IconTag + "\"", manifest);
+        Assert.DoesNotContain("__ICONS__", manifest);
+        // The address with its tag is the same icon.
+        Assert.NotNull(WebPage.Asset("/apple-touch-icon.png"));
     }
 
     static string? Node()

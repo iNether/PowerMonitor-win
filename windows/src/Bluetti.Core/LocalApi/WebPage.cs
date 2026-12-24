@@ -34,7 +34,7 @@ public static class WebPage
         "/apple-touch-icon.png" => (Icon("icon-180.png"), "image/png"),
         "/icon-192.png" => (Icon("icon-192.png"), "image/png"),
         "/icon-512.png" => (Icon("icon-512.png"), "image/png"),
-        "/manifest.webmanifest" => (Encoding.UTF8.GetBytes(Manifest), "application/manifest+json"),
+        "/manifest.webmanifest" => (Encoding.UTF8.GetBytes(Manifest.Replace("__ICONS__", IconTag)), "application/manifest+json"),
         _ => null,
     };
 
@@ -53,10 +53,19 @@ public static class WebPage
         }
     }
 
+    static readonly string[] IconNames = ["icon.svg", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"];
+
+    /// <summary>
+    /// A tag of the icons' bytes, added to their addresses (?v=…) so a phone that kept an older icon
+    /// (an iPhone holds on to its home screen icon) fetches it again whenever the icons change.
+    /// </summary>
+    public static string IconTag { get; } = Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(IconNames.SelectMany(Icon).ToArray()))[..10].ToLowerInvariant();
+
     // Added to a phone's home screen, the page opens on its own, with the app's icon and name.
     const string Manifest = """
 {"name":"Power Monitor","short_name":"Power Monitor","start_url":"/","scope":"/","display":"standalone","background_color":"#202020","theme_color":"#0078D4",
- "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+ "icons":[{"src":"/icon-192.png?v=__ICONS__","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png?v=__ICONS__","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/icon.svg?v=__ICONS__","sizes":"any","type":"image/svg+xml"}]}
 """;
 
     /// <summary>The project's page on GitHub, which the app's icon at the top of the page opens, as in the window.</summary>
@@ -103,7 +112,7 @@ public static class WebPage
         // Inside a <script> block: escape "<" so no word can end the block.
         var json = JsonSerializer.Serialize(words, Relaxed).Replace("<", "\\u003c");
         var lang = Loc.Culture.Name;
-        return Template.Replace("__LANG__", lang).Replace("__PROJECT__", ProjectPage).Replace("__WORDS__", json);
+        return Template.Replace("__LANG__", lang).Replace("__PROJECT__", ProjectPage).Replace("__ICONS__", IconTag).Replace("__WORDS__", json);
     }
 
     static readonly JsonSerializerOptions Relaxed = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -119,10 +128,10 @@ public static class WebPage
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0078D4">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon.ico" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg?v=__ICONS__" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico?v=__ICONS__" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__ICONS__">
+<link rel="manifest" href="/manifest.webmanifest?v=__ICONS__">
 <meta name="apple-mobile-web-app-title" content="Power Monitor">
 <title>Power Monitor</title>
 <style>
@@ -207,7 +216,7 @@ input { font:inherit; width:100%; padding:8px; border:1px solid var(--line); bor
 </section>
 <section class="card" id="station" hidden>
   <div class="head">
-    <a class="app" id="app" href="__PROJECT__" target="_blank" rel="noopener noreferrer"><img src="/icon.svg" alt=""></a>
+    <a class="app" id="app" href="__PROJECT__" target="_blank" rel="noopener noreferrer"><img src="/icon.svg?v=__ICONS__" alt=""></a>
     <div class="names"><h1 id="title">Power Monitor</h1><div class="caption" id="source"></div></div>
     <div class="ring" id="ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32" fill="none" stroke="var(--track)" stroke-width="4"/>
       <circle id="arc" cx="36" cy="36" r="32" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 999"/></svg><b id="percent">—</b></div>

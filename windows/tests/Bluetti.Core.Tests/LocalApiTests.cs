@@ -309,6 +309,8 @@ public sealed class LocalApiServerTests : IAsyncLifetime
         Assert.Equal("any maskable", manifest.GetProperty("icons")[0].GetProperty("purpose").GetString());
         Assert.Contains("apple-touch-icon", html);
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/favicon.ico", lan.Port))).StatusCode);
+        // With the icons' tag, as the page links them.
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Url("/apple-touch-icon.png?v=" + WebPage.IconTag, lan.Port))).StatusCode);
         // The page is read only: a POST to it isn't served.
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.PostAsync(Url("/", lan.Port), new StringContent(""))).StatusCode);
     }
