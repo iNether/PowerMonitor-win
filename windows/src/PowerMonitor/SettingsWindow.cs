@@ -1292,7 +1292,7 @@ sealed class SettingsWindow : Window
     }
 
     void ShowRow(string title, Border host, UIElement row) =>
-        host.Visibility = row.Visibility == Visibility.Visible && (_query.Length == 0 || SettingsSearch.Matches(_query, [title]) || Matches(row))
+        host.Visibility = row.Visibility == Visibility.Visible && (_query.Length == 0 || SettingsSearch.Matches(_query, new[] { title }) || Matches(row))
             ? Visibility.Visible : Visibility.Collapsed;
 
     bool Matches(UIElement row)
