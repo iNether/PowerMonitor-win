@@ -446,7 +446,7 @@ sealed class TaskbarStrip : IDisposable
     void Create(IntPtr taskbar)
     {
         DestroyStrip();
-        var hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "Power Monitor strip",
+        var hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, ClassName, "PowerMonitor strip",
             WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
         if (hwnd == IntPtr.Zero) return;
         // A child of the taskbar, so it stays on it, in its z-order, and hides with it.

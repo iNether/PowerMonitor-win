@@ -47,7 +47,7 @@ public sealed class Notifier(Func<AppSettings> settings)
     {
         var s = settings();
         var notices = new List<Notice>();
-        var text = i.Station ?? "Power Monitor";
+        var text = i.Station ?? "PowerMonitor";
         if (i.Connected)
         {
             _everConnected = true;
@@ -141,7 +141,7 @@ public sealed class Notifier(Func<AppSettings> settings)
             (Output.Ac, false) => Loc.F("{0} turned the AC output off", source),
             (_, true) => Loc.F("{0} turned the DC output on", source),
             _ => Loc.F("{0} turned the DC output off", source),
-        }, station ?? "Power Monitor");
+        }, station ?? "PowerMonitor");
 
     static int Round(double soc) => (int)Math.Round(soc);
 }

@@ -1,7 +1,7 @@
-# Power Monitor for Windows
+# PowerMonitor for Windows
 
 See your power station from the Windows taskbar: how full the battery is, how much
-power comes in and goes out, and how long until it is full or empty. Power Monitor
+power comes in and goes out, and how long until it is full or empty. PowerMonitor
 talks to the station directly, over Bluetooth or, for Bluetti stations that offer
 it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
@@ -18,7 +18,7 @@ it, over Wi-Fi on your own network. No cloud, no account. Windows 11 only.
 
 
 **[Download (Завантажити)](https://github.com/iNether/PowerMonitor-win/releases)** ·
-[New in 1.4](#new-in-14) · [What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Another Power Monitor](#another-power-monitor) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
+[New in 1.4](#new-in-14) · [What it does](#what-it-does) · [Stations](#stations) · [Wi-Fi](#wi-fi) · [Inverters](#inverters) · [Another PowerMonitor](#another-powermonitor) · [Local API](#local-api) · [Home Assistant](#home-assistant) · [Reporting a problem](#reporting-a-problem) · [Other versions](#other-versions)
 
 🇺🇦 **In Ukraine?** The outages build adds the planned outage schedules of Ukraine's grid operators, with a battery forecast. Its downloads end in `-ua` <br>
 
@@ -199,13 +199,13 @@ Readings come every 15 seconds at the fastest. The AC300 and AC500 don't send
 the grid voltage or the DC output power over Wi-Fi.
 
 The other brands have no way to read them on the local network: their Wi-Fi goes
-through the maker's cloud and needs your account there. Power Monitor reads them
+through the maker's cloud and needs your account there. PowerMonitor reads them
 over Bluetooth only, so it keeps working without the internet and without an
 account.
 
 ## Inverters
 
-**Home inverters, experimental and read only.** Power Monitor can read some home
+**Home inverters, experimental and read only.** PowerMonitor can read some home
 inverters and battery systems on your own network or on a cable, without their
 cloud. In Settings choose **Connect over: Inverter on the network or a cable**,
 pick the inverter and enter its IP address, or for one on a cable its COM port. The app shows the battery level, solar, grid (buying or
@@ -233,13 +233,13 @@ Growatt don't send the battery's size, so they show no time estimate. Voltronic
 inverters send the grid's voltage but not its power. String inverters and
 microinverters, which have no battery, are not supported.
 
-## Another Power Monitor
+## Another PowerMonitor
 
-One PC can read the station that Power Monitor on another PC of the home network
+One PC can read the station that PowerMonitor on another PC of the home network
 reads, so the station needs only one connection. On the PC next to the station,
 turn on **Local API** and **Answer on the home network** under **Other apps** in
 Settings and copy its token. On the other PC, choose **Connect over: Another
-Power Monitor on the home network** and enter that PC's address and the token,
+PowerMonitor on the home network** and enter that PC's address and the token,
 which is kept encrypted for your Windows account. Readings, the time until empty
 and the history come from the other PC: on connecting it takes the minutes and
 the months of 15-minute steps it lacks, with the stations they came from, and
@@ -249,7 +249,7 @@ on.
 
 ## Local API
 
-**For other apps and scripts.** Power Monitor can answer with what it reads, as
+**For other apps and scripts.** PowerMonitor can answer with what it reads, as
 JSON over HTTP, so a script, a dashboard or another app can use it without
 talking to the station itself. Every brand gives the same shape: a Bluetti
 station, a Deye inverter and a JK battery all read alike. It is off by default
@@ -258,7 +258,7 @@ and only reads, unless you also allow remote control (below).
 Turn it on in Settings, under **Other apps**. It answers on port 8765 (you can
 change it) and only to apps on the same PC. With **Answer on the home network**
 on, other devices can reach it too, but then every request needs the token
-that Settings shows, and Windows may ask whether to let Power Monitor through
+that Settings shows, and Windows may ask whether to let PowerMonitor through
 the firewall. **New token** makes a new one; apps with the old one stop working.
 
 **Web page.** With **Web page** on as well (off by default), the same address
@@ -274,7 +274,7 @@ to move), and a double-click to go back. Settings shows a
 link with the token in it; open it once on your phone or another computer (with
 **Answer on the home network** on) and the browser keeps the token, so later
 `http://<PC address>:8765/` is enough. The page has the app's icon, also when added
-to a phone's home screen; the icon beside the station's name opens Power Monitor's
+to a phone's home screen; the icon beside the station's name opens PowerMonitor's
 page on GitHub, as in the window. The page itself holds no readings and needs
 no token; everything it shows comes from the API with the token (the page reads the
 window's own words from `/api/v1/page`, which is there only for the page and may
@@ -340,7 +340,7 @@ curl -H "Authorization: Bearer <token>" http://my-pc:8765/api/v1/status
 
 ## Home Assistant
 
-**Over MQTT.** Power Monitor can send what it reads to an MQTT broker,
+**Over MQTT.** PowerMonitor can send what it reads to an MQTT broker,
 such as Home Assistant's Mosquitto add-on, and Home Assistant then finds the
 station by itself through MQTT discovery: one device per station, with a sensor
 for each value the station sends. It is off by default and only reads, unless
@@ -356,7 +356,7 @@ Windows trusts.
   to full and time to empty, AC, DC and total input and output, and grid power
   and voltage, each only once the station sends it. AC and DC outputs show as on
   or off, or as switches with **Allow remote control** on.
-- **Availability:** the sensors show as unavailable while Power Monitor is closed
+- **Availability:** the sensors show as unavailable while PowerMonitor is closed
   or can't reach the station.
 - **Topics:** the state is the local API's status JSON on
   `powermonitor/<device>/state`, retained, and discovery uses the
@@ -372,7 +372,7 @@ Names are in English, as Home Assistant's own are; you can rename them there.
 
 **Switching AC and DC from other apps and Home Assistant.** With **Allow remote
 control** on in Settings (off by default), the local API and Home Assistant can
-switch the AC and DC outputs on and off, on stations where Power Monitor's own
+switch the AC and DC outputs on and off, on stations where PowerMonitor's own
 switches work. Turning an output off cuts power to whatever is plugged in, and
 nothing asks first, so only turn this on if you trust everything that can
 reach it.
@@ -423,7 +423,7 @@ neither log is written.
 
 ## Other versions
 
-Power Monitor is the Windows port of
+PowerMonitor is the Windows port of
 [Bluetti Monitor for macOS](https://github.com/boglab33/bluetti-mac) by boglab33,
 in C# on .NET 10 with WinUI 3. This repository holds only the Windows app. For
 other systems:
@@ -475,6 +475,6 @@ All their notices, and the libraries' licences, are in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which also comes with every download.
 The app collects nothing about you: see the [privacy policy](PRIVACY.md).
 
-Power Monitor is an unofficial app, not affiliated with, endorsed by or sponsored by
+PowerMonitor is an unofficial app, not affiliated with, endorsed by or sponsored by
 BLUETTI or any other maker named here, or by any grid operator. Their names are used
 only to say which devices the app works with, and are the trademarks of their owners.

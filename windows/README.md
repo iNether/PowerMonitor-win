@@ -1,4 +1,4 @@
-# Power Monitor for Windows: developer notes
+# PowerMonitor for Windows: developer notes
 
 What the app does, the download and the supported stations are in the
 [top-level README](../README.md). This page is for building and changing it.
@@ -14,7 +14,7 @@ Changes there are ported here by hand. Protocol notes are in
 
 The code holds the protocol core, history, the station monitor (the polling loop
 the tray app runs, over Bluetooth or Wi-Fi), a console tool, `bluetti-probe`,
-that reads a station once or keeps watching it, the tray app, Power Monitor, and
+that reads a station once or keeps watching it, the tray app, PowerMonitor, and
 the other brands' drivers. The Bluetti libraries and `bluetti-probe` keep their
 names.
 

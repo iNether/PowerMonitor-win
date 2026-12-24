@@ -20,7 +20,7 @@ sealed class TrayIcon : IDisposable
 
     readonly IntPtr _hwnd;
     IntPtr _icon;
-    string _tip = "Power Monitor";
+    string _tip = "PowerMonitor";
     bool _added;
 
     /// <summary>Left click or Enter on the icon; the point is where to anchor a flyout, in physical pixels.</summary>
@@ -53,7 +53,7 @@ sealed class TrayIcon : IDisposable
         RegisterClassExW(ref wc); // fails harmlessly if already registered
         // A hidden top-level window rather than a message-only one: only top-level
         // windows get the TaskbarCreated broadcast after Explorer restarts.
-        _hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, ClassName, "Power Monitor", WS_POPUP, 0, 0, 0, 0,
+        _hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, ClassName, "PowerMonitor", WS_POPUP, 0, 0, 0, 0,
             IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) throw new InvalidOperationException($"Could not create the tray window ({Marshal.GetLastWin32Error()})");
         Windows[_hwnd] = this;

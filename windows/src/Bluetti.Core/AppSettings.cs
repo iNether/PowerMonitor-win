@@ -8,7 +8,7 @@ using Bluetti.Core.Inverters;
 namespace Bluetti.Core;
 
 /// <summary>Bluetooth or Wi-Fi to a Bluetti station, or another brand's inverter on the network or a cable.</summary>
-/// <summary>How the station is read; Remote: through Power Monitor on another PC of the home network; EcoFlowCloud: an EcoFlow station through EcoFlow's servers.</summary>
+/// <summary>How the station is read; Remote: through PowerMonitor on another PC of the home network; EcoFlowCloud: an EcoFlow station through EcoFlow's servers.</summary>
 public enum Connection { Bluetooth, Wifi, Inverter, Remote, EcoFlowCloud }
 
 /// <summary>Where the battery text goes on the taskbar, besides the tray icon.</summary>
@@ -47,7 +47,7 @@ public sealed record AppSettings
     /// <summary>The station's IP address or host name for Wi-Fi (Modbus TCP).</summary>
     public string? WifiHost { get; set; }
     public int WifiPort { get; set; } = ModbusTcpClient.DefaultPort;
-    /// <summary>"Another Power Monitor": the other PC's address, the port of its local API, and its token encrypted for this Windows user.</summary>
+    /// <summary>"Another PowerMonitor": the other PC's address, the port of its local API, and its token encrypted for this Windows user.</summary>
     public string? RemoteHost { get; set; }
     public int RemotePort { get; set; } = Bluetti.Core.LocalApi.LocalApiServer.DefaultPort;
     public string? RemoteTokenProtected { get; set; }
